@@ -875,6 +875,111 @@ def a_failed_moment_is_tried_again_in_its_own_folder_and_its_bad_file_renamed():
                                                                                        after_second, failed_file)
 
 
+@check
+def render_takes_a_recording_with_no_index_and_flags_it():
+    """Nov 28: `meme_short.py render` refused every recording not indexed yet (load_index raised). source_and_index
+    finds the file in the input folder and gives a bare index (no segments, so render flags NOT INDEXED); the library's
+    index still wins when it is the same file; a stem with no file anywhere is a MemeError"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    lib, inp, other = tmp / "library", tmp / "input", tmp / "other"
+    for d in (lib, inp, other):
+        d.mkdir()
+    stem = "Grand Theft Auto VI_20261128130642"
+    (inp / f"{stem}.webm").write_bytes(b"x")
+    src, idx = meme_short.source_and_index(stem, lib=lib, folders=(inp,))
+    bare = src == inp / f"{stem}.webm" and idx["segments"] is None and idx["profile"]["name"] == "gta6"
+    (lib / stem).mkdir()
+    (lib / stem / "index.json").write_text(json.dumps({"video": {"stem": stem, "path": str(inp / f"{stem}.webm")},
+                                                       "segments": [], "profile": {"name": "gta6"}}), encoding="utf-8")
+    src2, idx2 = meme_short.source_and_index(stem, lib=lib, folders=(inp,))
+    indexed = src2 == inp / f"{stem}.webm" and idx2["segments"] == []
+    try:
+        meme_short.source_and_index("Grand Theft Auto VI_20261128000000", lib=lib, folders=(other,))
+        missing = False
+    except meme_short.MemeError:
+        missing = True
+    return bare and indexed and missing, (bare, indexed, missing, str(src))
+
+
+
+
+def side_encounter_looks(answers, spec_kw):
+    """vision_checks on a made-up recording whose safety answers are given: (problems, flags). The vision model, the
+    never-shown rule and the first-7-s gore look are stand-ins; nothing is loaded."""
+    class FakeChecker:
+        calls, cached, seconds, model = 0, 0, 0.0, "fake"
+
+        def __init__(self, *a, **k):
+            pass
+
+        def look(self, path, a, b, every, folder):
+            return [{"from_s": a + i, "to_s": a + i + 1, "answer": {k: False for k in safety.WHAT} | ans}
+                    for i, ans in enumerate(answers)]
+
+        def unload(self, model):
+            pass
+    keep = safety.Checker, safety.never_shown, safety.gore_in
+    safety.Checker, safety.never_shown, safety.gore_in = FakeChecker, (lambda *a: []), (lambda *a: [])
+    try:
+        idx = {"video": {"path": "x.webm", "stem": "x"}, "profile": {"name": "gta6"}, "sheets": [], "every": 4.0}
+        with tempfile.TemporaryDirectory() as d:
+            out, flags, _ = meme_short.vision_checks(spec(**spec_kw), idx, Path(d))
+    finally:
+        safety.Checker, safety.never_shown, safety.gore_in = keep
+    return out, flags
+
+
+APPROVED = {"by": "owner", "on": "2026-11-28", "what": "the business lunch (STRANGER side encounter)"}
+
+
+@check
+def approved_side_encounter_turns_a_cutscene_into_a_flag():
+    """Nov 28, the owner: side-encounter conversations are NOT cutscenes. A spec with approved_side_encounter (by the
+    owner, a date, which encounter) is not blocked by the safety question's "cutscene"; it gets a SIDE ENCOUNTER flag"""
+    out, flags = side_encounter_looks([{}, {"cutscene": True}, {"cutscene": True}],
+                                      {"approved_side_encounter": APPROVED})
+    return (not out and any(f.startswith("SIDE ENCOUNTER") and "2026-11-28" in f for f in flags)
+            and not meme_short.problems(spec(approved_side_encounter=APPROVED)), (out, flags))
+
+
+@check
+def a_cutscene_still_blocks_without_the_owners_approval():
+    """the same footage with no approval is blocked as a cutscene, as before; a bare true, a missing date or an approval
+    not by the owner is refused by the rules before anything is looked at"""
+    out, flags = side_encounter_looks([{}, {"cutscene": True}], {})
+    bad = [meme_short.problems(spec(approved_side_encounter=v)) for v in
+           (True, {"by": "owner", "what": "x"}, {"by": "claude", "on": "2026-11-28", "what": "x"},
+            {"by": "owner", "on": "28 Nov", "what": "x"}, {"by": "owner", "on": "2026-11-28", "what": " "})]
+    return (any("cutscene" in o for o in out) and not any(f.startswith("SIDE ENCOUNTER") for f in flags)
+            and all(any("approved_side_encounter" in p for p in b) for b in bad), (out, bad))
+
+
+@check
+def approval_never_passes_a_phone_menu_or_loading_screen():
+    """with the approval, a phone on screen, a menu or map and a loading screen still block (only "cutscene" is
+    exempt), and a cutscene answer in the same footage is still flagged"""
+    out, flags = side_encounter_looks([{"phone_screen": True}, {"menu_or_map": True}, {"loading_or_black": True},
+                                       {"cutscene": True}], {"approved_side_encounter": APPROVED})
+    return (any("phone" in o for o in out) and any("menu" in o for o in out) and any("loading" in o for o in out)
+            and not any("cutscene" in o for o in out) and any(f.startswith("SIDE ENCOUNTER") for f in flags), out)
+@check
+def day_scan_spikes_keep_the_strongest_apart_and_skip_the_phone():
+    """day_scan.py (Nov 28): the strongest spikes of sound and picture, at least 25 s apart, none in the first or last 3 s
+    or on the phone; a star change counts only when it holds 2 s"""
+    import day_scan
+    rows = [{"time_s": str(i * 0.5), "audio_z": "0", "visual_z": "0", "phone": "0", "stars": "0"} for i in range(400)]
+    for i, z in ((100, 9.0), (110, 8.0), (300, 6.0), (2, 20.0)):          # 50 s, 55 s (too near), 150 s, 1 s (edge)
+        rows[i]["audio_z"] = str(z)
+    rows[200]["audio_z"], rows[200]["phone"] = "12.0", "1"              # 100 s, on the phone
+    for i in range(240, 400):
+        rows[i]["stars"] = "1"
+    rows[260]["stars"] = "0"                                              # a one-sample flicker: no change
+    got = day_scan.spikes(rows, 200.0, per_10=6, gap=25.0)
+    times = [t for t, *_ in got]
+    changes = day_scan.star_changes(rows)
+    return times == [50.0, 150.0] and [c[:3] for c in changes] == [(120.0, 0, 1)], (times, changes)
+
+
 def main():
     ok = True
     for fn in testkit.selected(CHECKS):

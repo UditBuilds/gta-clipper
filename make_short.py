@@ -26,7 +26,7 @@ What it does, in order, stopping at the first step that finds a problem:
        claims.txt   every line with its fact IDs, their status and their sources
        picks.jpg    each shot's words next to the picture chosen for it, and how long it is on screen
        pacing.txt   the pacing check
-The Short is READY when its length is 34-39 s, the pacing check has no warning and every picture on picks.jpg gets
+The Short is READY when its length is 25-39 s (34-39 until Nov 28), the pacing check has no warning and every picture on picks.jpg gets
 on screen. Otherwise the files are still written, the last line says NOT READY and why, and the exit code is 1.
 Nothing is ever uploaded.
 
@@ -58,7 +58,7 @@ ACRONYMS = {"GTA", "VI", "PS", "PC", "GB", "TB", "AM", "PM", "TV", "UK", "US", "
             "FPS", "XP", "ESRB", "PEGI", "GMT", "HDR", "SSD", "ID", "OK"}
 HASHTAGS = (3, 5)
 WORDS_TARGET = (95, 105)                  # about what fills 34-39 s; outside it warns
-WORDS_LIMIT = (85, 115)                   # outside this the Short can't land in 34-39 s, so nothing is rendered
+WORDS_LIMIT = (85, 115)                   # unchanged when the bar became 25-39 s (Nov 28); outside it nothing renders
 OWN_KEYS = ("topic", "topic_score", "description", "hashtags")     # settings explainer.py doesn't know
 MIN_TOPIC_SCORE = 3
 FONT = "C\\:/Windows/Fonts/arial.ttf"     # escaped for an ffmpeg filter
@@ -128,7 +128,8 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
     words = spoken_words(script)
     if not WORDS_LIMIT[0] <= words <= WORDS_LIMIT[1]:
         problems.append(f"the script has {words} spoken words; {WORDS_TARGET[0]}-{WORDS_TARGET[1]} fills a "
-                        f"34-39 s Short, and outside {WORDS_LIMIT[0]}-{WORDS_LIMIT[1]} it can't fit")
+                        f"34-39 s Short at speed 1.1, and outside {WORDS_LIMIT[0]}-{WORDS_LIMIT[1]} it can't fit the "
+                        "25-39 s bar")
     elif not WORDS_TARGET[0] <= words <= WORDS_TARGET[1]:
         warnings.append(f"the script has {words} spoken words; about {WORDS_TARGET[0]}-{WORDS_TARGET[1]} fills 34-39 s")
     score = script.get("topic_score")
@@ -243,7 +244,10 @@ def build_picks_sheet(picks, tags, out, root=GTA_ROOT):
             if size and source.is_file():
                 x, y, w, h = pick_view(pick, entry, size)
                 at = ["-ss", str((entry or {}).get("start_s") or 0)] if source.suffix.lower() in tag_media.VIDEO_EXTS else []
-                graph = (f"[1:v]crop={w}:{h}:{x}:{y},scale={THUMB_W}:{THUMB_H}:force_original_aspect_ratio=decrease[p];"
+                # Clamped to the decoded frame (Nov 28): a PS5 VP9 recording is coded 1920x1088 and its container crops it
+                # to 1080, so the probed size can be a few rows taller than the frames ffmpeg hands the filter.
+                graph = (f"[1:v]crop=w='min({w},iw)':h='min({h},ih)':x='min({x},iw-ow)':y='min({y},ih-oh)',"
+                         f"scale={THUMB_W}:{THUMB_H}:force_original_aspect_ratio=decrease[p];"
                          f"[0:v][p]overlay=20+({THUMB_W}-w)/2:({ROW_H}-h)/2,{base}")
                 args = [*canvas, *at, "-i", str(source), "-filter_complex", graph]
             else:
