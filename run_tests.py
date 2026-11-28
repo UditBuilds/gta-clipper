@@ -59,7 +59,7 @@ SUITES = [
     suite("memetest", ".venv", 47),
     suite("indextest", ".venv", 49),
     suite("shorttest", ".venv", 43),
-    suite("calibtest", ".venv", 38),
+    suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 51),
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings
     suite("footagetest", ".venv-tts", 32),

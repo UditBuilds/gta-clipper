@@ -204,8 +204,12 @@ ARROW_DEFAULTS = {"core_r": 3.5, "ring": [6.0, 8.0], "core_min": 170.0, "core_sh
 # white stroke just inside it, which shows on a dark background too). Empty slots are a flat, see-through grey, and a
 # red wall or a sunset is red inside and round the slot alike. When no star is lit the money ("$160" and a green
 # wallet icon on a dark disc) sits in the row instead, so that means no stars. Set on 25 frames of 7 recordings (Nov 19).
+# red_edge (Nov 28): a slot whose edge band is mostly strong red is a red disc, not a star: the security-camera icon (a
+# red disc with a white camera, in the last star's place in a robbery with no star lit) has its dark rim against a light
+# wall, which passed for an outline. Its edge band is 0.49-0.53 red on 12 frames of _132609 and _131054; a lit star's
+# edge is its dark outline, 0.00-0.15 red on 15 frames of 7 recordings (solid red, grey and white outlines, white).
 GTA6_COUNT = {"fill_from": "right", "red_mid": 0.4, "red_round": 0.15, "edge_drop": 25, "stroke": 20, "wallet": 0.03,
-              "wallet_dark": 0.3, "red_r": 90, "red_gap": 60}
+              "wallet_dark": 0.3, "red_r": 90, "red_gap": 60, "red_edge": 0.3}
 GTA6_BANDS = (1.2, 2.6, 3.0)               # px: the edge band inside the outline, the stroke band to 2.6, and round it
 
 
@@ -646,8 +650,8 @@ def gta6_masks(prof):
 
 def gta6_slot_features(rgb, prof):
     """GTA 6, per star slot in row order: {"edge", "stroke", "middle", "round": median brightness of each band,
-    "red_mid", "red_round": share of strong red in the middle and round the star}, and the share of green in the
-    slot at the row's filling end (the money's wallet icon sits there when no star is lit)."""
+    "red_edge", "red_mid", "red_round": share of strong red in the edge band, the middle and round the star}, and the
+    share of green in the slot at the row's filling end (the money's wallet icon sits there when no star is lit)."""
     rule, w, hud_w = prof.gta6_rule, prof.star_box[2], prof.hud_w
 
     def at(i):
@@ -662,8 +666,8 @@ def gta6_slot_features(rgb, prof):
         for band, idx in m.items():
             pts = [at(i) for i in idx]
             f[band] = statistics.median(lum_at(rgb, p) for p in pts) if pts else 0.0
-            if band in ("middle", "round"):
-                f["red_mid" if band == "middle" else "red_round"] = sum(map(red, pts)) / max(1, len(pts))
+            if band in ("edge", "middle", "round"):
+                f["red_" + {"edge": "edge", "middle": "mid", "round": "round"}[band]] = sum(map(red, pts)) / max(1, len(pts))
         out.append(f)
     end = prof.gta6_masks[-1] if rule["fill_from"] == "right" else prof.gta6_masks[0]
     pts = [at(i) for i in end["edge"] + end["stroke"] + end["middle"]]
@@ -675,7 +679,10 @@ def gta6_slot_features(rgb, prof):
 
 def gta6_lit(f, rule):
     """One GTA 6 star slot is lit: solid red, or an outline (a dark edge, with something lighter both in its middle
-    and round it, or a white stroke just inside it)."""
+    and round it, or a white stroke just inside it). Never when the edge band is mostly red: that is a red disc (the
+    security-camera icon), as a star's edge is its dark outline."""
+    if f.get("red_edge", 0.0) >= rule["red_edge"]:
+        return False
     if f["red_mid"] >= rule["red_mid"] and f["red_round"] <= rule["red_round"]:
         return True
     return (f["middle"] - f["edge"] >= rule["edge_drop"]
