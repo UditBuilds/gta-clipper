@@ -922,6 +922,33 @@ def every_title_path_is_hashtag_free_and_writes_title_txt():
 
 
 @check
+def picks_sheet_shows_each_named_shot_at_its_own_time():
+    """Nov 29: picks.jpg showed every shot of a recording the script names by file and time as the recording's first
+    frame (0 s), and each row's "on screen" added up every shot of that file (all 14 gym shots said 25.1 s). A named
+    shot's pick keeps its "at"; its thumbnail is taken there (red until 3 s, blue after, in a made-up video) and its
+    seconds are only its own pieces of the render (matched by source_start_s)"""
+    import shutil as sh
+    script = short_script(lines=[{"say": "One.", "facts": [], "beats": [
+        {"beat": "full", "file": "input/rec.mp4", "at": "0:01.0"}, {"beat": "full", "file": "input/rec.mp4", "at": "0:04.5"}]}])
+    _, picks, _, _ = picker.resolve_script(script, {})
+    ats = [p.get("at") for p in picks]
+    visuals = [{"source": "input/rec.mp4@0:01.0, focus 0.5", "source_start_s": 1.0, "seconds": 1.2},
+               {"source": "input/rec.mp4@0:04.5, focus 0.5", "source_start_s": 4.5, "seconds": 2.3}]
+    own = [[v["seconds"] for v in make_short.pick_visuals(p, visuals)] for p in picks]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "input").mkdir()
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=3:r=10", "-f", "lavfi", "-i",
+                        "color=blue:s=320x180:d=3:r=10", "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]",
+                        "-pix_fmt", "yuv420p", str(root / "input" / "rec.mp4")], check=True)
+        make_short.build_picks_sheet(picks[1:], {}, root / "picks.jpg", root)
+        x, y = 20 + make_short.THUMB_W // 2, make_short.ROW_H // 2
+        px = subprocess.run(["ffmpeg", "-v", "error", "-i", str(root / "picks.jpg"), "-vf", f"crop=1:1:{x}:{y}",
+                             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    return ats == ["0:01.0", "0:04.5"] and own == [[1.2], [2.3]] and px[2] > 150 and px[0] < 90, (ats, own, list(px))
+
+
+@check
 def upload_text_needs_a_description_and_three_to_five_hashtags():
     """the description must be there and hold no hashtag; hashtags must be 3 to 5 different tags; a topic score must be
     1-5 with a reason, and under 3 it warns without stopping; upload.txt has the title, the description and the tags"""

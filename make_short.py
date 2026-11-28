@@ -230,6 +230,28 @@ def pick_row_text(pick, entry):
     return "\n".join(lines)
 
 
+def seconds_at(text):
+    """'42', '0:42.5' or '1:02:03' in seconds (a beat's "at"), or None."""
+    if not isinstance(text, (str, int, float)) or not re.fullmatch(r"\d+(\.\d+)?(:\d+(\.\d+)?){0,2}", str(text)):
+        return None
+    seconds = 0.0
+    for part in str(text).split(":"):
+        seconds = seconds * 60 + float(part)
+    return seconds
+
+
+def pick_visuals(pick, visuals):
+    """The pieces of the render (log.json's visuals, loop tail left out) that are this pick's picture. A shot that names
+    its time ("at") is only the pieces cut from there (Nov 29: two shots of one recording each counted both)."""
+    name = Path(pick.get("path") or pick.get("file") or "?").name
+    mine = [v for v in visuals if name in f"{v.get('source', '')} {v.get('behind') or ''}"]
+    at = seconds_at(pick.get("at"))
+    if at is None:
+        return mine
+    return [v for v in mine if isinstance(v.get("source_start_s"), (int, float)) and abs(v["source_start_s"] - at) < 0.05
+            or name not in str(v.get("source", ""))]
+
+
 def build_picks_sheet(picks, tags, out, root=GTA_ROOT):
     """picks.jpg: one row per picture in the Short, the part of it the viewer sees on the left and the line's words on
     the right. A green edge is a picked picture, blue one the script named, red a weak match, grey one that never
@@ -255,7 +277,9 @@ def build_picks_sheet(picks, tags, out, root=GTA_ROOT):
             canvas = ["-f", "lavfi", "-i", f"color=white:s={ROW_W}x{ROW_H}"]
             if size and source.is_file():
                 x, y, w, h = pick_view(pick, entry, size)
-                at = ["-ss", str((entry or {}).get("start_s") or 0)] if source.suffix.lower() in tag_media.VIDEO_EXTS else []
+                start = seconds_at(pick.get("at"))       # a named shot's own time (Nov 29: it showed 0 s for all)
+                start = start if start is not None else (entry or {}).get("start_s") or 0
+                at = ["-ss", str(start)] if source.suffix.lower() in tag_media.VIDEO_EXTS else []
                 # Clamped to the decoded frame (Nov 28): a PS5 VP9 recording is coded 1920x1088 and its container crops it
                 # to 1080, so the probed size can be a few rows taller than the frames ffmpeg hands the filter.
                 graph = (f"[1:v]crop=w='min({w},iw)':h='min({h},ih)':x='min({x},iw-ow)':y='min({y},ih-oh)',"
@@ -382,7 +406,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         own = [v for v in run_log["visuals"] if not v.get("loop_tail")]
         for pick in result["picks"]:
             file_name = Path(pick.get("path") or pick.get("file") or "?").name
-            mine = [v for v in own if file_name in f"{v.get('source', '')} {v.get('behind') or ''}"]
+            mine = pick_visuals(pick, own)
             pick["shown"] = bool(mine)
             if mine and all(isinstance(v.get("seconds"), (int, float)) for v in mine):
                 # Its own shots, and apart from them the time it is only the blurred picture behind a text card.
