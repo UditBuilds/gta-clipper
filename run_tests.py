@@ -56,7 +56,7 @@ SUITES = [
     suite("vlmtest", ".venv", 39),
     suite("varietytest", ".venv", 14),
     suite("banktest", ".venv", 70),
-    suite("memetest", ".venv", 47),
+    suite("memetest", ".venv", 49),
     suite("indextest", ".venv", 49),
     suite("shorttest", ".venv", 43),
     suite("calibtest", ".venv", 40),

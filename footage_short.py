@@ -87,12 +87,13 @@ class FootageError(Exception):
 
 # --- What footage a recording has ---
 
-def usable_spans(idx):
+def usable_spans(idx, allow=()):
     """The stretches of a recording a Short may show, as [start, end] in seconds: its segments that are not
-    never_use (cutscene, menu or map, phone, loading), joined where they follow each other."""
+    never_use (cutscene, menu or map, phone, loading), joined where they follow each other. allow: never_use
+    activities that count as usable here (meme mode's owner-approved side encounter: ("cutscene",) only)."""
     spans = []
     for s in idx["segments"]:
-        if s["never_use"]:
+        if s["never_use"] and s.get("activity") not in allow:
             continue
         if spans and abs(spans[-1][1] - s["start_s"]) < 1e-6:
             spans[-1][1] = s["end_s"]
@@ -111,10 +112,10 @@ def change_times(idx):
     return [i * clip.BUCKET for i, _, _ in library.star_changes(tl["count"])]
 
 
-def clean(idx, start, end):
+def clean(idx, start, end, allow=()):
     """True when start..end of a recording is footage a Short may show: inside one usable stretch, GUARD_S away from
-    its ends (a never_use part or the recording's own end is on the other side)."""
-    return any(a + GUARD_S <= start + 1e-6 and end <= b - GUARD_S + 1e-6 for a, b in usable_spans(idx))
+    its ends (a never_use part or the recording's own end is on the other side). allow: as usable_spans."""
+    return any(a + GUARD_S <= start + 1e-6 and end <= b - GUARD_S + 1e-6 for a, b in usable_spans(idx, allow))
 
 
 def overlaps(video, start, end, taken):
