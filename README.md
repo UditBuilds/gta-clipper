@@ -1280,13 +1280,13 @@ The rules with their functions, the Nov 27 candidates and the samples are in [do
 | PR 31: `--full` / `--quick` / `--ci` | 536 / 460 / 446 | 8.2 / 1.7 / 1.6-2.6 min |
 | PR 38 with PR 37 and both reviews: `--full` / `--quick` | 651 / 572 | 9.5 / 2.2 min |
 | PR 39 on Nov 27 (meme Shorts): `--full` / `--quick` / `--ci` on GitHub | 677 / 598 / 582 | 9.7 / 2.5 / 3.9 min |
-| now (review day, Nov 28): `--full` | 695 | 10.2 min |
-| now: `--quick` | 615 | 2.6 min |
-| now: `--ci`, on GitHub's Windows machine | not run on Nov 28 (597 as GitHub ran it on 6a85d70, before memetest's 2 new checks) | 3.9 min |
+| now (Nov 28 evening: 25-39 s bar, v4 captions, side-encounter approval): `--full` | 699 | 10.0 min |
+| now: `--quick` | 619 | 2.6 min |
+| now: `--ci`, on GitHub's Windows machine | not run on Nov 28 (597 as GitHub ran it on 6a85d70, before memetest's 5 and explainertest's 1 new checks, none tagged) | 3.9 min |
 
 | suite | interpreter | full | quick | ci | before | now (full) |
 |---|---|---:|---:|---:|---:|---:|
-| explainertest | `.venv-tts` | 90 | 56 | 53 | 1396 s | 168 s |
+| explainertest | `.venv-tts` | 91 | 57 | 54 | 1396 s | 167 s |
 | hooktest | `.venv` | 51 | 33 | 33 | 1166 s | 70 s |
 | editortest | `.venv-tts` | 81 | 71 | 71 | 715 s | 154 s |
 | shorttest | `.venv` | 42 | 42 | 42 | 383 s | 10 s |
@@ -1301,7 +1301,7 @@ The rules with their functions, the Nov 27 candidates and the samples are in [do
 | varietytest, vlmtest, spreadtest, evaltest | `.venv` | 87 | 87 | 87 | 2 s | 2 s |
 | runnertest | `.venv` | 11 | 11 | 11 | - | 0.5 s |
 | banktest (PR 32, 35, 37, 38) | `.venv` | 69 | 69 | 67 | - | 13 s |
-| memetest (PR 39) | `.venv` | 42 | 41 | 41 | - | 31 s |
+| memetest (PR 39) | `.venv` | 47 | 46 | not counted | - | 31 s |
 
 Every check before PR 31 and PR 32 is still there and asserts the same; how each tier did last is in `docs/test-timings-after.md`
 (the runner writes it), the start in `docs/test-timings-before.md`.
