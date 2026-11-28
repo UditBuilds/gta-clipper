@@ -608,15 +608,15 @@
 
     {"id": "own-robbery-payout-7110",
      "kind": "own footage",
-     "claim": "In the owner's recording _132609, about two minutes after the Dorado Pawn robbery, Lucia sells the loot at the smoke shop and the game shows \"+ $7,110\" and \"Yasmani: Bucked You $7,110\"; her money goes from $222,917 to $230,027.",
+     "claim": "The game shows \"+ $7,110\" and \"Yasmani: Bucked You $7,110\" when Lucia sells the loot at the smoke shop, about two minutes after the Dorado Pawn robbery in the owner's recording _132609; her money goes from $222,917 to $230,027.",
      "safe_wording": "that sale paid me 7,110 dollars",
-     "status": "confirmed",
+     "status": "unverified",
      "time_sensitive": false,
      "source": "own footage: C:\\AI\\gta\\input\\Grand Theft Auto VI_20261128132609.webm, 296.0-301.0 s",
      "footage": {"video": "Grand Theft Auto VI_20261128132609", "from_s": 296.0, "to_s": 301.0},
      "picture": "C:\\AI\\gta\\facts\\own\\own-robbery-payout-7110.jpg",
      "checked_on": "2026-11-28",
      "checked_by": "claude",
-     "note": "The owner's brief of 2026-11-28: add \"$7,110\" only if a frame clearly shows it as this robbery's payout, checked at full size. Claude looked at the 1920x1080 frame at 298.5 s: \"+ $7,110\" under the money ($230,027) and the notification \"Yasmani / Bucked You $7,110\", while the fence says \"My girlfriend won't want me to sell this\". It is this robbery's loot: the HUD's loot-bag meter reads $0 at 5 s of _132609 (before the Dorado robbery) and $7,110 at 286 s at the fence, and the bank stays $222,917 from _131054 (White Sand) through 286 s, so no White Sand loot is in this sale. The wording still says \"that sale\" (the Short shows both shops). The voice says \"dollars\" because espeak reads \"$7,110\" as \"dollar 7,110\"."}
+     "note": "Unverified until the owner confirms it (`facts.py confirm own-robbery-payout-7110`): own-footage facts are confirmed by the owner, never by Claude. The owner's brief of 2026-11-28: add \"$7,110\" only if a frame clearly shows it as this robbery's payout, checked at full size. Claude looked at the 1920x1080 frame at 298.5 s: \"+ $7,110\" under the money ($230,027) and the notification \"Yasmani / Bucked You $7,110\", while the fence says \"My girlfriend won't want me to sell this\". It is this robbery's loot: the HUD's loot-bag meter reads $0 at 5 s of _132609 (before the Dorado robbery) and $7,110 at 286 s at the fence, and the bank stays $222,917 from _131054 (White Sand) through 286 s, so no White Sand loot is in this sale. The wording still says \"that sale\" (the Short shows both shops). The voice says \"dollars\" because espeak reads \"$7,110\" as \"dollar 7,110\"."}
   ]
 }
