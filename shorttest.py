@@ -918,7 +918,7 @@ def every_title_path_is_hashtag_free_and_writes_title_txt():
                 stopped.append(str(e))
         written = list((out / "x").iterdir())
     return (refused and title == GOOD_TITLE + "\n" and upload == make_short.upload_text(short_script())
-            and len(stopped) == 3 and written == []), (refused, title, stopped, written)
+            and len(stopped) == 3 and written == [])
 
 
 @check
@@ -947,7 +947,7 @@ def picks_sheet_shows_each_named_shot_at_its_own_time():
         x, y = 20 + make_short.THUMB_W // 2, make_short.ROW_H // 2
         px = subprocess.run(["ffmpeg", "-v", "error", "-i", str(root / "picks.jpg"), "-vf", f"crop=1:1:{x}:{y}",
                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
-    return ats == ["0:01.0", "0:25.0"] and own == [[1.2], [2.3]] and px[2] > 150 and px[0] < 90, (ats, own, list(px))
+    return ats == ["0:01.0", "0:25.0"] and own == [[1.2], [2.3]] and px[2] > 150 and px[0] < 90
 
 
 @check
@@ -957,7 +957,7 @@ def picks_sheet_draws_a_deep_shot_of_a_real_ps5_recording():
     (a seek that deep into a PS5 VP9 file once drew a blank, white thumbnail: its frames don't start at 0 s)"""
     path = "input/Grand Theft Auto VI_20261128123932.webm"
     if not (make_short.GTA_ROOT / path).is_file():
-        return False, "missing " + path
+        return False
     pick = {"line": 1, "shot": 1, "side": "", "file": None, "path": path, "picked": False, "query": None, "weak": False,
             "say": "x", "text": [], "beat": "full", "box": None, "focus": 0.5, "at": "17:12.0", "seconds": 1.6}
     with tempfile.TemporaryDirectory() as tmp:
@@ -966,7 +966,7 @@ def picks_sheet_draws_a_deep_shot_of_a_real_ps5_recording():
         x, y = 20 + make_short.THUMB_W // 2, make_short.ROW_H // 2
         px = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-vf", f"crop=1:1:{x}:{y}", "-f", "rawvideo",
                              "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
-    return min(px) < 200, list(px)
+    return min(px) < 200
 
 
 @check

@@ -915,7 +915,7 @@ def gta6_security_camera_icon_is_not_a_star_on_made_up_huds():
     got = [clip.gta6_star_count(gta6_hud_frame(prof, camera=True, bg=bg, seed=seed), prof)
            for seed, bg in enumerate([(232, 232, 228), (215, 214, 205), (150, 145, 120), (60, 60, 58), None, None])]
     red = clip.gta6_star_count(gta6_hud_frame(prof, lit=(last,), bg=(232, 232, 228), seed=9), prof)
-    return got == [0] * 6 and red == 1, (got, red)
+    return got == [0] * 6 and red == 1
 
 
 @check
@@ -937,7 +937,7 @@ def gta6_stars_on_real_frames_and_the_robbery_camera_icon():
     videos = {k: Path(r"C:\AI\gta\input") / f"{v}.webm" for k, v in stems.items()}
     missing = [str(p) for p in videos.values() if not p.is_file()]
     if missing:
-        return False, f"missing: {missing}"
+        return False
     prof = clip.load_profile("gta6")
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     vf = {}
@@ -951,7 +951,7 @@ def gta6_stars_on_real_frames_and_the_robbery_camera_icon():
         got = clip.gta6_star_count(raw, prof)
         if got != n:
             wrong.append((k, t, n, got))
-    return wrong == [], wrong
+    return wrong == []
 
 
 @check
