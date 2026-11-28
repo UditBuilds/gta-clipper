@@ -894,6 +894,34 @@ def title_rules():
 
 
 @check
+def every_title_path_is_hashtag_free_and_writes_title_txt():
+    """Nov 28: the robbery Short went up with hashtags in its title. Every title checker (make_short, /launch's
+    truth.upload_problems, meme mode) refuses a hashtag, the full-width ＃ and small ﹟ too (make_short let them through);
+    a narrated Short's folder gets title.txt, the checked title alone on one line to paste (meme mode already wrote
+    one), next to upload.txt as before; a title with a hashtag mark is never written, even past the checks"""
+    import meme_short
+    import truth
+    bad = [GOOD_TITLE[:-6] + " #GTA6", GOOD_TITLE[:-6] + " ＃GTA6", GOOD_TITLE[:-6] + " ﹟GTA6"]
+    refused = all(make_short.title_problems(t) and truth.upload_problems(short_script(title=t))
+                  and meme_short.title_problems(t) for t in bad)
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        make_short.write_upload(out, short_script())
+        title = (out / "title.txt").read_text(encoding="utf-8")
+        upload = (out / "upload.txt").read_text(encoding="utf-8")
+        stopped = []
+        for t in bad:
+            (out / "x").mkdir(exist_ok=True)
+            try:
+                make_short.write_upload(out / "x", short_script(title=t))
+            except make_short.ShortError as e:
+                stopped.append(str(e))
+        written = list((out / "x").iterdir())
+    return (refused and title == GOOD_TITLE + "\n" and upload == make_short.upload_text(short_script())
+            and len(stopped) == 3 and written == []), (refused, title, stopped, written)
+
+
+@check
 def upload_text_needs_a_description_and_three_to_five_hashtags():
     """the description must be there and hold no hashtag; hashtags must be 3 to 5 different tags; a topic score must be
     1-5 with a reason, and under 3 it warns without stopping; upload.txt has the title, the description and the tags"""
@@ -935,7 +963,7 @@ def word_count_is_checked_before_anything_renders():
 def make_short_writes_every_file_and_strips_its_own_settings():
     """a good script is rendered and its folder, <date>-<slug>, holds short.mp4, script.json (as given),
     script_resolved.json (what explainer.py got: no facts, description, hashtags or topic, every query now a file),
-    upload.txt, claims.txt, picks.jpg and pacing.txt; it is READY, and its pictures go in the used-media log"""
+    title.txt (the title alone), upload.txt, claims.txt, picks.jpg and pacing.txt; it is READY, and its pictures go in the used-media log"""
     with tempfile.TemporaryDirectory() as tmp:
         script = short_script()
         run = short_run(tmp, script)
@@ -948,7 +976,8 @@ def make_short_writes_every_file_and_strips_its_own_settings():
         shots = [s for line in got["lines"] for s in line["beats"]]
         return (out.name == "2026-11-11-gta-6-pre-load-starts-sooner-than-you-think" and run["ready"]
                 and names == ["claims.txt", "log.json", "pacing.txt", "picks.jpg", "script.json", "script_resolved.json",
-                              "short.mp4", "upload.txt"]
+                              "short.mp4", "title.txt", "upload.txt"]
+                and (out / "title.txt").read_text(encoding="utf-8") == GOOD_TITLE + "\n"
                 and json.loads((out / "script.json").read_text(encoding="utf-8")) == script
                 and not any(k in got for k in ("description", "hashtags", "topic", "topic_score"))
                 and not any("facts" in line for line in got["lines"])

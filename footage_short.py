@@ -781,7 +781,7 @@ def footage_short(script_path, check_only=False, shorts_dir=SHORTS_DIR, root=mak
         return out, True
 
     # 5. Render, then check what really got on screen.
-    (out / "upload.txt").write_text(make_short.upload_text(script), encoding="utf-8")
+    make_short.write_upload(out, script)
     (out / "claims.txt").write_text(facts_file.claims_text(script, claims, facts), encoding="utf-8")
     pacing_lines = (render or explainer_render)(resolved_path, out, root, shorts_dir)
     run_log = json.loads((out / "log.json").read_text(encoding="utf-8"))
@@ -813,11 +813,12 @@ def footage_short(script_path, check_only=False, shorts_dir=SHORTS_DIR, root=mak
         save_used(shorts_dir, name, [[Path(s["video"]).stem, s["start_s"], s["end_s"]] for s in logged], "rendered")
         picker.save_used(name, [p["file"] for p in rock if p.get("file")], used_log)
     log(f"Folder: {out}")
-    for item in ("short.mp4", "picks.html", "picks.json", "script.json", "upload.txt", "claims.txt", "pacing.txt"):
+    for item in ("short.mp4", "picks.html", "picks.json", "script.json", "title.txt", "upload.txt", "claims.txt", "pacing.txt"):
         log(f"  {out / item}")
     for w in notes:
         log(f"  Note: {w}")
-    log("READY: look at picks.html and claims.txt, then upload short.mp4 with upload.txt yourself." if ready else
+    log("READY: look at picks.html and claims.txt, then upload short.mp4 yourself. Title: title.txt word for word, "
+        "no hashtags added; the description and hashtags: upload.txt." if ready else
         "NOT READY: " + "; ".join(not_ready))
     return out, ready
 

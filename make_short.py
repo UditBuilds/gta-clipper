@@ -57,6 +57,7 @@ CAPS_WORDS = (1, 2)
 ACRONYMS = {"GTA", "VI", "PS", "PC", "GB", "TB", "AM", "PM", "TV", "UK", "US", "USA", "NPC", "AI", "DLC", "RP", "HUD",
             "FPS", "XP", "ESRB", "PEGI", "GMT", "HDR", "SSD", "ID", "OK"}
 HASHTAGS = (3, 5)
+HASH_MARKS = ("#", "＃", "﹟")   # #, full-width ＃ and small ﹟: none of them ever goes in a title
 WORDS_TARGET = (95, 105)                  # about what fills 34-39 s; outside it warns
 WORDS_LIMIT = (85, 115)                   # unchanged when the bar became 25-39 s (Nov 28); outside it nothing renders
 OWN_KEYS = ("topic", "topic_score", "description", "hashtags")     # settings explainer.py doesn't know
@@ -79,7 +80,7 @@ def title_problems(title):
     problems = []
     if not TITLE_CHARS[0] <= len(title) <= TITLE_CHARS[1]:
         problems.append(f"title is {len(title)} characters; it must be {TITLE_CHARS[0]}-{TITLE_CHARS[1]}: {title!r}")
-    if "#" in title:
+    if any(c in title for c in HASH_MARKS):
         problems.append("title has a hashtag; hashtags go in \"hashtags\"")
     words = re.findall(r"[A-Za-z][A-Za-z'\u2019-]*", title)
     caps = [w for w in words if sum(c.isalpha() for c in w) >= 2 and w.upper() == w and w.strip("-'") not in ACRONYMS]
@@ -158,6 +159,17 @@ def upload_text(script):
     """upload.txt: the title, then the description with its hashtags under it."""
     return (f"TITLE\n{script['title'].strip()}\n\nDESCRIPTION\n{script['description'].strip()}\n\n"
             f"{' '.join(script['hashtags'])}\n")
+
+
+def write_upload(out, script):
+    """upload.txt (upload_text, as before) and title.txt: the checked title alone on one line, the text to paste into
+    YouTube's title box (Nov 28: the robbery Short went up with hashtags in its title; meme mode already wrote
+    title.txt). A title with a hashtag mark is refused here too, so it is never written even past the checks."""
+    title = script["title"].strip()
+    if any(c in title for c in HASH_MARKS):
+        raise ShortError(f"title has a hashtag, not written: {title!r}")
+    (Path(out) / "upload.txt").write_text(upload_text(script), encoding="utf-8")
+    (Path(out) / "title.txt").write_text(title + "\n", encoding="utf-8")
 
 
 def slug_of(title):
@@ -339,7 +351,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     (out / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
     resolved_path = out / "script_resolved.json"
     resolved_path.write_text(json.dumps(result["resolved"], indent=2, ensure_ascii=False), encoding="utf-8")
-    (out / "upload.txt").write_text(upload_text(script), encoding="utf-8")
+    write_upload(out, script)
     (out / "claims.txt").write_text(facts_file.claims_text(script, result["claims"], facts), encoding="utf-8")
     build_picks_sheet(result["picks"], tags, out / "picks.jpg", root)
 
@@ -386,9 +398,10 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         picker.save_used(name, [p["file"] for p in result["picks"] if p.get("file") and p.get("shown") is not False],
                          used_log)
     log(f"Folder: {out}")
-    for item in ("short.mp4", "script.json", "upload.txt", "claims.txt", "picks.jpg", "pacing.txt"):
+    for item in ("short.mp4", "script.json", "title.txt", "upload.txt", "claims.txt", "picks.jpg", "pacing.txt"):
         log(f"  {out / item}")
-    log("READY: look at picks.jpg and claims.txt, then upload short.mp4 with upload.txt yourself." if ready else
+    log("READY: look at picks.jpg and claims.txt, then upload short.mp4 yourself. Title: title.txt word for word, "
+        "no hashtags added; the description and hashtags: upload.txt." if ready else
         "NOT READY: " + "; ".join(not_ready))
     return out, ready
 
