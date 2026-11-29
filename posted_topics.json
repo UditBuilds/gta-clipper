@@ -36,6 +36,7 @@
   {"name": "Which GTA 6 animal takes you DOWN first?", "type": "stunt", "posted": "2026-11-24", "added": "2026-11-24T19:36:16", "rules": [{"term": ["stunt"], "words": ["which", "animal", "takes"]}, {"all_words": ["which", "animal", "takes"]}]},
   {"name": "Can you STEAL this GTA 6 airliner?", "type": "aircraft taken", "posted": "2026-11-25", "added": "2026-11-25T21:51:17", "rules": [{"all_words": ["airplane", "stairs"]}]},
   {"name": "red pickup traffic crash", "type": "crash", "posted": "2026-11-26", "added": "2026-11-26T22:01:45", "rules": [{"term": ["crash"], "words": ["red", "pickup", "traffic"]}, {"all_words": ["red", "pickup", "traffic"]}]},
-  {"name": "Rob a GTA 6 Pawn Shop With ZERO Stars", "type": "robbery", "posted": "2026-11-28", "added": "2026-11-28T22:46:26", "rules": [{"all_words": ["pawn", "shop"]}]}
+  {"name": "Rob a GTA 6 Pawn Shop With ZERO Stars", "type": "robbery", "posted": "2026-11-28", "added": "2026-11-28T22:46:26", "rules": [{"all_words": ["pawn", "shop"]}]},
+  {"name": "Jason did not wait for the bridge", "type": "meme", "posted": "2026-11-30", "added": "2026-11-29T15:35:11", "rules": [{"all_words": ["jason", "wait", "bridge"]}]}
  ]
 }
