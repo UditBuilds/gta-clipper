@@ -24,7 +24,7 @@ v1-v3 and the hook burner described here were archived on Nov 29 (docs/archive.m
 https://github.com/user-attachments/assets/4c7f8082-6576-4eb1-9233-058405f441fa
 
 
-![Demo: 6 s of a clip made by gta-clipper](docs/demo.gif)
+![Demo: 6 s of a clip made by gta-clipper](demo.gif)
 
 *Output on test1 with `--spread v9`, the default before v10: clip 4 of 5, 2:16.0-2:46.0 of the source, rated postable. The GIF shows 6 s
 of it (2:32.0-2:38.0, around the clip's peak at 2:35.0).*
@@ -50,7 +50,7 @@ Postable@5 is how many of the first 5 clips per video I rated postable ([How I m
 - **This is weak evidence.** 14 rated held-out clips from 2 videos, and heldout2 has only about 22.5 s of action. Why
   held-out scored lower than dev was not tested.
 
-Details: [eval/BASELINE.md, v8](eval/BASELINE.md#v8-the-one-time-held-out-test-2026-10-24).
+Details: [eval/BASELINE.md, v8](../eval/BASELINE.md#v8-the-one-time-held-out-test-2026-10-24).
 
 ## How I measured
 
@@ -74,14 +74,14 @@ heldout1 (15:18.7) and heldout2 (5:59.0) were used once, for the held-out test.
 - **The vision model as a judge**, on every candidate clip I rated: a *costly veto* is a clip I rated postable that the
   model threw out; *kept but not postable* is a clip I rejected that the model let through.
 - **A pre-registered, one-time held-out test.** The plan, including the rule that picks the final config from dev
-  results, was written before the held-out videos were opened ([eval/HELDOUT_PLAN.md](eval/HELDOUT_PLAN.md)). The config
+  results, was written before the held-out videos were opened ([eval/HELDOUT_PLAN.md](../eval/HELDOUT_PLAN.md)). The config
   was frozen in commit `6e0a9f3`, and then each config ran once per video. Nothing in the code, prompts, thresholds or
   keys changed after a held-out clip was seen. The deviations from the plan are listed in
-  [BASELINE v8](eval/BASELINE.md#deviations-from-the-plan).
+  [BASELINE v8](../eval/BASELINE.md#deviations-from-the-plan).
 - Since that test, heldout1 and heldout2 count as dev data; a new claim needs new footage.
 
-Details: [the Postable@5 rules (PR 5)](eval/BASELINE.md#pr-5-eval-fixes-and-postable5-2026-10-23),
-[keys and blind ratings](eval/BASELINE.md#keys-and-blind-ratings).
+Details: [the Postable@5 rules (PR 5)](../eval/BASELINE.md#pr-5-eval-fixes-and-postable5-2026-10-23),
+[keys and blind ratings](../eval/BASELINE.md#keys-and-blind-ratings).
 
 ## What worked
 
@@ -106,13 +106,13 @@ Details: [the Postable@5 rules (PR 5)](eval/BASELINE.md#pr-5-eval-fixes-and-post
   strict hits and recall both fell from 5/5 to 4/5. I made it the default because I rated 2 of the 3 clips it adds on
   the 25:04 recording postable.
 
-Details: [v1](eval/BASELINE.md#v1-baseline-2026-10-22),
-[v2](eval/BASELINE.md#v2-hud-aware-scoring-compared-with-the-baseline-2026-10-22),
-[v3](eval/BASELINE.md#v3-strict-eval-owner-ratings-spread-phone-gpu-decoding-compared-2026-10-22),
-[the lamp-post crash](eval/BASELINE.md#the-lamp-post-crash-test2-19075-19095),
-[v4 at 15 s](eval/BASELINE.md#v4-with-a-15-s-minimum-2026-10-23),
-[v3 and v4 rescored (PR 5)](eval/BASELINE.md#results-dev-set),
-[v10](eval/BASELINE.md#v10-spreading-picks-across-the-video-2026-11-04).
+Details: [v1](../eval/BASELINE.md#v1-baseline-2026-10-22),
+[v2](../eval/BASELINE.md#v2-hud-aware-scoring-compared-with-the-baseline-2026-10-22),
+[v3](../eval/BASELINE.md#v3-strict-eval-owner-ratings-spread-phone-gpu-decoding-compared-2026-10-22),
+[the lamp-post crash](../eval/BASELINE.md#the-lamp-post-crash-test2-19075-19095),
+[v4 at 15 s](../eval/BASELINE.md#v4-with-a-15-s-minimum-2026-10-23),
+[v3 and v4 rescored (PR 5)](../eval/BASELINE.md#results-dev-set),
+[v10](../eval/BASELINE.md#v10-spreading-picks-across-the-video-2026-11-04).
 
 ## What failed
 
@@ -139,10 +139,10 @@ The idea: before a candidate becomes a clip, a local vision model (Qwen3-VL 4B o
   - One of my rejections was "repetitive", a judgement about the whole set of clips that a veto of one clip at a time
     can't make.
 
-Details: [v6](eval/BASELINE.md#v6-local-vision-model-veto-2026-10-24),
-[v7](eval/BASELINE.md#v7-measured-wanted-stars-for-the-veto-2026-10-24),
-[v8, every candidate and verdict](eval/BASELINE.md#table-c-every-candidate-and-every-verdict),
-[every prompt version](prompts/LOG.md).
+Details: [v6](../eval/BASELINE.md#v6-local-vision-model-veto-2026-10-24),
+[v7](../eval/BASELINE.md#v7-measured-wanted-stars-for-the-veto-2026-10-24),
+[v8, every candidate and verdict](../eval/BASELINE.md#table-c-every-candidate-and-every-verdict),
+[every prompt version](../prompts/LOG.md).
 
 ## Next
 
@@ -175,8 +175,8 @@ For a cold open and a punch-in zoom on a clip, type a peak after its hook, in se
 
 Each run writes its clips, `scores.json` and `timeline.csv` to `C:\AI\gta\output\<video>\<YYYYMMDD-HHMMSS>\` (`--out`
 changes the root). The test videos are not in the repo. Every flag, the output files, the HUD rules, the vision-model
-stage and the known limits are in [docs/DETAILS.md](docs/DETAILS.md); every result is in
-[eval/BASELINE.md](eval/BASELINE.md).
+stage and the known limits are in [docs/DETAILS.md](DETAILS.md); every result is in
+[eval/BASELINE.md](../eval/BASELINE.md).
 
 ## Explainer Shorts
 
@@ -355,7 +355,7 @@ Very wide text was too big for the canvas the tool measures text on, so it was m
 wide. Text grows to 106 % for a moment as it pops in. And a count-up passes wider numbers than its final one ("204" is
 wider than "212"). Cards are now sized for all three.
 
-Fonts: [Anton](fonts/OFL.txt) and [Lilita One](fonts/LilitaOne-OFL.txt), both SIL Open Font License. Kokoro's weights are
+Fonts: [Anton](../fonts/OFL.txt) and [Lilita One](../fonts/LilitaOne-OFL.txt), both SIL Open Font License. Kokoro's weights are
 Apache-2.0. `phonemizer` and eSpeak NG, which it installs, are GPL-3.0.
 
 ## Topic to Short
@@ -688,7 +688,7 @@ clicked through by a person yet.
 On launch night I record on the PS5, copy the files to `C:\AI\gta\input` and type `/launch` in Claude Code (Sonnet).
 With no questions it finds the new recordings, reads the HUD (or works without it), finds the best moments, makes 3
 Shorts and writes one review page. I watch, fix a hook or a cold open with one command if needed, and upload myself.
-The steps for the night, including the recommended split night, are in [LAUNCH_NIGHT.md](LAUNCH_NIGHT.md).
+The steps for the night, including the recommended split night, are in [LAUNCH_NIGHT.md](../LAUNCH_NIGHT.md).
 
 ```powershell
 .\.venv\Scripts\python.exe launch.py prepare                          # new recordings -> candidates.json (the long part)
@@ -734,7 +734,7 @@ the game works without a fact ("you can", "the game", "cops will"), any name but
   guided profile left in, with no phone calibration at all. The second prompt (safety_v2, written after seeing the
   first one's mistakes) caught 23 of 31 cutscene sheets and 10 of 17 menu or map sheets of footage neither prompt was
   written from (the first: 8 and 8), and blocked none of 29 clean sheets there. Details in
-  [prompts/LOG.md](prompts/LOG.md#safety-prompt-versions-pr-25-launch).
+  [prompts/LOG.md](../prompts/LOG.md#safety-prompt-versions-pr-25-launch).
 - No blood in the first 7 s: those seconds are asked twice a second, and the index's own lines count too. Blood there
   moves the start 7 s later once, or drops that type. The AUTO PEAK's cold open is checked again at render time.
 - No swearing in the subtitles of the first 7 s: the model reads the subtitle band once a second (full size, 4 strips
@@ -791,7 +791,7 @@ The /launch dry-run Shorts of PR 25 worked, but I couldn't post them: the gamepl
 nothing on top, and the narration only described what happened. The S4 sample fixed the pacing, but a viewer still
 couldn't follow it (a mission, a joke break, a circle that meant nothing). So a Short now has to **teach one thing**,
 and my footage is the **proof**, not the content. The reference is a frame-by-frame breakdown of a top GTA 6 Shorts
-channel (`docs/reference/`, not in the repo); the plan is [docs/S4_PLAN.md](docs/S4_PLAN.md).
+channel (`docs/reference/`, not in the repo); the plan is [docs/S4_PLAN.md](S4_PLAN.md).
 
 **Edit engine v2 (`edit2.py`)**, used by /launch for every narrated Short (`--engine v1` keeps PR 25's):
 
@@ -1207,7 +1207,7 @@ Two outside reviews of the channel found what the hits share: the stakes on scre
 the black SUV, 12K), a statement or a command for a hook. The flops opened on empty grass (the animal Short, 203), on
 filler ("Watch this. Wait for it.", 1.2K) or said STEAL in the title and "take" in the voice (the airliner, 1.2K).
 Every claim was checked in the code first; what each change guarantees, and the notes, are in
-[docs/first-second-look.md](docs/first-second-look.md).
+[docs/first-second-look.md](first-second-look.md).
 
 - **Captions** (my decision of Nov 22, never built until now; engine v4 drew one yellow word at a time):
   `assemble.caption_events` draws 2-3 words a line in Lilita One, white with 1-2 accent words (yellow; cyan for a thing to
@@ -1256,7 +1256,7 @@ is that kind of Short, as a separate mode: /launch and the narrated Shorts don't
   biggest jump of sound and picture), hears the lines round it, cuts it to the rules below, captions it from what the vision
   model sees (never from swear words), renders it with every check and lists everything, made or not, in
   `C:\AI\gta\shorts\marked-<date>\picks.md`. Nothing is made twice. The exact PS5 steps and the marks.txt format are in
-  [docs/meme-shorts.md](docs/meme-shorts.md).
+  [docs/meme-shorts.md](meme-shorts.md).
 - **A spec** names a stretch of one recording, its kind (`gag` or `dialogue`), the first motion, the punchline and the last reaction,
   the layout (`full` or `letterbox`) and the subject, 3 caption options with one starred, an optional swap, at most one edit and an
   optional music bed.
@@ -1278,7 +1278,7 @@ is that kind of Short, as a separate mode: /launch and the narrated Shorts don't
 - **What it leaves alone:** it writes `meme.json` and never `render.json`, and nothing in `_used_footage.json`,
   `posted_topics.json`, the bank or the index.
 
-The rules with their functions, the Nov 27 candidates and the samples are in [docs/meme-shorts.md](docs/meme-shorts.md).
+The rules with their functions, the Nov 27 candidates and the samples are in [docs/meme-shorts.md](meme-shorts.md).
 
 ## Tests (PR 31, Nov 23)
 
