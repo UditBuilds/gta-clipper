@@ -10,7 +10,7 @@ Two checks:
    - never_use time outside every never_pick range, segment by segment (each is a wrong never_use, or something
      the key calls neutral)
 
-Usage:  python indexeval.py <video name, e.g. test1> [--library DIR]
+Usage:  python eval\\indexeval.py <video name, e.g. test1> [--library DIR]     (in the repo's root folder)
 """
 
 import argparse
@@ -18,10 +18,11 @@ import json
 import sys
 from pathlib import Path
 
-import index
+HERE = Path(__file__).resolve().parent          # eval/ (indexeval.py was in the repo's root until Nov 29)
+sys.path.insert(1, str(HERE.parent))            # index.py is in the root
+import index  # noqa: E402
 
-HERE = Path(__file__).resolve().parent
-KEY_DIR = HERE / "eval" / "answer_keys"
+KEY_DIR = HERE / "answer_keys"
 VEHICLE = ("driving", "chase")
 # The owner's confirmed moments (PR 21 brief). start, end in seconds; a point moment gets 3 s each side, half a sheet.
 # want: the activities that count as right; text: words one of which must be in a notable line (None = not checked);

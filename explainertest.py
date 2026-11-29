@@ -2130,7 +2130,7 @@ def pacing_counts_changes_and_warns():
 
 @check
 def ps5_video_gets_the_range_fix():
-    """a VP9 file with the PS5's mislabel renders with the same colours as its H.264 twin, because it gets clip.py's fix (without the fix its picture is washed out, which this check also renders to be sure it can tell); the real test1.webm, when it is on this PC, reads as 1920x1080 and gets the fix"""
+    """a VP9 file with the PS5's mislabel renders with the same colours as its H.264 twin, because it gets clip.py's fix (without the fix its picture is washed out, which this check also renders to be sure it can tell). The real test1.webm has its own check since Nov 29 (the_real_ps5_recording_gets_the_range_fix): here a missing file passed"""
     import clip
     beat_assets()
     encode = piece_encoder()
@@ -2148,19 +2148,26 @@ def ps5_video_gets_the_range_fix():
     finally:
         ex.source_args = keep
     good, bad = float(np.abs(fixed - twin).mean()), float(np.abs(washed - twin).mean())
-    real = Path(r"C:\AI\gta\input\test1.webm")
-    real_ok = True
-    if real.is_file():
-        visual = ex.parse_visual({"beat": "full", "file": "input/test1.webm", "at": "20"}, Path(r"C:\AI\gta"))
-        real_ok = visual["size"] == (1920, 1080) and ex.source_args(real) == clip.RANGE_FIX_ARGS
-        print(f"       test1.webm reads as {visual['size']}, fix {ex.source_args(real)}")
-    else:
-        print("       C:\\AI\\gta\\input\\test1.webm isn't here; that part is skipped")
     print(f"       mean difference from the H.264 twin: {good:.2f} with the fix, {bad:.2f} without; a corner pixel "
           f"{fixed[40, 40].tolist()} / twin {twin[40, 40].tolist()} / without the fix {washed[40, 40].tolist()}")
     return (ex.source_args(ROOT / "ps5.webm") == clip.RANGE_FIX_ARGS and ex.source_args(ROOT / "twin.mp4") == []
             and clip.needs_range_fix("vp9", "tv") and not clip.needs_range_fix("h264", "tv")
-            and not clip.needs_range_fix("vp9", "pc") and good < 3.0 and bad > 6.0 and real_ok)
+            and not clip.needs_range_fix("vp9", "pc") and good < 3.0 and bad > 6.0)
+
+
+@check
+@testkit.needs("gta")
+def the_real_ps5_recording_gets_the_range_fix():
+    """the owner's real test1.webm (a PS5 VP9 recording) reads as 1920x1080 and gets clip.py's range fix. Until Nov 29
+    this was part of ps5_video_gets_the_range_fix, which passed when the file was missing; now a missing file fails,
+    and GitHub (which has no footage) leaves this check out, like every check that needs the owner's files"""
+    import clip
+    real = Path(r"C:\AI\gta\input\test1.webm")
+    if not real.is_file():
+        return False, f"{real} is missing: this check needs the owner's recording"
+    visual = ex.parse_visual({"beat": "full", "file": "input/test1.webm", "at": "20"}, Path(r"C:\AI\gta"))
+    print(f"       test1.webm reads as {visual['size']}, fix {ex.source_args(real)}")
+    return visual["size"] == (1920, 1080) and ex.source_args(real) == clip.RANGE_FIX_ARGS, visual["size"]
 
 
 @functools.cache
@@ -2411,10 +2418,9 @@ def beat_example_scripts_read():
 @check
 def an_end_pill_names_the_channels_real_handle():
     """rule 8 (Nov 26): the channel is @NeonGetawayYT, and some end cards said @NeonGetaway. A pill that names any other
-    @handle is refused by explainer and by edit2, the right handle named; @NeonGetawayYT and a pill with no handle ("TEST
-    ONLY ...") pass; /launch's own pill, every example script and the commands' examples say @NeonGetawayYT"""
-    import edit2
-    import launch
+    @handle is refused by explainer, the right handle named; @NeonGetawayYT and a pill with no handle ("TEST ONLY ...")
+    pass; every example script, the commands' examples, launch.py and explainer.py say @NeonGetawayYT. (Nov 29: the
+    edit2 refusal and launch's own pill were archived with engines v1-v3)"""
     assets()
 
     def problems(pill):
@@ -2424,26 +2430,14 @@ def an_end_pill_names_the_channels_real_handle():
             return ""
         except ex.ScriptError as e:
             return str(e)
-
-    def v2(pill):
-        raw = json.loads((HERE / "examples" / "s4_sample.json").read_text(encoding="utf-8"))
-        raw["end_pill"] = pill
-        try:
-            edit2.load(raw)
-            return ""
-        except edit2.EditError as e:
-            return str(e)
     wrong, right = problems("@NeonGetaway • Subscribe"), problems("@NeonGetawayYT • Subscribe")
     plain, other = problems("TEST ONLY • not for posting"), problems("@SomeoneElse • Subscribe")
-    v2_wrong = v2("@NeonGetaway • Subscribe")
     files = [*(HERE / "examples").rglob("*.json"), *(HERE / ".claude" / "commands").glob("*.md"), HERE / "launch.py",
-             HERE / "explainer.py", HERE / "edit2.py"]
+             HERE / "explainer.py"]
     stale = [f.name for f in files if re.search(r"@NeonGetaway(?!YT)", f.read_text(encoding="utf-8"))]
     print(f"       wrong: {wrong[-120:]!r}; files still naming @NeonGetaway: {stale}")
     return ("the channel is @NeonGetawayYT" in wrong and "names @NeonGetaway;" in wrong and right == "" and plain == ""
-            and "@SomeoneElse" in other and "the channel is @NeonGetawayYT" in v2_wrong
-            and "the channel is" not in v2("@NeonGetawayYT • Subscribe")
-            and launch.END_PILL == "@NeonGetawayYT • Subscribe" and stale == [])
+            and "@SomeoneElse" in other and stale == [])
 
 
 @check

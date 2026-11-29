@@ -3,6 +3,10 @@
 This was the project README up to PR 8. It moved here unchanged apart from this note, the title, its links and one
 "this README" (now "this file"); the short case study is the [README](../README.md).
 
+(Nov 29, 2026: `--burn-hooks` and the hooks.txt it reads, `make_review.py` and `make_rating_page.py` were
+archived, and eval.py and vlmeval.py are in `eval/` now: run `eval\eval.py`. The sections below describe them as
+they were; [archive.md](archive.md) says what changed.)
+
 Finds the most action-heavy moments in a gameplay recording and cuts them into vertical
 1080x1920 Shorts clips (15-30 s each, cut to the action). Built and tested on Windows 11 for GTA 5 PS5 captures.
 

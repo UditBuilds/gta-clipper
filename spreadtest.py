@@ -1,5 +1,5 @@
-"""Unit checks for --spread (what ends an action sequence) and for make_rating_page.py's choice of clips, on made-up
-scores and clips. No footage, ffmpeg or run folders are needed.
+"""Unit checks for --spread (what ends an action sequence), on made-up scores and clips. No footage, ffmpeg or run
+folders are needed. (Nov 29: the 5 checks of make_rating_page.py's choice of clips were archived with it.)
 
 Each check prints PASS or FAIL with what it tests. A check that raises counts as FAIL (with the error). The last line
 is RESULT: PASS or FAIL; exit code 0 or 1.
@@ -11,7 +11,6 @@ import random
 import sys
 
 import clip
-import make_rating_page as page
 import testkit
 
 CHECKS = []
@@ -134,54 +133,6 @@ def first_five_of_ten_are_the_five_picks_in_v10():
     five, _, _ = clip.pick_clips(score, smooth, usable, 5, 15.0, 30.0, 10.0, walls, phone, seq)
     ten, _, _ = clip.pick_clips(score, smooth, usable, 10, 15.0, 30.0, 10.0, walls, phone, seq)
     return len(five) == 5 and len(ten) == 10 and ten[:5] == five
-
-
-# --- make_rating_page.py: which clips get rated ---
-
-def run_of(video, *clips):
-    """(run_dir, scores) with clips given as (start, end)."""
-    return f"run_{video}_{clips[0][0]}", {"input": f"C:\\x\\{video}.webm", "clips": [
-        {"start_s": s, "end_s": e, "peak_time_s": s + 5, "file": f"clip_{s}.mp4"} for s, e in clips]}
-
-
-def rating(start, end):
-    return {"start_s": start, "end_s": end, "peak_s": start + 5, "postable": True, "rated": "2026-11-04", "run": "x/1"}
-
-
-@check
-def a_clip_in_two_runs_comes_once():
-    """the same clip in the old and the new run is rated once; the other clips stay, in source-time order"""
-    got = page.clips_to_rate([run_of("v", (100, 120), (300, 320)), run_of("v", (100, 120), (50, 70))], False)
-    return [c["start_s"] for _, c, _ in got] == [50, 100, 300]
-
-
-@check
-def unrated_only_leaves_out_rated_clips():
-    """--unrated-only drops a clip that has a rating by eval.py's rule, here another cut with a peak 2 s away"""
-    rated = {"v": [rating(102, 125)]}
-    got = page.clips_to_rate([run_of("v", (100, 120), (300, 320))], True, lambda video: rated.get(video, []))
-    return [c["start_s"] for _, c, _ in got] == [300]
-
-
-@check
-def every_clip_stays_without_unrated_only():
-    """without --unrated-only a rated clip is still on the page, as for the held-out test"""
-    got = page.clips_to_rate([run_of("v", (100, 120))], False, lambda video: [rating(100, 120)])
-    return len(got) == 1
-
-
-@check
-def videos_stay_apart():
-    """the same times in two recordings are two clips, grouped by recording"""
-    got = page.clips_to_rate([run_of("b", (100, 120)), run_of("a", (100, 120))], False)
-    return [v for v, _, _ in got] == ["a", "b"]
-
-
-@check
-def page_shows_nothing_about_the_pick():
-    """the page template holds no score, peak, rank, run or tool wording"""
-    t = page.TEMPLATE.lower()
-    return not any(w in t for w in ("score", "peak", "rank", "gta-clipper", "spread", "scores.json"))
 
 
 def main():

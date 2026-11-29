@@ -2888,7 +2888,7 @@ def card_layer(folder, frame, radius=CARD_RADIUS, border=CARD_BORDER, shadow=Non
     """The framed card's layer and its picture's mask, as PNGs in folder, drawn once per size: a white box with rounded
     corners over its hard shadow, with CARD_MARGIN of room on every side; and the picture's own rounded corners, a
     little tighter, so the white shows as a border all round. radius, border, shadow (dx, dy, blur, alpha) and margin
-    are look C's unless a caller asks for others (edit2.py's PIP card, PR 26); look C's files keep their names."""
+    are look C's unless a caller asks for others (edit2.py's PIP card, PR 26: archive/edit2.py); look C's files keep their names."""
     import numpy as np
     dx, dy, blur, strength = shadow or (CARD_SHADOW_DX, CARD_SHADOW_DY, CARD_SHADOW_BLUR, CARD_SHADOW_ALPHA)
     ow, oh = frame["outer"][2:]

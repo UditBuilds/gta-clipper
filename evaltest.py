@@ -1,4 +1,4 @@
-"""Unit checks for eval.py on made-up clips, ranges and ratings. No footage and no run folders are read.
+"""Unit checks for eval/eval.py on made-up clips, ranges and ratings. No footage and no run folders are read.
 
 Each check prints PASS or FAIL with what it tests. A check that raises counts as FAIL (with the error), so a
 missing function shows as a failure, not a crash. The last line is RESULT: PASS or FAIL; exit code 0 or 1.
@@ -7,9 +7,12 @@ Usage:  python evaltest.py
 """
 
 import sys
+from pathlib import Path
 
-import eval as ev
-import testkit
+# eval.py is in eval/ since Nov 29; without this, "import eval" finds the eval/ folder itself (an empty namespace)
+sys.path.insert(0, str(Path(__file__).resolve().parent / "eval"))
+import eval as ev  # noqa: E402
+import testkit  # noqa: E402
 
 CHECKS = []
 

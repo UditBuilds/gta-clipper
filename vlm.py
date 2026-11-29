@@ -112,7 +112,7 @@ def sheet_times(start, end, peak):
 
 def sheet_filter(times, k, range_fix):
     """filter_complex for SHEET_FRAMES inputs (one per time) -> one labelled grid [out]."""
-    # Same range handling as make_review.py: PS5 VP9 pixels are limited range whatever the header says.
+    # Same range handling as make_review.py had (archive/): PS5 VP9 pixels are limited range whatever the header says.
     conv = "in_color_matrix=bt709:in_range=tv:" if range_fix else ""
     parts = []
     for i, t in enumerate(times):

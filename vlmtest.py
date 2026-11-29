@@ -343,6 +343,9 @@ def crlf_checkout_gives_the_same_prompt():
 def judge_outcomes():
     """vetoed+postable = costly; kept+not postable; both agreements; unrated; an error counts as kept; a filler as
     vetoed. Ratings are found with eval.py's peak rule"""
+    eval_dir = str(Path(__file__).resolve().parent / "eval")    # vlmeval.py and eval.py are in eval/ since Nov 29
+    if eval_dir not in sys.path:
+        sys.path.insert(0, eval_dir)
     import vlmeval
 
     def cand(rank, vetoed, filler=False, error=None):

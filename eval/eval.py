@@ -33,8 +33,8 @@ with start == end could never be hit, so eval.py stops with an error on one.
 Per-clip overlap seconds are printed too, so a clip that only grazes a range by a second stands out.
 The last line starts with SUMMARY and is meant to be parsed.
 
-Usage:  python eval.py <run_dir> [answer_key.json]
-  The key defaults to eval/answer_keys/<video name>.json next to this script.
+Usage:  python eval\\eval.py <run_dir> [answer_key.json]       (in the repo's root folder; eval.py was there until Nov 29)
+  The key defaults to eval/answer_keys/<video name>.json, in this script's folder.
 """
 
 import argparse
@@ -42,10 +42,10 @@ import json
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-KEY_DIR = HERE / "eval" / "answer_keys"
-RATINGS_DIR = HERE / "eval" / "ratings"
-PEAKS_FILE = HERE / "eval" / "rating_peaks.json"  # peaks of the clips in rating files from before PR 5
+HERE = Path(__file__).resolve().parent          # eval/: the answer keys, ratings and peaks are here
+KEY_DIR = HERE / "answer_keys"
+RATINGS_DIR = HERE / "ratings"
+PEAKS_FILE = HERE / "rating_peaks.json"  # peaks of the clips in rating files from before PR 5
 DURATION_TOL = 1.0  # seconds; warn if the run's input and the key disagree by more
 STRICT_SHARE = 0.5  # share of a clip's length that must be inside action ranges for a strict hit
 RATING_PEAK_TOL = 4.0  # seconds between a picked clip's peak and a rated clip's peak for the rating to apply

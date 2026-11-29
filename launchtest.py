@@ -911,20 +911,6 @@ def a_short_may_start_later_inside_its_window():
             and "start_s" in too_late[0] and "start_s" in word[0])
 
 
-@check
-def an_auto_peak_must_come_from_evidence():
-    """an ACTION CLIP's peak must name one of the moment's peak options (a star rise or a crash, explosion or stunt
-    sheet) and lie within 1 s of it inside the clip; no peak, or --no-cold-open, means no cold open"""
-    m = {"window": [400.0, 425.0], "peak_options": [{"evidence": "E5", "from_s": 408.0, "to_s": 414.0}]}
-    good = launch.check_peak({"peak": {"evidence": "E5", "at_s": 411.2}}, m, False)
-    far = launch.check_peak({"peak": {"evidence": "E5", "at_s": 420.0}}, m, False)
-    other = launch.check_peak({"peak": {"evidence": "E2", "at_s": 411.0}}, m, False)
-    none = launch.check_peak({}, m, False)
-    off = launch.check_peak({"peak": {"evidence": "E5", "at_s": 411.2}}, m, True)
-    return (good == (411.2, []) and far[0] is None and "within" in far[1][0] and other[0] is None
-            and "not one of" in other[1][0] and none == (None, []) and off == (None, []))
-
-
 def run_folder_with(tmp, picks, shorts, dry=False):
     folder = Path(tmp) / "launch-2026-11-19"
     folder.mkdir(parents=True)
@@ -937,23 +923,30 @@ def run_folder_with(tmp, picks, shorts, dry=False):
     return folder
 
 
-def stand_in_voice(path, root):
-    """Every line 5.8 s, shared by its beats; a 1.5 s loop ending."""
-    script = json.loads(Path(path).read_text(encoding="utf-8"))
-    lines = [[5.8 / len(l["beats"])] * len(l["beats"]) for l in script["lines"]]
-    return {"total_s": 5.8 * len(lines), "lines": lines, "loop_s": 1.5, "first": (0, 0), "behind": {}}
+def stand_in_v4(fn):
+    """A check whose Shorts are made by a stand-in for launch.render_v4 (Nov 29: these checks ran engine v1, with a
+    stand-in voice and explainer, until v1 was archived): claims.txt from truth.py as render_v4 writes it, a tiny
+    short.mp4 with a tone, and the entry render_v4 returns. What render_one and render do round the engine is real:
+    truth's rules first, the true-peak guard, upload.txt and title.txt, render.json, the used footage, review.html."""
+    @functools.wraps(fn)
+    def run():
+        real = launch.render_v4
 
-
-def stand_in_explainer(resolved, out):
-    script = json.loads(Path(resolved).read_text(encoding="utf-8"))
-    visuals = [{"line": n + 1, "source": f"{b['file']}@{b['at']}", "seconds": 5.8 / len(l["beats"]),
-                "source_start_s": float(b["at"]), "loop_tail": False}
-               for n, l in enumerate(script["lines"]) for b in l["beats"]]
-    (Path(out) / "log.json").write_text(json.dumps({"visuals": visuals, "durations": {"video_s": 24.0}}), encoding="utf-8")
-    made = launch.subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=108x192:d=1",
-                                  "-f", "lavfi", "-i", "sine=f=440:d=1", "-c:v", "libx264", "-c:a", "aac", "-shortest",
-                                  str(Path(out) / "short.mp4")], capture_output=True)
-    return made.returncode == 0
+        def render_v4(short, m, out_dir, facts, today, indexes, used=(), log=print, checker=None, hud6=None, **parts):
+            out_dir = Path(out_dir)
+            _, _, claims = truth.check_short(short, m, facts, today, engine="v4")
+            (out_dir / "claims.txt").write_text(truth.claims_text(short, m, claims, facts), encoding="utf-8")
+            launch.subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=108x192:d=1",
+                                   "-f", "lavfi", "-i", "sine=f=440:d=1", "-c:v", "libx264", "-c:a", "aac", "-shortest",
+                                   str(out_dir / "short.mp4")], capture_output=True)
+            return {"length_s": 24.0, "flags": [], "line_spans": [], "music": None, "shown": [[m["video"], *m["window"]]],
+                    "engine": "v4", "game_sound": True, "checks": {}, "payoff": None, "replay": None}
+        launch.render_v4 = render_v4
+        try:
+            return fn()
+        finally:
+            launch.render_v4 = real
+    return run
 
 
 def nothing_heard(fn):
@@ -971,43 +964,42 @@ def nothing_heard(fn):
 
 
 @check
+@stand_in_v4
 @nothing_heard
-def a_narrated_short_plays_its_moment_on_and_is_logged():
-    """render() with a stand-in voice and explainer: the footage plays on from beat to beat (each starts where the
-    one before ended) with its game sound, the timed check passes, claims.txt lists every line with its evidence,
-    upload.txt has the title, description and hashtags, title.txt the title alone, render.json says READY, the shown footage is logged in
-    _used_footage.json, and review.html shows the video, the starred hook, the evidence and the commands"""
+def a_ready_short_writes_its_files_logs_its_footage_and_shows_on_the_page():
+    """render() of a narrated Short, engine v4 stood in (stand_in_v4): claims.txt lists every line with its evidence,
+    upload.txt has the title, description and hashtags, title.txt the title alone, render.json says READY, the shown
+    footage is logged in _used_footage.json as rendered, and review.html shows the video, the starred hook, the evidence
+    and the commands. Nov 29: this was a_narrated_short_plays_its_moment_on_and_is_logged on engine v1; its v1 half
+    (the footage playing on from beat to beat, script_resolved.json) was archived with v1"""
     pick = chase_pick()
     with tempfile.TemporaryDirectory() as tmp:
         shorts = Path(tmp) / "shorts"
         shorts.mkdir()
         folder = run_folder_with(tmp, [pick], [good_narrated(pick)])
         data = launch.render(folder, shorts_dir=shorts, today=TODAY, log=lambda m: None, facts=FACTS, checker=None,
-                             timing=stand_in_voice, narrated_render=stand_in_explainer, indexes=[made_up_idx()],
-                             engine="v1")
+                             indexes=[made_up_idx()])
         entry = data["shorts"][0]
         out = Path(entry["folder"])
-        script = json.loads((out / "script_resolved.json").read_text(encoding="utf-8"))
         claims = (out / "claims.txt").read_text(encoding="utf-8")
         upload = (out / "upload.txt").read_text(encoding="utf-8")
         title = (out / "title.txt").read_text(encoding="utf-8")
         used = json.loads((shorts / footage_short.USED_FOOTAGE).read_text(encoding="utf-8"))
         page = (folder / "review.html").read_text(encoding="utf-8")
-    ats = [float(b["at"]) for l in script["lines"] for b in l["beats"]]
-    steps = [b - a for a, b in zip(ats, ats[1:])]
-    return (entry["status"] == "READY" and ats[0] == pick["window"][0] and all(s > 0 for s in steps)
-            and all(b.get("sound") is True for l in script["lines"] for b in l["beats"])
-            and script["voice"] == "am_puck" and "Line 5 (on_screen): Then a police car crashes into a wall." in claims
+    return (entry["status"] == "READY" and "Line 5 (on_screen): Then a police car crashes into a wall." in claims
             and "REPORTED" in claims and "My FIRST real chase went wrong fast" in upload and "#GTAVI" in upload
-            and title == "My FIRST real chase went wrong fast\n" and used["shorts"][0]["spans"][0][0] == "rec_a" and "<video" in page and "&#11088; The cops" in page
-            and "--hook 2" in page and any(f.startswith("REPORTED FACT") for f in entry["flags"]))
+            and title == "My FIRST real chase went wrong fast\n" and used["shorts"][0]["spans"][0][0] == "rec_a"
+            and used["shorts"][0]["status"] == "rendered" and "<video" in page and "&#11088; The cops" in page
+            and "--hook 2" in page and any(f.startswith("REPORTED FACT") for f in entry["flags"])), entry.get("problems")
 
 
 @check
+@stand_in_v4
 @nothing_heard
 def a_short_that_breaks_a_rule_is_not_rendered_and_says_why():
     """a narrated Short whose line names a crash it can't show is FAILED with the reason on the review page and in
-    render.json, nothing is logged as used, and the other Short still renders; a dry run logs nothing either"""
+    render.json, nothing is logged as used, and the other Short still renders; a dry run logs nothing either (engine
+    v4 stood in, stand_in_v4: this check ran engine v1 until Nov 29)"""
     pick = chase_pick()
     second = dict(pick, short=2, id="M2")
     bad = good_narrated(pick)
@@ -1018,8 +1010,7 @@ def a_short_that_breaks_a_rule_is_not_rendered_and_says_why():
         shorts.mkdir()
         folder = run_folder_with(tmp, [pick, second], [bad, good])
         data = launch.render(folder, shorts_dir=shorts, today=TODAY, log=lambda m: None, facts=FACTS, checker=None,
-                             timing=stand_in_voice, narrated_render=stand_in_explainer, indexes=[made_up_idx()],
-                             engine="v1")
+                             indexes=[made_up_idx()])
         page = (folder / "review.html").read_text(encoding="utf-8")
         used = json.loads((shorts / footage_short.USED_FOOTAGE).read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
@@ -1027,73 +1018,13 @@ def a_short_that_breaks_a_rule_is_not_rendered_and_says_why():
         shorts.mkdir()
         folder = run_folder_with(tmp, [pick], [good_narrated(pick)], dry=True)
         launch.render(folder, shorts_dir=shorts, today=TODAY, log=lambda m: None, facts=FACTS, checker=None,
-                      timing=stand_in_voice, narrated_render=stand_in_explainer, indexes=[made_up_idx()],
-                             engine="v1")
+                      indexes=[made_up_idx()])
         dry_logged = (shorts / footage_short.USED_FOOTAGE).exists()
         dry_page = (folder / "review.html").read_text(encoding="utf-8")
     first, second_e = data["shorts"]
     return (first["status"] == "FAILED" and any("\"crash" in p for p in first["problems"])
             and second_e["status"] == "READY" and len(used["shorts"]) == 1 and "NOT RENDERED" in page
             and "Problems (not rendered)" in page and not dry_logged and "DRY RUN" in dry_page)
-
-
-def made_up_footage(path, seconds=60):
-    """A real video with sound: a moving test picture and a tone with loud bursts."""
-    return launch.subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=s=1280x720:r=30:d={seconds}", "-f", "lavfi",
-         "-i", f"sine=f=330:d={seconds}", "-af", "volume='if(lt(mod(t,10),1),8,1)':eval=frame",
-         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
-         str(path)], capture_output=True).returncode == 0
-
-
-@check
-@testkit.full
-@nothing_heard
-def an_action_clip_gets_its_hook_cold_open_music_and_a_safe_peak():
-    """render() of an ACTION CLIP on a real made-up video: the clip is cut to 1080x1920, the starred hook is burned
-    in, the auto peak gives a cold open (the Short is longer than its window by the cold open) and is flagged AUTO
-    PEAK with the command to drop it; the music bed is mixed under the game sound; the true peak is under -1.0 dBTP;
-    --short 1 --no-cold-open renders it again without the cold open, and --hook 1 swaps in the first hook.
-    launch-fixes: this is the old way (no voice), kept only behind --engine v2; /launch's default is v3"""
-    with tempfile.TemporaryDirectory() as tmp:
-        src, music = Path(tmp) / "rec_b.mp4", Path(tmp) / "bed.wav"
-        if not made_up_footage(src):
-            return False
-        launch.subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:d=40", str(music)],
-                              capture_output=True)
-        pick = {"id": "M1", "short": 1, "type": "action", "video": "rec_b", "path": str(src), "mode": "hud",
-                "window": [20.0, 38.0], "flags": [], "type_why": "made up", "span": [0.0, 60.0],
-                "evidence": [{"id": "E1", "kind": "event", "value": "crash", "from_s": 28.0, "to_s": 34.0,
-                              "numbers": [], "source": "made up \"car crashes\""}],
-                "peak_options": [{"evidence": "E1", "from_s": 28.0, "to_s": 34.0}]}
-        short = {"short": 1, "type": "action", "hooks": ["He did not see that", "Wait for the crash", "That wall came fast"],
-                 "star": 1, "peak": {"evidence": "E1", "at_s": 30.0}, "title": "This CRASH came out of absolutely nowhere",
-                 "description": "A drive ends against a wall. It all happens in one second.",
-                 "hashtags": ["#GTA6", "#GTAVI", "#Shorts"]}
-        shorts = Path(tmp) / "shorts"
-        shorts.mkdir()
-        folder = run_folder_with(tmp, [pick], [short])
-        old = launch.pick_music
-        launch.pick_music = lambda seconds, seed: (music, "made up")
-        try:
-            first = launch.render(folder, shorts_dir=shorts, today=TODAY, log=lambda m: None, facts=FACTS,
-                                  checker=None, indexes=[], engine="v2")["shorts"][0]
-            tp = safety.true_peak(first["files"]["short.mp4"]) if first["status"] == "READY" else None
-            size = launch.subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
-                                          "stream=width,height", "-of", "csv=p=0", first["files"]["short.mp4"]],
-                                         capture_output=True, text=True).stdout.strip()
-            again = launch.render(folder, 1, None, True, shorts_dir=shorts, today=TODAY, log=lambda m: None,
-                                  facts=FACTS, checker=None, indexes=[], engine="v2")["shorts"][0]
-            swapped = launch.render(folder, 1, 1, False, shorts_dir=shorts, today=TODAY, log=lambda m: None,
-                                    facts=FACTS, checker=None, indexes=[], engine="v2")["shorts"][0]
-        finally:
-            launch.pick_music = old
-    return bool(first["status"] == "READY" and first["hook"] == "Wait for the crash" and first["cold_open"]
-                and first["length_s"] > 18.0 + 0.5 and tp is not None and tp < -1.0 and size == "1080,1920"
-                and any(f.startswith("AUTO PEAK") for f in first["flags"]) and first["music"] == "bed.wav"
-                and any(f.startswith("CRASH") for f in first["flags"])
-                and again["status"] == "READY" and again["cold_open"] is None and abs(again["length_s"] - 18.0) < 0.2
-                and swapped["hook"] == "He did not see that" and swapped["cold_open"])
 
 
 # --- 5. The NO-HUD fallback ---
