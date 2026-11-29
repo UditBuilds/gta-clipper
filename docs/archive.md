@@ -109,6 +109,8 @@ Trimmed, an assertion about archived code taken out (2):
 - runnertest `every_program_that_renders_or_indexes_asks_for_the_fast_ffmpeg`: edit2 left its list of programs
 
 Counts (run_tests.py's `SUITES` and `MINIMUM` say the new ones): `--full` 723 -> 656, `--quick` 643 -> 598, `--ci`
-625 -> 581 (580 after the same day's fix that tags `ps5_video_gets_the_range_fix` as needing the owner's footage).
+625 -> 581. The same day's fix to `ps5_video_gets_the_range_fix` (its real-footage part is now its own
+check, `the_real_ps5_recording_gets_the_range_fix`, that fails when test1.webm is missing) adds one: `--full` 657,
+`--quick` 599, `--ci` 581.
 hooktest went from 51 checks to 3, storytest from 16 to 7, spreadtest from 13 to 8, topictest from 24 to 21,
 launchtest from 49 to 47.
