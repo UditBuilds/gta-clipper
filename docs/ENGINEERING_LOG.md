@@ -167,6 +167,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe selftest.py                            # builds a synthetic video and checks the clips
 ```
 
+(Corrected Nov 29: `--burn-hooks` was archived that day, and eval.py is now `eval\eval.py`: docs/archive.md.)
+
 `--burn-hooks` also takes `--hook-style box|shadow|outline` (default `box`) and `--hook-duration SECONDS|full` (default 3).
 For a cold open and a punch-in zoom on a clip, type a peak after its hook, in seconds from the start of that clip:
 `hook: Don't do this | peak: 14.2`. No peak means neither. `--no-cold-open` and `--no-zoom` turn them off.
@@ -740,9 +742,13 @@ the game works without a fact ("you can", "the game", "cops will"), any name but
   and slurs (not damn or hell). It moves the start or drops the type like blood; swearing later is a PROFANITY flag.
   On the dry run's river chase it read every subtitle line word for word, "Fuck! Fuck!" at 4:12, "Watch your ass" at
   4:37 and "Shhiitttt!!" at 4:41 included (17 calls, 61 s for 68 s of footage). Spoken swearing in the game's sound
-  is not checked: there is no speech-to-text, and every Short's SOUND flag says so.
-- Never shown, anywhere in the footage (the owner, Nov 21): a child together with guns, shooting, a body or blood,
-  or a body together with blood (`safety.never_shown`, from the index's own lines and the safety answers). The Nov 20
+  was not checked when this was written. (Corrected Nov 29: since the launch fixes, speech.py's faster-whisper listens to
+  every finished Short. Swearing in its first 7 s fails the Short and later swearing is a flag; the SOUND flag says
+  "not checked" only where faster-whisper isn't installed.)
+- Never shown, anywhere in the footage a type would show (the owner, Nov 21): a child together with guns, shooting, a
+  body or blood, or a body together with blood (`safety.never_shown`, from the index's own lines and the safety answers'
+  blood and shooting questions; corrected Nov 29: the safety answers' notes were not read until that day's fix G#1a,
+  docs/fixes-2026-11-29.md, so on a recording with no index the rule could not fire; they are read now). The Nov 20
   dock shootout (gators shot at, a body on the dock, a child nearby, blood after 7 s) passed as a BLOOD flag and was
   picked twice; it drops now. Blood alone after the first 7 s is still a flag.
 - Footage an earlier Short showed, pinned footage included (footage_short.py now logs it too), is never used again.
@@ -1146,7 +1152,7 @@ deliberate breaks:
 
 - **A damaged record stops everything.** `_used_footage.json`, `posted_topics.json` and `_launch_runs.json`: only a file
   that isn't there is empty. One that can't be read (cut short, locked, the wrong shape) stops with a plain ERROR and
-  nothing is written (`index.read_record`); put back the copy from `bankackups`.
+  nothing is written (`index.read_record`); put back the copy from `bank\backups`.
 - **Posting locks first.** The topic is read back before it takes the list's place, then the footage is locked, then the
   topic is written. Whatever fails, posted footage is never free; run the same command again.
 - **Unsure is unsure everywhere.** A moment whose label is unsure keeps no crash, explosion or jump of the safety answers, and
@@ -1290,11 +1296,16 @@ The rules with their functions, the Nov 27 candidates and the samples are in [do
 | PR 38 with PR 37 and both reviews: `--full` / `--quick` | 651 / 572 | 9.5 / 2.2 min |
 | PR 39 on Nov 27 (meme Shorts): `--full` / `--quick` / `--ci` on GitHub | 677 / 598 / 582 | 9.7 / 2.5 / 3.9 min |
 | Nov 28 evening (25-39 s bar, v4 captions, side-encounter approval): `--full` / `--quick` | 699 / 619 | 10.0 / 2.6 min |
-| now (the night of Nov 28: posted by folder, title.txt, camera icon, approval past the index, picks.jpg): `--full` | 707 | 10.1 min |
-| now: `--quick` | 627 | 2.7 min |
-| now: `--ci`, on GitHub's Windows machine | not run on the night of Nov 28 (597 as GitHub ran it on 6a85d70) | 3.9 min |
+| the night of Nov 28 (posted by folder, title.txt, camera icon, approval past the index, picks.jpg): `--full` | 707 | 10.1 min |
+| the night of Nov 28: `--quick` | 627 | 2.7 min |
+| the night of Nov 28: `--ci`, on GitHub's Windows machine | not run that night (597 as GitHub ran it on 6a85d70) | 3.9 min |
+| Nov 29, the review fixes (PR 43): `--full` / `--quick` / `--ci` | 723 / 643 / 625 | 10.0 / 3.1 / - min |
+| Nov 29, after the archive (67 checks of archived code retired, docs/archive.md): `--full` / `--quick` / `--ci` | 657 / 599 / 581 | 7.9 / 2.7 / 2.6 min (all three on the laptop) |
 
-| suite | interpreter | full | quick | ci | before | now (full) |
+Counts per suite as they were by Nov 27 (PR 39); on Nov 29 hooktest, storytest, spreadtest, topictest and launchtest
+lost the checks of the code archived that day (docs/archive.md); run_tests.py's `SUITES` has the counts now.
+
+| suite | interpreter | full | quick | ci | before | Nov 27 (full) |
 |---|---|---:|---:|---:|---:|---:|
 | explainertest | `.venv-tts` | 91 | 57 | 54 | 1396 s | 167 s |
 | hooktest | `.venv` | 51 | 33 | 33 | 1166 s | 70 s |
@@ -1313,7 +1324,8 @@ The rules with their functions, the Nov 27 candidates and the samples are in [do
 | banktest (PR 32, 35, 37, 38) | `.venv` | 70 | 70 | 68 | - | 17 s |
 | memetest (PR 39) | `.venv` | 49 | 48 | not counted | - | 31 s |
 
-Every check before PR 31 and PR 32 is still there and asserts the same; how each tier did last is in `docs/test-timings-after.md`
+Every check from before PR 31 and PR 32 was still there and asserted the same until Nov 29, when the 67 that tested only
+archived code were retired, each named in docs/archive.md; how each tier did last is in `docs/test-timings-after.md`
 (the runner writes it), the start in `docs/test-timings-before.md`.
 
 - **Why it was slow: ffmpeg's start.** The suites start ffmpeg about 2300 times. On this laptop the installed ffmpeg.exe
