@@ -1,0 +1,87 @@
+{
+  "topic": "GTA 6 drawbridges really open, and the game has a tow hint for a sunk car (the owner's bridge jump in _123932 as proof)",
+  "topic_score": {
+    "score": 4,
+    "why": "a working drawbridge is a GTA 6 first players will try to jump; the footage shows it raised, the jump, the sink and the game's tow hint"
+  },
+  "title": "This GTA 6 Drawbridge REALLY Opens",
+  "description": "My own GTA 6 drive up a raised drawbridge. What happened next, and the game's own fix for it.",
+  "hashtags": ["#GTA6", "#GTAVI", "#Shorts", "#GTA6Gameplay"],
+  "voice": "am_puck",
+  "speed": 1.2,
+  "music": "auto",
+  "sfx": true,
+  "caption_style": "v4",
+  "lines": [
+    {
+      "say": "Drawbridges in GTA 6 really open, and you can drive up one.",
+      "facts": ["own-drawbridge-raised"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:01.0", "focus": 0.48},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:04.0", "focus": 0.5}
+      ],
+      "green": ["REALLY OPEN"],
+      "red": []
+    },
+    {
+      "say": "The middle of the bridge is up in the air, and the traffic just stops and waits.",
+      "facts": ["own-drawbridge-raised"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:02.3", "focus": 0.69},
+        {"beat": "card", "file": "shorts/drafts-2026-11-29/_inserts/queue.png", "card_aspect": "16:9"}
+      ],
+      "green": ["STOPS AND WAITS"],
+      "red": []
+    },
+    {
+      "say": "I didn't stop. I drove straight up the raised half of the bridge.",
+      "facts": ["own-drawbridge-raised"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:04.8", "focus": 0.5},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:05.8", "focus": 0.5}
+      ],
+      "green": [],
+      "red": ["STRAIGHT UP"]
+    },
+    {
+      "say": "And on the other side, there is nothing but open water.",
+      "facts": ["own-drawbridge-raised"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:06.8", "focus": 0.5}
+      ],
+      "green": [],
+      "red": ["OPEN WATER"]
+    },
+    {
+      "say": "The car goes all the way down to the bottom.",
+      "facts": [],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:09.5", "focus": 0.5},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:12.0", "focus": 0.5}
+      ],
+      "green": [],
+      "red": ["THE BOTTOM"]
+    },
+    {
+      "say": "But the game has a fix for this. It tells you to use the Scooter Bros app, or check the engine, to tow and repair your car.",
+      "facts": ["own-sunk-car-tow-hint"],
+      "beats": [
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:15.0", "focus": 0.5},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:17.5", "focus": 0.15},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:20.5", "focus": 0.5}
+      ],
+      "green": ["SCOOTER BROS", "TOW AND REPAIR"],
+      "red": []
+    },
+    {
+      "say": "So yes, you can jump a GTA 6 drawbridge. Just plan on swimming home.",
+      "facts": ["own-drawbridge-raised"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:25.0", "focus": 0.5},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261128123932.webm", "at": "1:33.0", "focus": 0.5}
+      ],
+      "green": ["SWIMMING HOME"],
+      "red": []
+    }
+  ]
+}
