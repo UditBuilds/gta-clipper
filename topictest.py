@@ -406,8 +406,8 @@ def a_topic_passes_the_quality_gate_with_its_topic():
     calm = dict(m, start_s=470.0, end_s=500.0, span=[430.0, 600.0], terms={}, score=0.0)
     calm.pop("topic")
     calm_passes, calm_why = launch.story_gate(rec, calm, "gta6", False)
-    return (passes and "T1" in m["point"]["formats"] and any(f["format"] == "T1" for f in m["format_options"])
-            and not calm_passes and calm_why), (why, calm_why)
+    return bool(passes and "T1" in m["point"]["formats"] and any(f["format"] == "T1" for f in m["format_options"])
+                and not calm_passes and calm_why), (why, calm_why)
 
 
 # --- 6. Engine v3: every Short like the sample, with the owner's visual rules (Nov 19 feedback) ---
@@ -848,9 +848,9 @@ def insets_are_timed_to_the_words_that_name_them():
     notes2 = launch.place_insets({"lines": [{"say": "Watch the three icons, icons now"}, short["lines"][1]]}, plan2,
                                  dict(times, words=words2))
     first = plan[0][0]["inset"]
-    return (0.4 <= first["start"] <= 0.6 and first["start"] + first["length"] <= 3.0 and first["length"] <= 2.0
-            and plan[0][1]["inset"] is None and plan[1][0]["inset"] is None and notes == []
-            and plan2[0][1]["inset"] and plan2[0][1]["inset"]["box"] == "icons" and notes2), (first, plan2[0][1])
+    return bool(0.4 <= first["start"] <= 0.6 and first["start"] + first["length"] <= 3.0 and first["length"] <= 2.0
+                and plan[0][1]["inset"] is None and plan[1][0]["inset"] is None and notes == []
+                and plan2[0][1]["inset"] and plan2[0][1]["inset"]["box"] == "icons" and notes2), (first, plan2[0][1])
 
 
 @check
@@ -887,21 +887,7 @@ def the_hook_card_and_beats_for_lines_that_name_none():
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            got = fn()
-            extra = ""
-            if isinstance(got, tuple):
-                got, extra = got[0], got[1]
-            good, err = bool(got), ""
-        except Exception as e:
-            good, err, extra = False, f"{type(e).__name__}: {e}", ""
-        ok &= good
-        doc = " ".join((fn.__doc__ or "").split())
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {doc}" + (f"  ({err})" if err else "")
-              + (f"  [{extra}]" if extra and not good else ""))
-    print(f"RESULT: {'PASS' if ok else 'FAIL'}")
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

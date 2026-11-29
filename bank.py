@@ -1243,17 +1243,65 @@ def type_of_short(folder, entry):
 
 def narrated_entry(folder):
     """A Short make_short.py (or footage_short.py) made, which has no render.json: {"title", "shown"} from its own log.json,
-    where every video piece it showed is listed (source file, source_start_s, seconds; the loop tail too). Pictures are
-    not footage. None when the folder has no such log (Nov 28: the robbery Short could not be marked posted)."""
+    where every video piece it showed is listed (source file, source_start_s, seconds; the loop tail too), and so is the
+    footage blurred behind a text card (kind "card", "behind": "<recording>@<t>", its own source_start_s; G#3c, Nov 29:
+    it was left out). Pictures are not footage, and neither is Rockstar's media (a rockstar/....mp4 loop was locked as if
+    it were a recording). None when the folder has no such log (Nov 28: the robbery Short could not be marked posted)."""
     log_ = index.read_json(Path(folder) / "log.json") or {}
     shown = []
     for v in log_.get("visuals") or []:
-        if not isinstance(v, dict) or v.get("kind") != "video" or v.get("source_start_s") is None or not v.get("seconds"):
+        if not isinstance(v, dict) or v.get("source_start_s") is None or not v.get("seconds"):
             continue
-        stem = Path(str(v.get("source", "")).split("@")[0]).stem
+        src = v.get("source") if v.get("kind") == "video" else v.get("behind")
+        name = str(src or "").split("@")[0].strip()
+        plain = name.replace("\\", "/").lower()
+        if (not name or Path(name).suffix.lower() not in VIDEO_SUFFIXES
+                or plain.startswith("rockstar/") or "/rockstar/" in plain):
+            continue
         a = float(v["source_start_s"])
-        shown.append([stem, a, round(a + float(v["seconds"]), 3)])
+        shown.append([Path(name).stem, a, round(a + float(v["seconds"]), 3)])
     return {"title": log_.get("title"), "shown": shown} if shown else None
+
+
+VIDEO_SUFFIXES = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")      # explainer.VIDEO_EXTS
+
+
+def meme_entry(folder):
+    """A meme Short's folder (meme_short.py: meme.json, no log.json, no render.json; G#3b, Nov 29: posting one was refused):
+    {"title", "shown", "type"} from its spec: the cut's seconds, and a replay's own seconds. None with no meme.json; a
+    meme.json that can't be read or has no spec is a BankError (nothing is locked from a guess)."""
+    import meme_short                    # it imports what this module does; not at the top
+    path = Path(folder) / meme_short.LOG_NAME
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise BankError(f"{path} can't be read ({type(e).__name__}: {e}); nothing was changed") from None
+    spec = data.get("spec") if isinstance(data, dict) else None
+    try:
+        rec, a, b = spec["recording"], float(spec["from_s"]), float(spec["to_s"])
+    except (TypeError, KeyError, ValueError):
+        raise BankError(f"{path} has no spec with its recording and its seconds, so what it showed is not known; nothing "
+                        "was changed") from None
+    shown = [[rec, a, b]]
+    rep = meme_short.replay_of(spec)
+    if rep:
+        r0 = round(float(spec["punchline_s"]) - float(rep["back_s"]), 3)
+        shown.append([rec, r0, round(r0 + float(rep["for_s"]) * meme_short.REPLAY_SPEED, 3)])
+    return {"title": spec.get("title"), "shown": shown, "type": "meme"}
+
+
+def own_entry(shorts_dir, folder):
+    """(name, entry or None): the entry of _used_footage.json a finished Short's folder already has. A Short in a
+    subfolder is "<folder>@<parent>"; footage_short.py and make_short.py record one in the shorts folder itself under its
+    bare name (G#3c, Nov 29: posting it then made a second key, "<folder>@shorts"). A new entry is "<folder>@<parent>"."""
+    folder = Path(folder)
+    names = [f"{folder.name}@{folder.parent.name}"]
+    if folder.parent.resolve() == Path(shorts_dir).resolve():
+        names.append(folder.name)
+    have = {e.get("name"): e for e in footage_short.load_used(shorts_dir)["shorts"]}
+    return next(((n, have[n]) for n in names if n in have), (names[0], None))
 
 
 def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shorts_dir=None, bank_dir=None,
@@ -1266,6 +1314,7 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
     first; nothing already in them changes."""
     shorts_dir, bank_dir = Path(shorts_dir or launch.SHORTS_DIR), Path(bank_dir or BANK)
     posted_file = Path(posted_file or launch.POSTED_FILE)
+    replace = False
     on = on or date.today().isoformat()
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", on):
         raise BankError("--on is a day: YYYY-MM-DD")
@@ -1282,13 +1331,17 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         log_ = index.read_json(folder.parent / launch.RENDER_LOG) or {}
         e = next((x for x in log_.get("shorts", []) if x.get("folder") and Path(x["folder"]).name == folder.name), None)
         if e is None:
-            e = narrated_entry(folder)
+            e = narrated_entry(folder) or meme_entry(folder)
         if e is None or not e.get("shown"):
             raise BankError(f"no moment in the bank has the id {what!r}, and it is not a finished Short's folder")
-        locks = [(f"{folder.name}@{folder.parent.name}", [list(s) for s in e["shown"]])]
+        entry_name, old = own_entry(shorts_dir, folder)
+        locks = [(entry_name, [list(s) for s in e["shown"]])]
+        # Its own entry becomes the posted one: an unposted render's spans are what that render showed, so they are
+        # replaced by what the posted Short shows; a posted entry only gains spans (posted footage is never freed).
+        replace = old is not None and not footage_short.locked(old)
         title, text = e.get("title"), e.get("title") or ""
         m = next((x for x in bank["moments"] if x["id"] == e.get("bank_id") and shows(x, e["shown"])), None)
-        kind = kind or (type_of_moment(m) if m else type_of_short(folder, e))
+        kind = kind or e.get("type") or (type_of_moment(m) if m else type_of_short(folder, e))
         if not kind:
             raise BankError("say what kind of Short it was: --type crash (or stunt, star rise, discovery, chase ...): the "
                             "picker doesn't follow a Short with one of the same type")
@@ -1309,7 +1362,7 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
     tmp, _ = new_topics(topic, posted_file)
     try:
         for entry_name, spans in locks:
-            footage_short.set_status(shorts_dir, entry_name, spans, "posted", posted=on,
+            footage_short.set_status(shorts_dir, entry_name, spans, "posted", replace=replace, posted=on,
                                      note="posted by the owner" + (f": {url}" if url else ""))
         tmp.replace(posted_file)
     except OSError as e:

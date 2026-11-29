@@ -21,6 +21,7 @@ from pathlib import Path
 import facts
 import make_short
 import picker
+import safety
 import tag_media
 import testkit
 
@@ -765,6 +766,56 @@ def own_footage_facts_are_added_and_confirmed_without_touching_the_rest():
 
 
 @check
+def facts_json_is_never_left_half_written_and_is_copied_first():
+    """G#4b (Nov 29): add_facts and set_status wrote facts.json in place with no copy first, so a write that broke off
+    (the disk, a crash, a locked file) left it cut short and the confirmed facts lost. Both copy it to a dated backups
+    folder first, write a temp file beside it and swap it in in one step: a write that fails half way leaves facts.json
+    as it was, with nothing else beside it; one that works leaves the new file, a byte-for-byte copy of the old, and no
+    temp file. The real facts.json is never touched here"""
+    import os
+    a = {"id": "a", "claim": "A.", "safe_wording": "a", "status": "confirmed", "time_sensitive": False,
+         "source": "https://x", "checked_on": "2026-11-12"}
+    new = {"id": "b", "claim": "B.", "safe_wording": "b", "status": "reported", "time_sensitive": False,
+           "source": "https://y", "checked_on": "2026-11-13"}
+    real = facts.FACTS_FILE.read_bytes()
+    out = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "facts.json"
+        path.write_text('{\n  "about": ["x"],\n  "facts": [\n' + facts.format_fact(a) + "\n  ]\n}\n", encoding="utf-8")
+        start = path.read_bytes()
+        keep_write, keep_replace = Path.write_text, os.replace
+
+        def half(self, text, *a, **k):                 # a write that breaks off half way
+            keep_write(self, text[:len(text) // 2], *a, **k)
+            raise OSError("the disk stopped")
+
+        def no_swap(*a, **k):
+            raise OSError("the disk stopped")
+        for name, call in (("add", lambda: facts.add_facts([new], path)),
+                           ("status", lambda: facts.set_status(["a"], "reported", "owner", "2026-11-20", path))):
+            Path.write_text, os.replace = half, no_swap
+            try:
+                call()
+                out[name] = "no error"
+            except (OSError, facts.FactsError):
+                out[name] = "kept" if path.read_bytes() == start else "cut short"
+            finally:
+                Path.write_text, os.replace = keep_write, keep_replace
+        out["beside"] = sorted(p.name for p in Path(tmp).iterdir() if p.name not in ("facts.json", "backups"))
+        added = facts.add_facts([new], path)
+        copies = sorted(Path(tmp).glob("backups/*/facts.json"))
+        out["copy"] = bool(copies) and copies[-1].read_bytes() == start
+        changed = facts.set_status(["a"], "reported", "owner", "2026-11-20", path)
+        out["copies"] = len(list(Path(tmp).glob("backups/*/facts.json")))
+        out["left"] = sorted(p.name for p in Path(tmp).iterdir())
+        got = facts.load_facts(path)
+    return (out["add"] == "kept" and out["status"] == "kept" and out["beside"] == [] and added == ["b"]
+            and changed == ["a"] and out["copy"] and out["copies"] == 4      # every try copies first, the 2 failed ones too
+            and out["left"] == ["backups", "facts.json"]
+            and got["a"]["status"] == "reported" and "b" in got and facts.FACTS_FILE.read_bytes() == real), out
+
+
+@check
 def every_fact_says_if_it_changes_and_when_it_was_checked():
     """a facts file is refused when a fact has no "time_sensitive" true/false, no "checked_on", a checked_on that is
     not a real YYYY-MM-DD day, the old "checked" key, or is confirmed with no day; in the real facts.json every fact
@@ -1166,16 +1217,168 @@ def the_next_short_avoids_the_last_ones_pictures():
                 and len(picker.load_used(first["shorts"] / "_used_media.json")) == 2)
 
 
+# --- make_short.py on the owner's own gameplay (G#1b, Nov 29) ---
+
+GAME_STEM = "Grand Theft Auto VI_20261101120000"
+GAME = f"input/{GAME_STEM}.mp4"
+
+
+class GameChecker:
+    """A stand-in for safety.Checker: every sheet answers no, except the seconds `answers` names ({second: {key: True,
+    "note": "..."}}); the subtitle band reads `subtitles` ({second: text}) and is empty elsewhere."""
+    model = "fake"
+
+    def __init__(self, answers=None, subtitles=None):
+        self.answers, self.subtitles = answers or {}, subtitles or {}
+        self.calls, self.cached, self.seconds, self.unloaded = 0, 0, 0.0, []
+
+    def look(self, path, a, b, every, work):
+        out, t = [], a
+        while t < b - 1e-6:
+            got = next((v for s, v in self.answers.items() if t <= s < t + every), {})
+            out.append({"from_s": t, "to_s": min(b, t + every), "file": "", "error": None,
+                        "answer": {"note": "Player drives a car down a road.", **{k: False for k in safety.WHAT},
+                                   **{k: False for k in safety.SEEN}, **got}})
+            t += every
+        self.calls += len(out)
+        return out
+
+    def read(self, path, a, b, work):
+        return [(float(t), self.subtitles.get(t, "")) for t in range(int(a), int(b) + 1) if a <= t < b]
+
+    def unload(self, model):
+        self.unloaded.append(model)
+
+
+def gameplay_run(tmp, segments=None, used=None, never=(), checker=None, hear=None, indexed=True, sheets=()):
+    """make_short on a script whose first shot is 1.6 s of the owner's recording at 0:10, the loop ending 1.5 s before it:
+    a tiny real video, a made-up index (segments: (activity, start, end), default driving 0-20 s), _used_footage.json
+    (used), the bank's never_used, and stand-ins for the safety question (checker) and Whisper (hear)."""
+    tmp = Path(tmp)
+    video = tmp / "gta" / GAME
+    video.parent.mkdir(parents=True, exist_ok=True)
+    if not video.is_file():
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x36:d=20:r=5", "-c:v", "libx264",
+                        "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)], check=True)
+    lib = tmp / "library"
+    if indexed:
+        (lib / GAME_STEM).mkdir(parents=True, exist_ok=True)
+        segs = segments or [("driving", 0.0, 20.0)]
+        (lib / GAME_STEM / "index.json").write_text(json.dumps({
+            "video": {"stem": GAME_STEM, "path": str(video)}, "profile": {"name": "gta6"}, "every": 6.0,
+            "sheets": [{"t": t, "notable": n} for t, n in sheets],
+            "segments": [{"start_s": a, "end_s": b, "activity": k, "never_use": k in ("cutscene", "menu_map", "loading", "phone")}
+                         for k, a, b in segs]}), encoding="utf-8")
+    (tmp / "shorts").mkdir(exist_ok=True)
+    if used is not None:
+        (tmp / "shorts" / "_used_footage.json").write_text(json.dumps(used), encoding="utf-8")
+    bank = tmp / "content_bank.json"
+    bank.write_text(json.dumps({"moments": [], "never_used": list(never)}), encoding="utf-8")
+    script = short_script()
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": GAME, "at": "0:10.0"}
+    visuals = [{"line": 1, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.6, "start_s": 0.0},
+               {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 1.6},
+               {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5},
+               {"line": 7, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 8.5, "seconds": 1.5, "loop_tail": True,
+                "start_s": 34.5}]
+    checker = checker if checker is not None else GameChecker()
+    run = short_run(tmp, script, visuals=visuals,
+                    checker=(lambda game: checker) if isinstance(checker, GameChecker) else checker,
+                    hear=hear or (lambda path: {"words": 40, "early": [], "later": []}), library_dir=lib, bank_file=bank)
+    run["used"] = json.loads((tmp / "shorts" / "_used_footage.json").read_text(encoding="utf-8")) \
+        if (tmp / "shorts" / "_used_footage.json").is_file() else None
+    run["why"] = " ".join(line for line in run["lines"] if line.startswith(("NOT READY", "FLAG")))
+    run["checker"] = checker
+    return run
+
+
+@check
+def make_short_checks_the_owners_gameplay_like_footage_short_and_records_it_unlocked():
+    """G#1b (Nov 29): make_short.py rendered the owner's PS5 recordings ("file": "input/...") with no check at all. Now
+    every second of it that gets on screen (the beat and the loop ending's repeat) must be clean in the index, never posted
+    or rejected (an unposted render doesn't count: only posting locks footage), and not what the bank never shows; a READY
+    Short records those seconds in _used_footage.json as "rendered", never locked, and a NOT READY one records nothing"""
+    with tempfile.TemporaryDirectory() as tmp:
+        good = gameplay_run(Path(tmp) / "good")
+        draft = gameplay_run(Path(tmp) / "draft", used={"shorts": [{"name": "a draft", "spans": [[GAME_STEM, 9.0, 12.0]],
+                                                                    "status": "rendered"}]})
+        cut = gameplay_run(Path(tmp) / "cut", segments=[("driving", 0.0, 11.0), ("cutscene", 11.0, 20.0)])
+        posted = gameplay_run(Path(tmp) / "posted", used={"shorts": [{"name": "old", "spans": [[GAME_STEM, 11.0, 13.0]],
+                                                                      "status": "posted"}]})
+        loop = gameplay_run(Path(tmp) / "loop", used={"shorts": [{"name": "old", "spans": [[GAME_STEM, 8.0, 9.0]]}]})
+        rejected = gameplay_run(Path(tmp) / "rejected", used={"shorts": [], "rejected": [{"id": "x", "spans": [[GAME_STEM, 10.5, 10.8]]}]})
+        never = gameplay_run(Path(tmp) / "never", never=[{"id": "m1", "video": GAME_STEM, "start_s": 11.0, "end_s": 12.0,
+                                                           "why": ["a body with blood"]}])
+    mine = [e for e in (good["used"] or {}).get("shorts", []) if e["name"] == good["out"].name]
+    kept = [e for e in (draft["used"] or {}).get("shorts", []) if e["name"] == draft["out"].name]
+    bad = {"cut": cut, "posted": posted, "loop": loop, "rejected": rejected, "never": never}
+    return (good["ready"] and len(mine) == 1 and mine[0]["status"] == "rendered"
+            and sorted(mine[0]["spans"]) == [[GAME_STEM, 8.5, 10.0], [GAME_STEM, 10.0, 11.6]]
+            and draft["ready"] and kept and kept[0]["status"] == "rendered"
+            and all(r["ready"] is False and r["error"] is None for r in bad.values())
+            and "not clean" in cut["why"] and "posted or rejected" in posted["why"] and "posted or rejected" in loop["why"]
+            and "posted or rejected" in rejected["why"] and "never shows m1" in never["why"]
+            and all(not any(e["name"] == r["out"].name for e in (r["used"] or {}).get("shorts", [])) for r in bad.values()),
+            {k: r["why"] for k, r in {"good": good, **bad}.items()})
+
+
+@check
+def make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed():
+    """G#1b: the owner's gameplay in a make_short Short gets /launch's safety checks (safety.check_moment's meaning): a
+    phone, menu, loading screen or cutscene in the frames, a child near shooting (never shown), blood or swearing in the
+    subtitles in the Short's first 7 s, and a swear heard in the first 7 s make it NOT READY; blood or a swear later are
+    flags. A safety question that can't run (no Ollama) is NOT READY, never a pass; no faster-whisper is the "listen
+    once" flag /launch gives; the model is unloaded before Whisper; a recording with no index is flagged NOT INDEXED"""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        phone = gameplay_run(t / "phone", checker=GameChecker({10.5: {"phone_screen": True}}))
+        child = gameplay_run(t / "child", checker=GameChecker({10.0: {"note": "A child stands by the road."},
+                                                               11.0: {"shooting": True}}))
+        gore = gameplay_run(t / "gore", checker=GameChecker({10.5: {"blood_or_gore": True}}))
+        late_blood = gameplay_run(t / "late", checker=GameChecker({8.5: {"blood_or_gore": True}}))
+        sub = gameplay_run(t / "sub", checker=GameChecker({10.0: {"subtitles": True}}, {10: "Get the fuck out"}))
+
+        def no_ollama(game):
+            raise RuntimeError("Ollama is not running")
+        down = gameplay_run(t / "down", checker=no_ollama)
+        early = gameplay_run(t / "early", hear=lambda p: {"words": 9, "early": [(1.2, "shit")], "later": []})
+        later = gameplay_run(t / "later", hear=lambda p: {"words": 9, "early": [], "later": [(20.0, "shit")]})
+        deaf = gameplay_run(t / "deaf", hear=lambda p: None)
+        bare = gameplay_run(t / "bare", indexed=False)
+        order = []
+        ck = GameChecker()
+        ck.unload = lambda model: order.append("unload")
+        heard = gameplay_run(t / "order", checker=ck, hear=lambda p: order.append("hear") or {"words": 1, "early": [], "later": []})
+    stopped = {"phone": phone, "child": child, "gore": gore, "sub": sub, "down": down, "early": early}
+    return (all(r["ready"] is False for r in stopped.values()) and "phone" in phone["why"] and "child" in child["why"]
+            and "first 7 s" in gore["why"] and "first 7 s" in sub["why"] and "safety question could not run" in down["why"]
+            and "swear" in early["why"].lower()
+            and late_blood["ready"] and "BLOOD" in late_blood["why"] and later["ready"] and "SWEARING" in later["why"]
+            and deaf["ready"] and "listen once" in deaf["why"]
+            and bare["ready"] and "NOT INDEXED" in bare["why"] and order == ["unload", "hear"],
+            {k: r["why"] for k, r in {**stopped, "late": late_blood, "later": later, "deaf": deaf, "bare": bare}.items()})
+
+
+@check
+def make_short_takes_the_heavy_lock_and_leaves_shorts_without_gameplay_alone():
+    """G#1b: make_short.py's own run takes heavy.py's lock (one heavy job at a time), as footage_short.py does; a Short of
+    Rockstar's pictures only asks no safety question, writes no _used_footage.json and is READY as before"""
+    text = (Path(make_short.__file__).parent / "make_short.py").read_text(encoding="utf-8")
+    tail = text[text.index('if __name__ == "__main__":'):]
+    asked = []
+    with tempfile.TemporaryDirectory() as tmp:
+        every = [{"source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.6},
+                 {"source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0},
+                 {"source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0}]
+        run = short_run(tmp, short_script(), visuals=every, checker=lambda game: asked.append(game),
+                        hear=lambda p: asked.append(p))
+        none_written = not (Path(tmp) / "shorts" / "_used_footage.json").exists()
+    return ('heavy.main_guard("make_short.py")' in tail and tail.index("main_guard") < tail.index("main()")
+            and run["ready"] and not asked and none_written), (run["lines"][-1:], asked)
+
+
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            good, err = bool(fn()), ""
-        except Exception as e:  # a missing function or field is a failure of this check, not of the run
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {fn.__doc__}{err}")
-    print("RESULT: " + ("PASS" if ok else "FAIL"))
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

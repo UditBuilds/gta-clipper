@@ -307,16 +307,25 @@ def plan_cut(punch, lines, picture, sound, t0, duration):
             if edit:
                 pic, snd = meme_short.with_replay(pic, snd, picture[r0:r1], sound[r0:r1])
             got, bad = meme_short.start_verdict(pic, snd)
+            # A start alive by its sound alone is a line by 0.5 s (rule 2) only when a line is heard there; its sound's
+            # time is never written as motion (Nov 29, G#2a: motion_s was the sound's time, so rule 2 passed on made-up
+            # motion).
+            moves = got.get("alive_by") in ("picture", "picture and sound")
+            if not bad and not moves and not any(f - 1e-6 <= ln["from_s"] <= f + meme_short.LINE_BY_S + 1e-6
+                                                 for ln in lines):
+                bad = [f"rule 2 (measured): the first second at {f:.1f} s is alive only by its sound, and no line is heard "
+                       f"by {meme_short.LINE_BY_S:g} s: there is no motion to name as motion_s"]
             tried.append((not bad, abs(p - f - PUNCH_T_BEST), f, got, bad))
             k += 1
         return tried
 
     def made(tried, to, anchor, edit=None):
         _, _, f, got, _ = min((x for x in tried if x[0]), key=lambda x: (x[1], -x[2]))
-        at = got["picture_at_s"] if got["alive_by"] in ("picture", "picture and sound") else got["sound_at_s"]
+        moves = got["alive_by"] in ("picture", "picture and sound")
         out_lines = [x for x in kept if x["to_s"] > anchor] + left_out
         return {"from_s": f, "to_s": to, "punchline_s": p, "reaction_end_s": anchor if anchor > p and not edit else None,
-                "motion_s": round(f + at, 2), "heard": [dict(ln) for ln in lines if ln["to_s"] > f and ln["from_s"] < to],
+                "motion_s": round(f + got["picture_at_s"], 2) if moves else None,
+                "heard": [dict(ln) for ln in lines if ln["to_s"] > f and ln["from_s"] < to],
                 "first_second": got, "edit": edit,
                 "left_out": [f"left out \"{meme_short.censor(ln['text'])}\" ({ln['from_s']:.1f}-{ln['to_s']:.1f} s): "
                              "too long to fit" for ln in out_lines]

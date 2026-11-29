@@ -1765,20 +1765,20 @@ def look_render_hides_captions_over_cards():
     print(f"       caption-coloured px in the band while cards are up {during}; caption events over a card {overlaps}; "
           f"cyan words said over the 212 card {cyan_said}; {spoken['text']} yellow box {yellow}; "
           f"{len(captions)} caption events for {len(words)} words")
-    return (max(during) == 0 and not overlaps and cyan_said and yellow is not None and abs((yellow[2] + yellow[3]) / 2 + ex.CAPTION_BANDS["word"][0]
-                                                            - ex.WORD_Y) <= 6
-            and all("\\fnLilita One" in c for c in captions) and len(captions) <= len(words)
-            and ",,{\\" in text and re.search(r"\}212\s*$", text, re.M) and re.search(r"\}0\s*$", text, re.M))
+    return bool(max(during) == 0 and not overlaps and cyan_said and yellow is not None and abs((yellow[2] + yellow[3]) / 2 + ex.CAPTION_BANDS["word"][0]
+                                                                - ex.WORD_Y) <= 6
+                and all("\\fnLilita One" in c for c in captions) and len(captions) <= len(words)
+                and ",,{\\" in text and re.search(r"\}212\s*$", text, re.M) and re.search(r"\}0\s*$", text, re.M))
 
 
 @check
 @testkit.needs("gta")
 def old_example_scripts_still_read():
-    """the PR 14-16 example scripts still read with no changes and keep their shots, focus, pans and weights (checked when the Rockstar files are on this PC)"""
+    """the PR 14-16 example scripts still read with no changes and keep their shots, focus, pans and weights (needs the Rockstar files: without them it fails, G#5a)"""
     root = Path(r"C:\AI\gta")
     if not (root / "rockstar").is_dir():
-        print("       C:\\AI\\gta\\rockstar isn't here; skipped")
-        return True
+        print("       C:\\AI\\gta\\rockstar isn't here: nothing could be checked, so this fails")
+        return False
     old = ex.load_script(HERE / "examples" / "nov10_preload.json", root)
     sample = ex.load_script(HERE / "examples" / "explainer_sample.json", root)
     first = old["lines"][0]["visuals"]
@@ -2359,13 +2359,36 @@ def beats_render_prints_the_pacing_check():
 
 
 @check
+def checks_that_need_the_owners_files_fail_without_them():
+    """G#5a (Nov 29): old_example_scripts_still_read and beat_example_scripts_read returned True when C:\\AI\\gta\\rockstar
+    or input\\test1.webm wasn't there, so on a PC without them they passed having checked nothing. They are tagged
+    needs("gta") (left out where those files can't be), so where they run they must fail without them: with the owner's
+    folder made to look empty, both fail"""
+    gta = str(Path(r"C:\AI\gta")).lower()
+    keep_dir, keep_file = Path.is_dir, Path.is_file
+    gone = lambda self: str(self).lower().startswith(gta)
+    Path.is_dir = lambda self: False if gone(self) else keep_dir(self)
+    Path.is_file = lambda self: False if gone(self) else keep_file(self)
+    got = {}
+    try:
+        for fn in (old_example_scripts_still_read, beat_example_scripts_read):
+            try:
+                got[fn.__name__] = bool(fn())
+            except Exception as e:           # failing loudly is failing too
+                got[fn.__name__] = f"{type(e).__name__}"
+    finally:
+        Path.is_dir, Path.is_file = keep_dir, keep_file
+    return all(v is False or isinstance(v, str) for v in got.values()) and len(got) == 2, got
+
+
+@check
 @testkit.needs("gta")
 def beat_example_scripts_read():
-    """the two PR 18 example scripts read (checked when the Rockstar files and test1.webm are on this PC): beats_demo.json uses every beat type, has a subscribe pill, opens on a clip and holds only Rockstar's files; the video test is marked TEST ONLY in its file name, title, banner and pill and plays the GTA 5 recording behind every beat; the PR 17 example reads as before, with no beats"""
+    """the two PR 18 example scripts read (needs the Rockstar files and test1.webm: without them it fails, G#5a): beats_demo.json uses every beat type, has a subscribe pill, opens on a clip and holds only Rockstar's files; the video test is marked TEST ONLY in its file name, title, banner and pill and plays the GTA 5 recording behind every beat; the PR 17 example reads as before, with no beats"""
     root = Path(r"C:\AI\gta")
     if not (root / "rockstar").is_dir() or not (root / "input" / "test1.webm").is_file():
-        print("       C:\\AI\\gta\\rockstar or input\\test1.webm isn't here; skipped")
-        return True
+        print("       C:\\AI\\gta\\rockstar or input\\test1.webm isn't here: nothing could be checked, so this fails")
+        return False
     demo = ex.load_script(HERE / "examples" / "beats_demo.json", root)
     test = ex.load_script(HERE / "examples" / "beats_video_test_TEST_ONLY.json", root)
     old = ex.load_script(HERE / "examples" / "nov10_preload_v2.json", root)
@@ -2435,15 +2458,7 @@ def g38_a_handle_with_more_after_it_is_another_channel():
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            good, err = bool(fn()), ""
-        except Exception as e:  # a missing function or field is a failure of this check, not of the run
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {fn.__doc__}{err}", flush=True)
-    print("RESULT: " + ("PASS" if ok else "FAIL"))
+    ok = testkit.run(CHECKS)
     _TMP.cleanup()
     sys.exit(0 if ok else 1)
 

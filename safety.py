@@ -336,11 +336,13 @@ def index_gore(rec, a, b):
 
 def never_shown(rec, sheets, a, b):
     """Why the footage a..b may not be in a Short at all, or []: a child seen in it together with guns, shooting, a
-    body or blood, or a body together with blood. The index's lines (what it denies left out) and the safety
-    answers over a..b both count."""
-    lines = [(s["t"], library.positive_text(s.get("notable") or "")) for s in rec["sheets"]
-             if s["t"] < b and a < s["t"] + rec["every"]]
+    body or blood, or a body together with blood. The index's lines and the safety answers' own notes (what they
+    deny left out), and the answers' blood and shooting questions, over a..b all count. A recording with no index has
+    only the notes (Nov 29: they were not read, so the rule could not fire there)."""
     seen = [x for x in sheets if x["from_s"] < b and a < x["to_s"] and x.get("answer")]
+    lines = ([(s["t"], library.positive_text(s.get("notable") or "")) for s in rec.get("sheets") or []
+              if s["t"] < b and a < s["t"] + rec["every"]]
+             + [(x["from_s"], library.positive_text(str(x["answer"].get("note") or ""))) for x in seen])
     child = [t for t, line in lines if CHILD.search(line)]
     body = [t for t, line in lines if BODY.search(line)]          # "a body of water" is not a body
     harm = sorted({w.group(0) for _, line in lines for w in HARM.finditer(line)} | ({"a body"} if body else set())

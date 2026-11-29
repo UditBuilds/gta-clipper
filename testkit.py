@@ -55,3 +55,38 @@ def runs_in(fn, name):
 def selected(checks):
     """The checks of this run's tier, in their own order."""
     return [fn for fn in checks if runs_in(fn, tier())]
+
+
+def is_bool(x):
+    """True or False, Python's or numpy's (a comparison of arrays gives numpy.bool_; numpy isn't imported here)."""
+    return isinstance(x, bool) or (type(x).__module__ == "numpy" and type(x).__name__ in ("bool", "bool_"))
+
+
+def verdict(got):
+    """(passed, why) for what a check returned. A check returns True or False, or (ok, what it got) with ok True or
+    False. Anything else fails (Nov 29, G#5c): a suite that asked bool() of it passed "SKIP", a list, an and-chain ending
+    on a list and every (ok, what) pair, so those checks could never fail."""
+    if isinstance(got, tuple):
+        if len(got) == 2 and is_bool(got[0]):
+            return bool(got[0]), "" if got[0] else f"  (got {got[1]})"
+        first = type(got[0]).__name__ if got else "nothing"
+        return False, f"  (returned a tuple of {len(got)} whose first item is {first}, not (True or False, what it got))"
+    if is_bool(got):
+        return bool(got), ""
+    return False, f"  (returned {type(got).__name__} {str(got)[:80]!r}, not True or False: a check must say pass or fail)"
+
+
+def run(checks, limit=900):
+    """The one loop every suite's main() runs (G#5c): each check of this tier, a PASS or FAIL line with its docstring
+    (and why it failed), then the RESULT line run_tests.py reads. A check that raises fails. Returns whether all passed."""
+    ok, chosen = True, selected(checks)
+    for fn in chosen:
+        try:
+            good, why = verdict(fn())
+        except Exception as e:           # a missing function or field is a failure of this check, not of the run
+            good, why = False, f"  ({type(e).__name__}: {e})"
+        ok &= good
+        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{why[:limit]}",
+              flush=True)
+    print(f"RESULT: {'PASS' if ok else 'FAIL'} ({len(chosen)} checks)", flush=True)
+    return ok

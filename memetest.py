@@ -73,7 +73,7 @@ def dialogue_runs_15_to_24_s_and_nothing_passes_30():
     long = rule(1, talk(to_s=125.0, punchline_s=123.0, reaction_end_s=124.0))
     over = rule(1, talk(to_s=131.0, punchline_s=129.0, reaction_end_s=130.0))
     odd = rule(1, spec(kind="montage"))
-    return (ok and short and long and any("30" in p for p in over) and odd,
+    return (bool(ok and short and long and any("30" in p for p in over) and odd),
             (meme_short.problems(talk()), short, long, over, odd))
 
 
@@ -94,11 +94,12 @@ def motion_starts_by_1_s_or_the_first_line_by_0_5_s():
 
 def series(pic_first, snd_first, pic_rest=8.0, snd_rest=-25.0, seconds=10.0, snd_at=0.0):
     """Made-up measurements every 0.1 s: picture change pic_first in the first second and pic_rest after it; sound
-    snd_first (dB) from snd_at to 1.0 s and snd_rest after it, -60 dB before snd_at."""
+    snd_first (dB) from snd_at to 1.0 s, -60 dB before snd_at, and after 1.0 s talk: snd_rest for 0.3 s, then a pause
+    15 dB quieter for 0.3 s (Nov 29: a rest at one steady level is a hum, which G#2a no longer counts as a line)."""
     n = round(seconds / meme_short.STEP_S)
     pic = [pic_first if i * meme_short.STEP_S < 1.0 else pic_rest for i in range(n)]
-    snd = [-60.0 if i * meme_short.STEP_S < snd_at - 1e-9 else snd_first if i * meme_short.STEP_S < 1.0 else snd_rest
-           for i in range(n)]
+    snd = [-60.0 if i * meme_short.STEP_S < snd_at - 1e-9 else snd_first if i * meme_short.STEP_S < 1.0
+           else snd_rest - 15.0 * (int(i * meme_short.STEP_S / 0.3 + 1e-6) % 2) for i in range(n)]
     return pic, snd
 
 
@@ -113,7 +114,7 @@ def the_measured_first_second_is_compared_with_the_rest_of_the_cut():
     moving = v(*series(6.0, -40.0))[1]
     line = v(*series(0.5, -26.0))[1]
     late_line = v(*series(0.5, -26.0, snd_at=0.7))[1]
-    return dead and not moving and not line and late_line, (dead, moving, line, late_line)
+    return bool(dead and not moving and not line and late_line), (dead, moving, line, late_line)
 
 
 def made_up_start(folder, still_s):
@@ -146,6 +147,77 @@ def a_dead_start_is_measured_on_the_footage_and_refused():
             and not (Path(tmp) / "out" / "short.mp4").exists()), (dead, live, refused)
 
 
+def made_up_clip(folder, name, still_s, sound):
+    """A 640x360 video, 10 s: still grey for still_s (10: all through), then a white bar that moves. sound: "silent", "hum"
+    (120 Hz, one steady level all through), "line" (a 440 Hz tone at 0.2-0.9, 3-4 and 6-7 s over a bed 40 dB quieter) or
+    "faint" (the same tone about 60 dB down, over silence: it stands out, but nobody hears it)."""
+    out = Path(folder) / f"{name}.mp4"
+    picture = (f"color=c=black:s=640x360:r=30,geq=lum='if(between(X\\,max(0\\,T-{still_s})*{BAR_PX_S}\\,"
+               f"max(0\\,T-{still_s})*{BAR_PX_S}+7)*gte(T\\,{still_s})\\,235\\,71)':cb=128:cr=128")
+    audio = {"silent": ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono"],
+             "hum": ["-f", "lavfi", "-i", "sine=f=120:sample_rate=48000"],
+             "line": ["-f", "lavfi", "-i", "sine=f=440:sample_rate=48000", "-af",
+                      "volume='if(between(t\\,0.2\\,0.9)+between(t\\,3\\,4)+between(t\\,6\\,7)\\,1\\,0.01)':eval=frame"],
+             "faint": ["-f", "lavfi", "-i", "sine=f=440:sample_rate=48000", "-af",
+                       "volume='if(between(t\\,0.2\\,0.9)+between(t\\,3\\,4)+between(t\\,6\\,7)\\,0.001\\,0)':eval=frame"]}[sound]
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"{picture},format=yuv420p", *audio, "-t", "10",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-c:a", "aac", "-shortest", str(out)],
+                   check=True, capture_output=True)
+    return out
+
+
+@check
+def a_silent_a_humming_or_a_frozen_cut_is_not_a_live_start():
+    """G#2a (Nov 29): rule 2 measured compared the first second only with the rest of the cut, so a cut silent all through
+    (-90 dB in both), one steady hum (as loud at 0 s as after) or a frozen picture (no change in both) passed. Each is
+    refused now, measured on real files, and so is a tone 60 dB down over silence (it rises, but is under the -45 dB floor);
+    a quiet start that a line breaks at 0.2 s still passes, and so does a bar that moves from 0 s with the hum under it"""
+    tmp = tempfile.mkdtemp(prefix="memetest_")
+    got = {name: meme_short.measure_start(made_up_clip(tmp, name, still, sound), 0.0, 9.0)
+           for name, still, sound in (("silent", 1.0, "silent"), ("hum", 1.0, "hum"), ("frozen", 10.0, "silent"),
+                                      ("frozen_hum", 10.0, "hum"), ("faint", 1.0, "faint"), ("line", 1.0, "line"),
+                                      ("moving_hum", 0.0, "hum"))}
+    dead = ("silent", "hum", "frozen", "frozen_hum", "faint")
+    return (all(got[k][1] for k in dead) and not got["line"][1] and got["line"][0]["alive_by"] == "sound"
+            and not got["moving_hum"][1] and got["moving_hum"][0]["alive_by"] == "picture"), got
+
+
+@check
+def marked_mode_never_writes_a_sound_as_motion():
+    """G#2a: plan_cut wrote the sound's time into motion_s when a start was alive by its sound alone, so the spec passed
+    rule 2 on motion that isn't there. Such a start is kept only when a line is heard by 0.5 s, and then motion_s is
+    empty and the line carries rule 2; with no line it is not a start at all"""
+    step = meme_short.STEP_S
+    pic, snd = [], []
+    for i in range(round(30.0 / step)):
+        t = 100.0 + i * step
+        pic.append(20.0 if 112.0 <= t < 112.5 else 8.0 if t >= 112.5 else 0.2)
+        snd.append(-12.0 if 112.0 <= t < 112.5 else -20.0 if 106.0 <= t < 111.5 else -45.0)
+    no_line = meme_marked.plan_cut(112.0, [], pic, snd, 100.0, 130.0)
+    line = [{"from_s": 106.2, "to_s": 107.6, "text": "Hold my drink"}]        # a cut ending at 113 s starts at 106 s
+    with_line = meme_marked.plan_cut(112.0, line, pic, snd, 100.0, 130.0)
+    return ("rule 2" in no_line.get("reason", "") and not with_line.get("reason")
+            and with_line["motion_s"] is None and with_line["first_second"]["alive_by"] == "sound"
+            and with_line["from_s"] - 1e-6 <= 106.2 <= with_line["from_s"] + meme_short.LINE_BY_S + 1e-6
+            and not meme_short.problems(finished(with_line))), (no_line, with_line)
+
+
+@check
+def the_first_frame_change_is_measured_so_a_cut_and_its_stretch_agree():
+    """G#2a: start_series gave the first frame no change (0.0), so the same seconds measured as a cut (render) and inside a
+    longer stretch (marked mode's plan_cut) disagreed on the first 0.1 s. The first frame's change is from the frame
+    before now: on a bar that moves all through, the cut's first value matches the stretch's within 0.1, and a cut from
+    the file's very first frame is not 0"""
+    tmp = tempfile.mkdtemp(prefix="memetest_")
+    src = made_up_start(tmp, 0.0)
+    cut, _ = meme_short.start_series(src, 2.0, 3.0)
+    stretch, _ = meme_short.start_series(src, 1.0, 4.0)
+    first, _ = meme_short.start_series(src, 0.0, 3.0)
+    k = round(1.0 / meme_short.STEP_S)
+    return (abs(cut[0] - stretch[k]) < 0.1 and abs(cut[1] - stretch[k + 1]) < 0.1 and first[0] > 0.3
+            and len(cut) == len(stretch) - k), (cut[:3], stretch[k:k + 3], first[:2])
+
+
 @check
 @testkit.full
 @testkit.needs("gta")
@@ -160,7 +232,7 @@ def the_measured_first_second_fires_on_a_real_dead_start_and_passes_samples_1_an
         out[name] = meme_short.measure_start(src, s["from_s"], s["to_s"] - s["from_s"])
     dead_src = Path(r"C:\AI\gta\input\Grand Theft Auto VI_20261121223830.webm")
     out["dead 4:30"] = meme_short.measure_start(dead_src, 270.0, 10.0)
-    return (not out["1-the-gps-said-turn-right"][1] and not out["2-free-the-bear"][1] and out["dead 4:30"][1]), out
+    return bool(not out["1-the-gps-said-turn-right"][1] and not out["2-free-the-bear"][1] and out["dead 4:30"][1]), out
 
 
 @check
@@ -314,8 +386,8 @@ def the_music_bed_ducks_20_db_under_dialogue():
     inside, outside = meme_short.music_gain_db(3.0, heard), meme_short.music_gain_db(7.0, heard)
     ok = rule(5, spec(music="Future - Anno Domini Beats.mp3"))
     away = rule(5, spec(music="C:/Users/someone/song.mp3"))
-    return (inside == meme_short.MUSIC_DUCK_DB == -20.0 and outside == meme_short.MUSIC_BED_DB and outside > inside
-            and not ok and away), (inside, outside, ok, away)
+    return bool(inside == meme_short.MUSIC_DUCK_DB == -20.0 and outside == meme_short.MUSIC_BED_DB and outside > inside
+                and not ok and away), (inside, outside, ok, away)
 
 
 # --- Rule 6: edits ---
@@ -357,7 +429,7 @@ def the_short_hard_cuts_0_5_to_1_5_s_after_the_punchline():
     talk_ok = not rule(7, talk())
     card = rule(7, spec(end_card="Subscribe"))
     pill = rule(7, spec(end_pill="@NeonGetawayYT"))
-    return (ok and soon and late and replay_ok and replay_long and talk_ok and card and pill,
+    return (bool(ok and soon and late and replay_ok and replay_long and talk_ok and card and pill),
             (soon, late, replay_ok, replay_long, card, pill))
 
 
@@ -479,6 +551,36 @@ def a_render_is_at_minus_14_lufs_under_the_true_peak_limit():
     log, _ = full_render()
     m = log["measured"]
     return abs(m["lufs"] - (-14.0)) <= 1.0 and m["true_peak_db"] < safety.TRUE_PEAK_MAX, m
+
+
+@check
+def a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4():
+    """G#2b (Nov 29): render muxed straight to short.mp4 and only then measured its caption, loudness, true peak and length,
+    so a file that failed one sat in the folder as if finished. It is muxed in the work folder and becomes short.mp4 only
+    when every check passes: a caption out of place, the wrong loudness or the wrong length leave no short.mp4 (and no
+    meme.json); a render that passes them all still gets one, measured, with its true peak under the limit"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    src = made_up(tmp, seconds=12.0)
+    s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0)
+    real = meme_short.measure
+    broken = {"caption": {"caption": {"boxes": {}, "ok": False}}, "loudness": {"lufs": -30.0}, "length": {"duration_s": 0.5}}
+    left = {}
+    for name, wrong in broken.items():
+        meme_short.measure = lambda *a, _w=wrong, **k: dict(real(*a, **k), **_w)
+        try:
+            render(tmp / name, s, source=src)
+            raised = False
+        except meme_short.MemeError:
+            raised = True
+        finally:
+            meme_short.measure = real
+        out = tmp / name / "out"
+        left[name] = (raised, (out / "short.mp4").exists(), (out / meme_short.LOG_NAME).exists())
+    good = render(tmp / "good", s, source=src)
+    made = Path(good["short"])
+    return (all(raised and not mp4 and not log for raised, mp4, log in left.values())
+            and made == tmp / "good" / "out" / "short.mp4" and made.is_file()
+            and good["measured"]["true_peak_db"] < safety.TRUE_PEAK_MAX), (left, good["short"])
 
 
 @check
@@ -994,6 +1096,25 @@ def approval_covers_the_indexs_cutscene_label_for_that_spec_only():
 
 
 @check
+def a_meme_render_may_use_an_unposted_drafts_footage():
+    """G#3a (Nov 29), the owner's rule: only posting locks footage, an unposted draft never does. Rule 9 refused a meme
+    over any span of _used_footage.json, "rendered" ones too. A rendered draft's seconds are free now; a posted entry, an
+    entry from before statuses (locked) and a rejected span still block. The finder's suggestions still skip all of them
+    (a moment already made is not suggested again)"""
+    inside = [("on_foot", 0.0, 200.0)]
+    draft = footage_of(inside, {}, used={"shorts": [{"name": "d", "status": "rendered", "spans": [["rec", 105.0, 107.0]]}]})
+    blocked = [footage_of(inside, {}, used=u) for u in (
+        {"shorts": [{"name": "p", "status": "posted", "spans": [["rec", 105.0, 107.0]]}]},
+        {"shorts": [{"name": "old", "spans": [["rec", 105.0, 107.0]]}]},
+        {"shorts": [], "rejected": [{"id": "x", "spans": [["rec", 105.0, 107.0]]}]})]
+    used = {"shorts": [{"name": "d", "status": "rendered", "spans": [["rec", 1.0, 2.0]]},
+                       {"name": "p", "status": "posted", "spans": [["rec", 3.0, 4.0]]}], "rejected": [{"spans": [["rec", 5.0, 6.0]]}]}
+    return (draft == [] and all(any("already used" in p for p in b) for b in blocked)
+            and meme_short.used_spans(used) == [("rec", 3.0, 4.0), ("rec", 5.0, 6.0)]
+            and meme_short.taken_spans(used) == [("rec", 1.0, 2.0), ("rec", 3.0, 4.0), ("rec", 5.0, 6.0)]), (draft, blocked)
+
+
+@check
 def approval_never_passes_blood_in_the_first_7_s():
     """with the approval, blood in the first 7 s (the gore look) still blocks the render"""
     keep = safety.gore_in
@@ -1003,6 +1124,37 @@ def approval_never_passes_blood_in_the_first_7_s():
     finally:
         safety.gore_in = keep
     return any("first 7 s" in o for o in out), out
+
+
+def safety_sheet(t, note, **answers):
+    """One safety_v3 answer over t..t+1 s: the note, and every question no unless answers says yes."""
+    return {"from_s": t, "to_s": t + 1.0, "file": "", "error": None,
+            "answer": {"note": note, **{k: False for k in safety.WHAT}, **{k: False for k in safety.SEEN}, **answers}}
+
+
+@check
+def never_shown_reads_the_safety_notes_when_the_index_has_no_lines():
+    """G#1a (Nov 29): a recording with no index (meme render, marked mode) has no index lines, and never_shown read only
+    those for a child or a body, so a child by shooting, or a body with blood, seen only in the safety answers' notes
+    passed. The notes count now, with the same words and denials as the index's lines: a child with a shooting answer,
+    a child and a gun in one note, a body with a blood answer are never shown; a note that denies ("no children"),
+    "a body of water" with blood, a child with nothing harmful, and a note outside the footage still pass"""
+    rec = {"sheets": [], "every": 6.0}
+    s = safety_sheet
+    cases = {"child_shooting": [s(100, "A child stands by the road."), s(101, "Player fires at a car.", shooting=True)],
+             "child_gun": [s(100, "Player holds a pistol next to a kid on the sidewalk.")],
+             "body_blood": [s(100, "Player stands over a dead body on the dock."),
+                            s(102, "Red stains on the planks.", blood_or_gore=True)],
+             "denied": [s(100, "No children or animals nearby; player walks."), s(101, "Gunfire.", shooting=True)],
+             "water": [s(100, "Player swims in a body of water."), s(101, "Blood in the water.", blood_or_gore=True)],
+             "child_only": [s(100, "A child walks past a hut near the water.")],
+             "outside": [s(80, "A child stands by the road."), s(101, "Player fires at a car.", shooting=True)]}
+    got = {k: safety.never_shown(rec, v, 99.0, 110.0) for k, v in cases.items()}
+    gone = ("child_shooting", "child_gun", "body_blood")
+    return (all(got[k] for k in gone) and "child" in " ".join(got["child_shooting"])
+            and not any(got[k] for k in cases if k not in gone)), got
+
+
 @check
 def day_scan_spikes_keep_the_strongest_apart_and_skip_the_phone():
     """day_scan.py (Nov 28): the strongest spikes of sound and picture, at least 25 s apart, none in the first or last 3 s
@@ -1022,18 +1174,7 @@ def day_scan_spikes_keep_the_strongest_apart_and_skip_the_phone():
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            got = fn()
-            good, err = (bool(got[0]), f"  (got {got[1]})") if isinstance(got, tuple) else (bool(got), "")
-            err = err if not good else ""
-        except Exception as e:
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{err[:600]}",
-              flush=True)
-    print(f"RESULT: {'PASS' if ok else 'FAIL'} ({len(testkit.selected(CHECKS))} checks)")
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

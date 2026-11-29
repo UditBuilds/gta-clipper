@@ -290,34 +290,81 @@ def the_timings_file_keeps_the_other_tiers_part():
 @check
 def a_check_that_returns_a_tuple_can_fail():
     """PR 35: a check may return (ok, what it got), but in a suite whose main() asks bool(...) of what comes back that is
-    always true, so it can never fail (launchtest's swearing check couldn't). Every suite whose checks return one unpacks it"""
+    always true, so it can never fail (launchtest's swearing check couldn't). G#5c (Nov 29): that only caught suites whose
+    main() didn't say isinstance(got, tuple), and shorttest, indextest and explainertest had such checks unseen. Now every
+    suite with a CHECKS list runs them through the one shared loop, testkit.run, which unpacks the pair and fails anything
+    that isn't a real True or False; no suite keeps a loop of its own (hudtest and selftest have no CHECKS list)"""
     import ast
-    stuck, seen = [], 0
+    stuck, seen, own = [], 0, []
     for f in sorted(run_tests.HERE.glob("*test.py")):
         src = f.read_text(encoding="utf-8")
-        for fn in ast.parse(src).body:
+        tree = ast.parse(src)
+        main = next((fn for fn in tree.body if isinstance(fn, ast.FunctionDef) and fn.name == "main"), None)
+        has_checks = "\nCHECKS = []" in src
+        body = ast.get_source_segment(src, main) if main else ""
+        if has_checks and ("testkit.run(CHECKS)" not in body or "testkit.selected(" in body or "bool(" in body):
+            own.append(f.name)
+        for fn in tree.body:
             if not isinstance(fn, ast.FunctionDef) or not any(getattr(d, "id", "") == "check" for d in fn.decorator_list):
                 continue
             inner = {id(r) for g in ast.walk(fn) if isinstance(g, (ast.FunctionDef, ast.Lambda)) and g is not fn for r in ast.walk(g)}
             if any(isinstance(r, ast.Return) and isinstance(r.value, ast.Tuple) and id(r) not in inner for r in ast.walk(fn)):
                 seen += 1
-                if "isinstance(got, tuple)" not in src[src.index("\ndef main("):]:
+                if "testkit.run(CHECKS)" not in body:
                     stuck.append(f"{f.name}: {fn.name}")
-    if stuck:
-        raise AssertionError("can never fail: " + ", ".join(stuck))
-    return seen > 20
+    if stuck or own:
+        raise AssertionError("can never fail: " + ", ".join(stuck) + "; own loop: " + ", ".join(own))
+    return seen > 20 and {f.name for f in run_tests.HERE.glob("*test.py") if "\nCHECKS = []" not in
+                          f.read_text(encoding="utf-8")} == {"hudtest.py", "selftest.py"}
+
+
+@check
+def the_shared_loop_fails_anything_that_is_not_a_real_true_or_false():
+    """G#5c: testkit.run passes a check that returns True, numpy's True or (True, what it got), and fails one that returns
+    False, (False, ...), "SKIP" (footagetest's skipped checks passed), None, a list (an and-chain ending on one), a dict, 1,
+    a tuple of three, a tuple whose first item isn't True or False, or that raises; each FAIL line says why, and RESULT
+    counts every check"""
+    import contextlib
+    import io
+
+    class bool_:                          # numpy's own bool, without numpy (this suite runs under .venv)
+        __module__ = "numpy"
+
+        def __init__(self, v):
+            self.v = v
+
+        def __bool__(self):
+            return self.v
+    returns = {"true": True, "numpy_true": bool_(True), "pair_true": (True, "x"), "false": False, "pair_false": (False, "x"),
+               "skip": "SKIP", "none": None, "list": ["x"], "dict": {"a": 1}, "one": 1, "three": (True, 1, 2),
+               "list_first": (["x"], "y"), "numpy_false": bool_(False)}
+    checks = []
+    for name, value in returns.items():
+        fn = (lambda v=value: v)
+        fn.__name__, fn.__doc__ = name, f"returns {name}"
+        checks.append(fn)
+
+    def boom():
+        raise ValueError("broken")
+    checks.append(boom)
+
+    def quiet_run(chosen):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ok = in_tier("quick", lambda: testkit.run(chosen))
+        return ok, out.getvalue().splitlines()
+    ok, lines = quiet_run(checks)
+    good, _ = quiet_run(checks[:3])
+    passed = [ln.split()[1].rstrip(":") for ln in lines if ln.strip().startswith("PASS")]
+    failed = [ln for ln in lines if ln.strip().startswith("FAIL")]
+    said = [ln for ln in failed if ln.split()[1] not in ("false:", "numpy_false:")]
+    return (ok is False and good is True and passed == ["true", "numpy_true", "pair_true"] and len(failed) == 11
+            and len(said) == 9 and all(ln.rstrip().endswith(")") for ln in said)
+            and lines[-1] == "RESULT: FAIL (14 checks)"), (passed, failed)
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            good, err = bool(fn()), ""
-        except Exception as e:
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{err}", flush=True)
-    print(f"RESULT: {'PASS' if ok else 'FAIL'} ({len(testkit.selected(CHECKS))} checks)")
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

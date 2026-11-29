@@ -631,9 +631,19 @@ def read_record(path, key):
 
 
 def update_library(library, index):
-    """Add or replace this recording's entry in library.json."""
+    """Add or replace this recording's entry in library.json. Only a library.json that isn't there starts a new one: one
+    that is cut short, locked or not a library is a StateError and is left as it is (Nov 29, G#4a: read_json read those
+    as no library, and the next write kept only this recording)."""
     path = library / "library.json"
-    lib = read_json(path) or {"version": INDEX_VERSION, "videos": {}}
+    try:
+        lib = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        lib = {"version": INDEX_VERSION, "videos": {}}
+    except (OSError, ValueError) as e:
+        raise StateError(f"{path} can't be read ({type(e).__name__}: {e}). Nothing was changed: close what has it open, or "
+                         "put back a good copy, and index again") from None
+    if not isinstance(lib, dict) or not isinstance(lib.get("videos"), dict):
+        raise StateError(f"{path} isn't a library (no \"videos\"). Nothing was changed: put back a good copy and index again")
     segs = index["segments"]
     usable = [s for s in segs if not s["never_use"]]
     lib["videos"][index["video"]["stem"]] = {
