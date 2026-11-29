@@ -87,12 +87,13 @@ class FootageError(Exception):
 
 # --- What footage a recording has ---
 
-def usable_spans(idx):
+def usable_spans(idx, allow=()):
     """The stretches of a recording a Short may show, as [start, end] in seconds: its segments that are not
-    never_use (cutscene, menu or map, phone, loading), joined where they follow each other."""
+    never_use (cutscene, menu or map, phone, loading), joined where they follow each other. allow: never_use
+    activities that count as usable here (meme mode's owner-approved side encounter: ("cutscene",) only)."""
     spans = []
     for s in idx["segments"]:
-        if s["never_use"]:
+        if s["never_use"] and s.get("activity") not in allow:
             continue
         if spans and abs(spans[-1][1] - s["start_s"]) < 1e-6:
             spans[-1][1] = s["end_s"]
@@ -111,10 +112,10 @@ def change_times(idx):
     return [i * clip.BUCKET for i, _, _ in library.star_changes(tl["count"])]
 
 
-def clean(idx, start, end):
+def clean(idx, start, end, allow=()):
     """True when start..end of a recording is footage a Short may show: inside one usable stretch, GUARD_S away from
-    its ends (a never_use part or the recording's own end is on the other side)."""
-    return any(a + GUARD_S <= start + 1e-6 and end <= b - GUARD_S + 1e-6 for a, b in usable_spans(idx))
+    its ends (a never_use part or the recording's own end is on the other side). allow: as usable_spans."""
+    return any(a + GUARD_S <= start + 1e-6 and end <= b - GUARD_S + 1e-6 for a, b in usable_spans(idx, allow))
 
 
 def overlaps(video, start, end, taken):
@@ -781,7 +782,7 @@ def footage_short(script_path, check_only=False, shorts_dir=SHORTS_DIR, root=mak
         return out, True
 
     # 5. Render, then check what really got on screen.
-    (out / "upload.txt").write_text(make_short.upload_text(script), encoding="utf-8")
+    make_short.write_upload(out, script)
     (out / "claims.txt").write_text(facts_file.claims_text(script, claims, facts), encoding="utf-8")
     pacing_lines = (render or explainer_render)(resolved_path, out, root, shorts_dir)
     run_log = json.loads((out / "log.json").read_text(encoding="utf-8"))
@@ -813,11 +814,12 @@ def footage_short(script_path, check_only=False, shorts_dir=SHORTS_DIR, root=mak
         save_used(shorts_dir, name, [[Path(s["video"]).stem, s["start_s"], s["end_s"]] for s in logged], "rendered")
         picker.save_used(name, [p["file"] for p in rock if p.get("file")], used_log)
     log(f"Folder: {out}")
-    for item in ("short.mp4", "picks.html", "picks.json", "script.json", "upload.txt", "claims.txt", "pacing.txt"):
+    for item in ("short.mp4", "picks.html", "picks.json", "script.json", "title.txt", "upload.txt", "claims.txt", "pacing.txt"):
         log(f"  {out / item}")
     for w in notes:
         log(f"  Note: {w}")
-    log("READY: look at picks.html and claims.txt, then upload short.mp4 with upload.txt yourself." if ready else
+    log("READY: look at picks.html and claims.txt, then upload short.mp4 yourself. Title: title.txt word for word, "
+        "no hashtags added; the description and hashtags: upload.txt." if ready else
         "NOT READY: " + "; ".join(not_ready))
     return out, ready
 

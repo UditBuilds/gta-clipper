@@ -457,7 +457,7 @@ def resolve_script(script, tags, recent=None, regions=None, allow_weak=False):
                     picks.append({"line": n, "shot": i, "side": side, "file": rel, "path": part["file"],
                                   "picked": picked, "query": got.get("query"), "weak": picked and not got.get("ok"),
                                   "say": say, "text": texts, "beat": shot.get("beat"),
-                                  "box": part.get("box"), "focus": part.get("focus")})
+                                  "box": part.get("box"), "focus": part.get("focus"), "at": part.get("at")})
                 # The picture behind a text card or a snippet may be asked for too.
                 bg = part.get("bg")
                 if isinstance(bg, dict):

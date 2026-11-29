@@ -57,6 +57,7 @@ CAPS_WORDS = (1, 2)
 ACRONYMS = {"GTA", "VI", "PS", "PC", "GB", "TB", "AM", "PM", "TV", "UK", "US", "USA", "NPC", "AI", "DLC", "RP", "HUD",
             "FPS", "XP", "ESRB", "PEGI", "GMT", "HDR", "SSD", "ID", "OK"}
 HASHTAGS = (3, 5)
+HASH_MARKS = ("#", "＃", "﹟")   # #, full-width ＃ and small ﹟: none of them ever goes in a title
 WORDS_TARGET = (95, 105)                  # about what fills 34-39 s; outside it warns
 WORDS_LIMIT = (85, 115)                   # unchanged when the bar became 25-39 s (Nov 28); outside it nothing renders
 OWN_KEYS = ("topic", "topic_score", "description", "hashtags")     # settings explainer.py doesn't know
@@ -79,7 +80,7 @@ def title_problems(title):
     problems = []
     if not TITLE_CHARS[0] <= len(title) <= TITLE_CHARS[1]:
         problems.append(f"title is {len(title)} characters; it must be {TITLE_CHARS[0]}-{TITLE_CHARS[1]}: {title!r}")
-    if "#" in title:
+    if any(c in title for c in HASH_MARKS):
         problems.append("title has a hashtag; hashtags go in \"hashtags\"")
     words = re.findall(r"[A-Za-z][A-Za-z'\u2019-]*", title)
     caps = [w for w in words if sum(c.isalpha() for c in w) >= 2 and w.upper() == w and w.strip("-'") not in ACRONYMS]
@@ -160,6 +161,17 @@ def upload_text(script):
             f"{' '.join(script['hashtags'])}\n")
 
 
+def write_upload(out, script):
+    """upload.txt (upload_text, as before) and title.txt: the checked title alone on one line, the text to paste into
+    YouTube's title box (Nov 28: the robbery Short went up with hashtags in its title; meme mode already wrote
+    title.txt). A title with a hashtag mark is refused here too, so it is never written even past the checks."""
+    title = script["title"].strip()
+    if any(c in title for c in HASH_MARKS):
+        raise ShortError(f"title has a hashtag, not written: {title!r}")
+    (Path(out) / "upload.txt").write_text(upload_text(script), encoding="utf-8")
+    (Path(out) / "title.txt").write_text(title + "\n", encoding="utf-8")
+
+
 def slug_of(title):
     return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
 
@@ -218,6 +230,28 @@ def pick_row_text(pick, entry):
     return "\n".join(lines)
 
 
+def seconds_at(text):
+    """'42', '0:42.5' or '1:02:03' in seconds (a beat's "at"), or None."""
+    if not isinstance(text, (str, int, float)) or not re.fullmatch(r"\d+(\.\d+)?(:\d+(\.\d+)?){0,2}", str(text)):
+        return None
+    seconds = 0.0
+    for part in str(text).split(":"):
+        seconds = seconds * 60 + float(part)
+    return seconds
+
+
+def pick_visuals(pick, visuals):
+    """The pieces of the render (log.json's visuals, loop tail left out) that are this pick's picture. A shot that names
+    its time ("at") is only the pieces cut from there (Nov 29: two shots of one recording each counted both)."""
+    name = Path(pick.get("path") or pick.get("file") or "?").name
+    mine = [v for v in visuals if name in f"{v.get('source', '')} {v.get('behind') or ''}"]
+    at = seconds_at(pick.get("at"))
+    if at is None:
+        return mine
+    return [v for v in mine if isinstance(v.get("source_start_s"), (int, float)) and abs(v["source_start_s"] - at) < 0.05
+            or name not in str(v.get("source", ""))]
+
+
 def build_picks_sheet(picks, tags, out, root=GTA_ROOT):
     """picks.jpg: one row per picture in the Short, the part of it the viewer sees on the left and the line's words on
     the right. A green edge is a picked picture, blue one the script named, red a weak match, grey one that never
@@ -243,10 +277,12 @@ def build_picks_sheet(picks, tags, out, root=GTA_ROOT):
             canvas = ["-f", "lavfi", "-i", f"color=white:s={ROW_W}x{ROW_H}"]
             if size and source.is_file():
                 x, y, w, h = pick_view(pick, entry, size)
-                at = ["-ss", str((entry or {}).get("start_s") or 0)] if source.suffix.lower() in tag_media.VIDEO_EXTS else []
+                start = seconds_at(pick.get("at"))       # a named shot's own time (Nov 29: it showed 0 s for all)
+                start = start if start is not None else (entry or {}).get("start_s") or 0
+                at = ["-ss", str(start)] if source.suffix.lower() in tag_media.VIDEO_EXTS else []
                 # Clamped to the decoded frame (Nov 28): a PS5 VP9 recording is coded 1920x1088 and its container crops it
                 # to 1080, so the probed size can be a few rows taller than the frames ffmpeg hands the filter.
-                graph = (f"[1:v]crop=w='min({w},iw)':h='min({h},ih)':x='min({x},iw-ow)':y='min({y},ih-oh)',"
+                graph = (f"[1:v]setpts=PTS-STARTPTS,crop=w='min({w},iw)':h='min({h},ih)':x='min({x},iw-ow)':y='min({y},ih-oh)',"
                          f"scale={THUMB_W}:{THUMB_H}:force_original_aspect_ratio=decrease[p];"
                          f"[0:v][p]overlay=20+({THUMB_W}-w)/2:({ROW_H}-h)/2,{base}")
                 args = [*canvas, *at, "-i", str(source), "-filter_complex", graph]
@@ -339,7 +375,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     (out / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
     resolved_path = out / "script_resolved.json"
     resolved_path.write_text(json.dumps(result["resolved"], indent=2, ensure_ascii=False), encoding="utf-8")
-    (out / "upload.txt").write_text(upload_text(script), encoding="utf-8")
+    write_upload(out, script)
     (out / "claims.txt").write_text(facts_file.claims_text(script, result["claims"], facts), encoding="utf-8")
     build_picks_sheet(result["picks"], tags, out / "picks.jpg", root)
 
@@ -370,7 +406,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         own = [v for v in run_log["visuals"] if not v.get("loop_tail")]
         for pick in result["picks"]:
             file_name = Path(pick.get("path") or pick.get("file") or "?").name
-            mine = [v for v in own if file_name in f"{v.get('source', '')} {v.get('behind') or ''}"]
+            mine = pick_visuals(pick, own)
             pick["shown"] = bool(mine)
             if mine and all(isinstance(v.get("seconds"), (int, float)) for v in mine):
                 # Its own shots, and apart from them the time it is only the blurred picture behind a text card.
@@ -386,9 +422,10 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         picker.save_used(name, [p["file"] for p in result["picks"] if p.get("file") and p.get("shown") is not False],
                          used_log)
     log(f"Folder: {out}")
-    for item in ("short.mp4", "script.json", "upload.txt", "claims.txt", "picks.jpg", "pacing.txt"):
+    for item in ("short.mp4", "script.json", "title.txt", "upload.txt", "claims.txt", "picks.jpg", "pacing.txt"):
         log(f"  {out / item}")
-    log("READY: look at picks.jpg and claims.txt, then upload short.mp4 with upload.txt yourself." if ready else
+    log("READY: look at picks.jpg and claims.txt, then upload short.mp4 yourself. Title: title.txt word for word, "
+        "no hashtags added; the description and hashtags: upload.txt." if ready else
         "NOT READY: " + "; ".join(not_ready))
     return out, ready
 

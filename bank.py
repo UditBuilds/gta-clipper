@@ -1241,13 +1241,29 @@ def type_of_short(folder, entry):
     return launch.plain_type(launch.moment_type(pick)) if pick else None
 
 
+def narrated_entry(folder):
+    """A Short make_short.py (or footage_short.py) made, which has no render.json: {"title", "shown"} from its own log.json,
+    where every video piece it showed is listed (source file, source_start_s, seconds; the loop tail too). Pictures are
+    not footage. None when the folder has no such log (Nov 28: the robbery Short could not be marked posted)."""
+    log_ = index.read_json(Path(folder) / "log.json") or {}
+    shown = []
+    for v in log_.get("visuals") or []:
+        if not isinstance(v, dict) or v.get("kind") != "video" or v.get("source_start_s") is None or not v.get("seconds"):
+            continue
+        stem = Path(str(v.get("source", "")).split("@")[0]).stem
+        a = float(v["source_start_s"])
+        shown.append([stem, a, round(a + float(v["seconds"]), 3)])
+    return {"title": log_.get("title"), "shown": shown} if shown else None
+
+
 def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shorts_dir=None, bank_dir=None,
                 posted_file=None, log=log_line):
     """The owner posted a Short of this moment (a bank id, or a finished Short's folder): its footage is locked
     (_used_footage.json, status "posted") and its topic is added to posted_topics.json, as the M24 entry was by hand.
     By id: when /launch made a Short of the moment, all that Short showed is locked (a Short shows more than the moment:
-    up to 35 s), else the moment's own seconds. Both files are copied to bank\\backups first; nothing already in them
-    changes."""
+    up to 35 s), else the moment's own seconds. By folder: a /launch Short's render.json spans, or the log.json of a
+    make_short / footage_short Short (narrated_entry; its --type must be given). Both files are copied to bank\\backups
+    first; nothing already in them changes."""
     shorts_dir, bank_dir = Path(shorts_dir or launch.SHORTS_DIR), Path(bank_dir or BANK)
     posted_file = Path(posted_file or launch.POSTED_FILE)
     on = on or date.today().isoformat()
@@ -1265,6 +1281,8 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         folder = Path(what)
         log_ = index.read_json(folder.parent / launch.RENDER_LOG) or {}
         e = next((x for x in log_.get("shorts", []) if x.get("folder") and Path(x["folder"]).name == folder.name), None)
+        if e is None:
+            e = narrated_entry(folder)
         if e is None or not e.get("shown"):
             raise BankError(f"no moment in the bank has the id {what!r}, and it is not a finished Short's folder")
         locks = [(f"{folder.name}@{folder.parent.name}", [list(s) for s in e["shown"]])]
@@ -1514,7 +1532,7 @@ def main():
     b.add_argument("--no-model", action="store_true", help="ask the vision model nothing (saved answers only)")
     sub.add_parser("page", help="write bank.html again with today's statuses")
     p = sub.add_parser("posted", help="you posted a Short of this moment: lock its footage, add its topic")
-    p.add_argument("what", help="the moment's id on the page, or a finished Short's folder")
+    p.add_argument("what", help="the moment's id on the page, or a finished Short's folder (/launch, make_short or footage_short)")
     p.add_argument("--name", help="what the Short was about, in a few words")
     p.add_argument("--type", help="crash, stunt, star rise, discovery ... (default: the moment's own)")
     p.add_argument("--words", nargs="+", help="words that name it, for spotting repeats (default: from its label)")

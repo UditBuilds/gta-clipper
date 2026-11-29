@@ -903,9 +903,9 @@ def render_takes_a_recording_with_no_index_and_flags_it():
 
 
 
-def side_encounter_looks(answers, spec_kw):
+def side_encounter_looks(answers, spec_kw, gore=()):
     """vision_checks on a made-up recording whose safety answers are given: (problems, flags). The vision model, the
-    never-shown rule and the first-7-s gore look are stand-ins; nothing is loaded."""
+    never-shown rule and the first-7-s gore look (which finds `gore`) are stand-ins; nothing is loaded."""
     class FakeChecker:
         calls, cached, seconds, model = 0, 0, 0.0, "fake"
 
@@ -919,7 +919,7 @@ def side_encounter_looks(answers, spec_kw):
         def unload(self, model):
             pass
     keep = safety.Checker, safety.never_shown, safety.gore_in
-    safety.Checker, safety.never_shown, safety.gore_in = FakeChecker, (lambda *a: []), (lambda *a: [])
+    safety.Checker, safety.never_shown, safety.gore_in = FakeChecker, (lambda *a: []), (lambda *a: list(gore))
     try:
         idx = {"video": {"path": "x.webm", "stem": "x"}, "profile": {"name": "gta6"}, "sheets": [], "every": 4.0}
         with tempfile.TemporaryDirectory() as d:
@@ -962,6 +962,47 @@ def approval_never_passes_a_phone_menu_or_loading_screen():
                                        {"cutscene": True}], {"approved_side_encounter": APPROVED})
     return (any("phone" in o for o in out) and any("menu" in o for o in out) and any("loading" in o for o in out)
             and not any("cutscene" in o for o in out) and any(f.startswith("SIDE ENCOUNTER") for f in flags), out)
+
+
+def footage_of(segs, spec_kw, used=None, never=()):
+    """footage_problems on a made-up index of (activity, start, end) segments; never_use as index.py sets it."""
+    idx = {"video": {"stem": "rec", "path": "rec.webm"}, "profile": {"name": "gta6"},
+           "segments": [{"start_s": a, "end_s": b, "activity": k, "never_use": k in ("cutscene", "menu_map", "loading", "phone")}
+                        for k, a, b in segs]}
+    return meme_short.footage_problems(spec(recording="rec", **spec_kw), idx, used or {"shorts": []}, list(never))
+
+
+@check
+def approval_covers_the_indexs_cutscene_label_for_that_spec_only():
+    """Nov 28: an approved side encounter (the business lunch, the elevator DJ) was refused again on re-render, because
+    the index (made since) labels those seconds "cutscene" (the HUD is hidden). With the owner's approval the index's
+    cutscene label no longer blocks that spec; without it, or with a bare true, it still does; a phone, menu or map or
+    loading segment inside or within 0.5 s still blocks; used, posted or rejected footage and what the bank never shows
+    still block"""
+    ok = {"approved_side_encounter": APPROVED}
+    inside = [("on_foot", 0.0, 95.0), ("cutscene", 95.0, 130.0), ("on_foot", 130.0, 200.0)]
+    approved = footage_of(inside, ok)
+    plain = footage_of(inside, {})
+    bare = footage_of(inside, {"approved_side_encounter": True})
+    blocked = [footage_of([("cutscene", 95.0, 104.0), (k, 104.0, 104.5), ("cutscene", 104.5, 130.0)], ok)
+               for k in ("phone", "menu_map", "loading")]
+    near = footage_of([("cutscene", 95.0, 109.3), ("menu_map", 109.3, 115.0)], ok)
+    used = footage_of(inside, ok, used={"shorts": [{"name": "x", "spans": [["rec", 105.0, 107.0]]}]})
+    never = footage_of(inside, ok, never=[{"id": "n1", "video": "rec", "start_s": 106.0, "end_s": 108.0, "why": ["blood"]}])
+    return (approved == [] and plain and bare and all(blocked) and near and any("already used" in p for p in used)
+            and any("never shows" in p for p in never)), (approved, plain, bare, blocked, near)
+
+
+@check
+def approval_never_passes_blood_in_the_first_7_s():
+    """with the approval, blood in the first 7 s (the gore look) still blocks the render"""
+    keep = safety.gore_in
+    try:
+        out, _ = side_encounter_looks([{}, {"cutscene": True}], {"approved_side_encounter": APPROVED},
+                                      gore=[(100.5, 101.0, "blood on screen")])
+    finally:
+        safety.gore_in = keep
+    return any("first 7 s" in o for o in out), out
 @check
 def day_scan_spikes_keep_the_strongest_apart_and_skip_the_phone():
     """day_scan.py (Nov 28): the strongest spikes of sound and picture, at least 25 s apart, none in the first or last 3 s

@@ -805,7 +805,7 @@ def a_footage_short_is_built_from_the_library_end_to_end():
             and any("NO FOOTAGE" in line for line in said) and any(line.startswith("READY") for line in said)
             and all(r.get("why") for r in rows) and picks["ready"] is True
             and all(s["what"] in ("a beat", "behind a text card", "the loop ending") for s in picks["shown"])
-            and {"script.json", "script_resolved.json", "picks.json", "picks.html", "upload.txt", "claims.txt",
+            and {"script.json", "script_resolved.json", "picks.json", "picks.html", "title.txt", "upload.txt", "claims.txt",
                  "pacing.txt", "short.mp4"} <= files and "script_timing.json" not in files
             and page.count("<article") == 8 and "ROCKSTAR FALLBACK" in page and len(thumbs) == 7
             and used["shorts"][0]["name"].endswith("my-last-ride-in-gta-5-before-gta-6-lands")

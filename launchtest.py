@@ -975,7 +975,7 @@ def nothing_heard(fn):
 def a_narrated_short_plays_its_moment_on_and_is_logged():
     """render() with a stand-in voice and explainer: the footage plays on from beat to beat (each starts where the
     one before ended) with its game sound, the timed check passes, claims.txt lists every line with its evidence,
-    upload.txt has the title, description and hashtags, render.json says READY, the shown footage is logged in
+    upload.txt has the title, description and hashtags, title.txt the title alone, render.json says READY, the shown footage is logged in
     _used_footage.json, and review.html shows the video, the starred hook, the evidence and the commands"""
     pick = chase_pick()
     with tempfile.TemporaryDirectory() as tmp:
@@ -990,6 +990,7 @@ def a_narrated_short_plays_its_moment_on_and_is_logged():
         script = json.loads((out / "script_resolved.json").read_text(encoding="utf-8"))
         claims = (out / "claims.txt").read_text(encoding="utf-8")
         upload = (out / "upload.txt").read_text(encoding="utf-8")
+        title = (out / "title.txt").read_text(encoding="utf-8")
         used = json.loads((shorts / footage_short.USED_FOOTAGE).read_text(encoding="utf-8"))
         page = (folder / "review.html").read_text(encoding="utf-8")
     ats = [float(b["at"]) for l in script["lines"] for b in l["beats"]]
@@ -998,7 +999,7 @@ def a_narrated_short_plays_its_moment_on_and_is_logged():
             and all(b.get("sound") is True for l in script["lines"] for b in l["beats"])
             and script["voice"] == "am_puck" and "Line 5 (on_screen): Then a police car crashes into a wall." in claims
             and "REPORTED" in claims and "My FIRST real chase went wrong fast" in upload and "#GTAVI" in upload
-            and used["shorts"][0]["spans"][0][0] == "rec_a" and "<video" in page and "&#11088; The cops" in page
+            and title == "My FIRST real chase went wrong fast\n" and used["shorts"][0]["spans"][0][0] == "rec_a" and "<video" in page and "&#11088; The cops" in page
             and "--hook 2" in page and any(f.startswith("REPORTED FACT") for f in entry["flags"]))
 
 

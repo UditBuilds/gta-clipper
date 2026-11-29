@@ -833,11 +833,16 @@ def footage_problems(spec, idx, used, never):
     b = max(float(spec["to_s"]), float(spec["punchline_s"]) - float(rep["back_s"]) + float(rep["for_s"]) * REPLAY_SPEED
             if rep else 0.0)
     out = []
+    # The owner's approval of a side encounter (approval_problems: by the owner, a day, which one) covers the index's
+    # "cutscene" label for this spec only (Nov 28: the index made since the approval labels those seconds "cutscene", the
+    # HUD being hidden). A menu or map, phone or loading segment in it or within 0.5 s still blocks.
+    allow = ("cutscene",) if spec.get("approved_side_encounter") and not approval_problems(spec) else ()
     if idx.get("segments") is None:
         pass                    # not indexed (marked mode: a saved clip, a new recording): the safety question alone
-    elif not footage_short.clean(idx, a, b):
-        out.append(f"rule 9: {library.hms(a)}-{library.hms(b)} is not clean footage in the index (a cutscene, menu, phone "
-                   "call or loading screen is in it or within 0.5 s)")
+    elif not footage_short.clean(idx, a, b, allow):
+        out.append(f"rule 9: {library.hms(a)}-{library.hms(b)} is not clean footage in the index (a "
+                   + ("menu, phone call or loading screen; the approved side encounter's cutscene label is allowed"
+                      if allow else "cutscene, menu, phone call or loading screen") + " is in it or within 0.5 s)")
     hit = overlap(stem, a, b, used_spans(used))
     if hit:
         out.append(f"rule 9: footage already used, posted or rejected: {hit[:3]}")

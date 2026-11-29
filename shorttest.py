@@ -894,6 +894,82 @@ def title_rules():
 
 
 @check
+def every_title_path_is_hashtag_free_and_writes_title_txt():
+    """Nov 28: the robbery Short went up with hashtags in its title. Every title checker (make_short, /launch's
+    truth.upload_problems, meme mode) refuses a hashtag, the full-width ＃ and small ﹟ too (make_short let them through);
+    a narrated Short's folder gets title.txt, the checked title alone on one line to paste (meme mode already wrote
+    one), next to upload.txt as before; a title with a hashtag mark is never written, even past the checks"""
+    import meme_short
+    import truth
+    bad = [GOOD_TITLE[:-6] + " #GTA6", GOOD_TITLE[:-6] + " ＃GTA6", GOOD_TITLE[:-6] + " ﹟GTA6"]
+    refused = all(make_short.title_problems(t) and truth.upload_problems(short_script(title=t))
+                  and meme_short.title_problems(t) for t in bad)
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        make_short.write_upload(out, short_script())
+        title = (out / "title.txt").read_text(encoding="utf-8")
+        upload = (out / "upload.txt").read_text(encoding="utf-8")
+        stopped = []
+        for t in bad:
+            (out / "x").mkdir(exist_ok=True)
+            try:
+                make_short.write_upload(out / "x", short_script(title=t))
+            except make_short.ShortError as e:
+                stopped.append(str(e))
+        written = list((out / "x").iterdir())
+    return (refused and title == GOOD_TITLE + "\n" and upload == make_short.upload_text(short_script())
+            and len(stopped) == 3 and written == [])
+
+
+@check
+def picks_sheet_shows_each_named_shot_at_its_own_time():
+    """Nov 29: picks.jpg showed every shot of a recording the script names by file and time as the recording's first
+    frame (0 s), and each row's "on screen" added up every shot of that file (all 14 gym shots said 25.1 s). A named
+    shot's pick keeps its "at"; its thumbnail is taken there, after a deep seek in a VP9 webm as the PS5 records (red
+    until 20 s, blue after: a seek 25 s in once drew no picture at all) and its
+    seconds are only its own pieces of the render (matched by source_start_s)"""
+    import shutil as sh
+    script = short_script(lines=[{"say": "One.", "facts": [], "beats": [
+        {"beat": "full", "file": "input/rec.webm", "at": "0:01.0"}, {"beat": "full", "file": "input/rec.webm", "at": "0:25.0"}]}])
+    _, picks, _, _ = picker.resolve_script(script, {})
+    ats = [p.get("at") for p in picks]
+    visuals = [{"source": "input/rec.webm@0:01.0, focus 0.5", "source_start_s": 1.0, "seconds": 1.2},
+               {"source": "input/rec.webm@0:25.0, focus 0.5", "source_start_s": 25.0, "seconds": 2.3}]
+    own = [[v["seconds"] for v in make_short.pick_visuals(p, visuals)] for p in picks]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "input").mkdir()
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=20:r=10", "-f", "lavfi", "-i",
+                        "color=blue:s=320x180:d=10:r=10", "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]",
+                        "-c:v", "libvpx-vp9", "-g", "50", "-deadline", "realtime", "-pix_fmt", "yuv420p",
+                        str(root / "input" / "rec.webm")], check=True)
+        make_short.build_picks_sheet(picks[1:], {}, root / "picks.jpg", root)
+        x, y = 20 + make_short.THUMB_W // 2, make_short.ROW_H // 2
+        px = subprocess.run(["ffmpeg", "-v", "error", "-i", str(root / "picks.jpg"), "-vf", f"crop=1:1:{x}:{y}",
+                             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    return ats == ["0:01.0", "0:25.0"] and own == [[1.2], [2.3]] and px[2] > 150 and px[0] < 90
+
+
+@check
+@testkit.needs("gta")
+def picks_sheet_draws_a_deep_shot_of_a_real_ps5_recording():
+    """the owner's PS5 recording _123932, a shot named at 17:12 (the gym): its picks.jpg thumbnail has a picture in it
+    (a seek that deep into a PS5 VP9 file once drew a blank, white thumbnail: its frames don't start at 0 s)"""
+    path = "input/Grand Theft Auto VI_20261128123932.webm"
+    if not (make_short.GTA_ROOT / path).is_file():
+        return False
+    pick = {"line": 1, "shot": 1, "side": "", "file": None, "path": path, "picked": False, "query": None, "weak": False,
+            "say": "x", "text": [], "beat": "full", "box": None, "focus": 0.5, "at": "17:12.0", "seconds": 1.6}
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "picks.jpg"
+        make_short.build_picks_sheet([pick], {}, out)
+        x, y = 20 + make_short.THUMB_W // 2, make_short.ROW_H // 2
+        px = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-vf", f"crop=1:1:{x}:{y}", "-f", "rawvideo",
+                             "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    return min(px) < 200
+
+
+@check
 def upload_text_needs_a_description_and_three_to_five_hashtags():
     """the description must be there and hold no hashtag; hashtags must be 3 to 5 different tags; a topic score must be
     1-5 with a reason, and under 3 it warns without stopping; upload.txt has the title, the description and the tags"""
@@ -935,7 +1011,7 @@ def word_count_is_checked_before_anything_renders():
 def make_short_writes_every_file_and_strips_its_own_settings():
     """a good script is rendered and its folder, <date>-<slug>, holds short.mp4, script.json (as given),
     script_resolved.json (what explainer.py got: no facts, description, hashtags or topic, every query now a file),
-    upload.txt, claims.txt, picks.jpg and pacing.txt; it is READY, and its pictures go in the used-media log"""
+    title.txt (the title alone), upload.txt, claims.txt, picks.jpg and pacing.txt; it is READY, and its pictures go in the used-media log"""
     with tempfile.TemporaryDirectory() as tmp:
         script = short_script()
         run = short_run(tmp, script)
@@ -948,7 +1024,8 @@ def make_short_writes_every_file_and_strips_its_own_settings():
         shots = [s for line in got["lines"] for s in line["beats"]]
         return (out.name == "2026-11-11-gta-6-pre-load-starts-sooner-than-you-think" and run["ready"]
                 and names == ["claims.txt", "log.json", "pacing.txt", "picks.jpg", "script.json", "script_resolved.json",
-                              "short.mp4", "upload.txt"]
+                              "short.mp4", "title.txt", "upload.txt"]
+                and (out / "title.txt").read_text(encoding="utf-8") == GOOD_TITLE + "\n"
                 and json.loads((out / "script.json").read_text(encoding="utf-8")) == script
                 and not any(k in got for k in ("description", "hashtags", "topic", "topic_score"))
                 and not any("facts" in line for line in got["lines"])

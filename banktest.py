@@ -742,6 +742,48 @@ def a_posted_shorts_type_is_never_guessed():
 
 
 @check
+def a_narrated_shorts_folder_is_marked_posted_by_its_render_log():
+    """Nov 28: the robbery Short was made by make_short.py, which writes no render.json, so `bank.py posted <its folder>`
+    was refused. Its own log.json lists every video piece it showed (source, source_start_s, seconds, the loop tail
+    too): those spans are locked as posted, per recording, under "<folder>@<parent>"; pictures are not footage; the name
+    comes from the log's title unless --name is given; --type must be said (nothing to read it from); nothing in the
+    files that was there changes"""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        shorts, bdir, posted = tmp / "shorts", tmp / "bank", tmp / "posted_topics.json"
+        shutil.copyfile(launch.POSTED_FILE, posted)
+        folder = shorts / "drafts-2026-11-28" / "10b-a-robbery"
+        folder.mkdir(parents=True)
+        v = lambda src, at, secs, tail=False: {"kind": "video", "source": f"input/{src}.webm@0:00.0, focus 0.5",
+                                               "source_start_s": at, "seconds": secs, "loop_tail": tail, "fill": "play"}
+        (folder / "log.json").write_text(json.dumps({"title": "Rob a Pawn Shop With ZERO Stars", "visuals": [
+            v("rec_a", 8.5, 2.433), v("rec_b", 38.5, 1.4), {"kind": "image", "source": "pictures/x.jpg", "seconds": 2.0},
+            v("rec_a", 7.0, 1.5, tail=True)]}), encoding="utf-8")
+        kw = {"shorts_dir": shorts, "bank_dir": bdir, "posted_file": posted, "log": quiet, "on": "2026-11-28"}
+        before = posted.read_bytes()
+        refused = None
+        try:
+            bank.mark_posted(str(folder), **kw)
+        except bank.BankError as err:
+            refused = str(err)
+        untouched = posted.read_bytes() == before and not (shorts / footage_short.USED_FOOTAGE).exists()
+        topic, spans = bank.mark_posted(str(folder), kind="robbery", words_=["pawn", "shop"],
+                                        url="https://youtube.com/shorts/x", **kw)
+        used = footage_short.load_used(shorts)["shorts"]
+        topics = launch.load_posted(posted, log=quiet)
+        old = before.decode("utf-8").replace("\r\n", "\n")
+        kept_head = posted.read_text(encoding="utf-8").startswith(old.rstrip().rsplit("]", 1)[0].rstrip())
+    want = [["rec_a", 8.5, 10.933], ["rec_b", 38.5, 39.9], ["rec_a", 7.0, 8.5]]
+    return (refused is not None and "--type" in refused and untouched
+            and [s["name"] for s in used] == ["10b-a-robbery@drafts-2026-11-28"] and used[0]["status"] == "posted"
+            and sorted(map(tuple, used[0]["spans"])) == sorted(map(tuple, want)) and "shorts/x" in used[0]["note"]
+            and sorted(map(tuple, spans)) == sorted(map(tuple, want))
+            and topic["name"] == "Rob a Pawn Shop With ZERO Stars" and topic["type"] == "robbery"
+            and topics[-1]["rules"] == [{"all_words": ["pawn", "shop"]}] and kept_head), \
+        (refused, used, topic)
+
+
+@check
 def marking_a_moment_rejected_takes_only_that_moment_out():
     """bank.py rejected ID: the moment is never offered again and its footage counts as locked; the Shorts of
     _used_footage.json stay as they are, the other moments stay new, the file is copied first"""

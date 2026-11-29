@@ -3559,7 +3559,7 @@ def render_one(short, cand, folder, facts, today, indexes, hook_choice=None, no_
             entry["checks"] = e.checks
         return entry
     tp = safety_checks.guard_true_peak(out / "short.mp4", log=lambda s: log("  " + s))
-    (out / "upload.txt").write_text(footage_short.make_short.upload_text(short), encoding="utf-8")
+    footage_short.make_short.write_upload(out, short)
     if any(e["kind"] == "event" and e["value"] == "crash" for e in m["evidence"]):
         flags.append("CRASH: check that it looks cinematic, not clumsy")
     game_sound = engine != "v3" or done.get("game_sound")
@@ -3595,7 +3595,7 @@ def render_one(short, cand, folder, facts, today, indexes, hook_choice=None, no_
                 flags.append(f"FIRST WORDS IN THE MIX: {mixed.replace('the hook is misheard: ', '')} (the voice alone is "
                              "heard right, so music or game sound covers it): listen to the first second")
     entry.update(status="READY", flags=entry["flags"] + flags, true_peak=tp, peak_s=peak, hook=hook, **done,
-                 files={k: str(out / k) for k in ("short.mp4", "upload.txt", "claims.txt") if (out / k).is_file()})
+                 files={k: str(out / k) for k in ("short.mp4", "title.txt", "upload.txt", "claims.txt") if (out / k).is_file()})
     return entry
 
 

@@ -777,9 +777,11 @@ def made_up_gta6_profile(tmp, centre=(60.5, 70.5), first=40.0, spacing=24.0, tip
     return clip.load_profile("six_test", path)
 
 
-def gta6_hud_frame(prof, arrow=True, lit=(), styles=None, wallet=False, bg=None, seed=1):
+def gta6_hud_frame(prof, arrow=True, lit=(), styles=None, wallet=False, bg=None, seed=1, camera=False):
     """One HUD frame in clip.hud_filter's layout for a made-up GTA 6 profile: a busy background, the player arrow
-    (a dark disc with a white pointer) or not, and star slots drawn lit ("red", "outline" or "white") or empty."""
+    (a dark disc with a white pointer) or not, and star slots drawn lit ("red", "outline" or "white") or empty. camera:
+    the security-camera icon where the last star is (a red disc with a thin dark rim and a white camera in it), as GTA 6
+    shows it in a robbery with no star in the row (measured on _132609 and _131054, Nov 28)."""
     rnd = random.Random(seed)
     w = prof.hud_w
     rows = prof.star_box[3] + prof.bar_box[3] + prof.phone_rows
@@ -820,6 +822,18 @@ def gta6_hud_frame(prof, arrow=True, lit=(), styles=None, wallet=False, bg=None,
                         i = (y * w + x) * 3
                         green = abs(sx + x - cx) < 4 and abs(sy + y - cy) < 3
                         buf[i:i + 3] = bytes((40, 200, 60) if green else (38, 38, 42))
+        if camera and k == len(polys) - 1:
+            cx, cy = prof.star_tips_x[k], prof.star_tip_y + prof.star_radius
+            r = prof.star_radius
+            for y in range(prof.star_box[3]):
+                for x in range(prof.star_box[2]):
+                    dx, dy = sx + x + 0.5 - cx, sy + y + 0.5 - cy
+                    d = math.hypot(dx, dy)
+                    if d <= 0.95 * r:
+                        i = (y * w + x) * 3
+                        white = abs(dx) < 0.4 * r and -0.25 * r < dy < 0.1 * r
+                        buf[i:i + 3] = bytes((70, 30, 34) if d > 0.85 * r else (240, 240, 240) if white
+                                             else (165, 32, 40))
     if arrow:
         bx, by = prof.bar_box[:2]
         cx, cy = prof.arrow["centre"]
@@ -888,6 +902,56 @@ def gta6_arrow_and_stars_are_read_on_made_up_huds():
         ok &= got == want and clip.star_score(gta6_hud_frame(prof, lit=lit, styles=styles, wallet=wallet, bg=bg,
                                                              seed=seed), prof) == float(want)
     return ok
+
+
+@check
+def gta6_security_camera_icon_is_not_a_star_on_made_up_huds():
+    """Nov 28: the red security-camera icon (a red disc with a white camera, in the last star's place when no star is
+    lit) was read as 1 star on a light wall: its dark rim against the light background passed for a star's outline. It
+    reads 0 on light, grey, dark and busy backgrounds; a real red star in the same place still reads 1"""
+    with tempfile.TemporaryDirectory() as tmp:
+        prof = made_up_gta6_profile(tmp)
+    last = len(prof.star_tips_x) - 1
+    got = [clip.gta6_star_count(gta6_hud_frame(prof, camera=True, bg=bg, seed=seed), prof)
+           for seed, bg in enumerate([(232, 232, 228), (215, 214, 205), (150, 145, 120), (60, 60, 58), None, None])]
+    red = clip.gta6_star_count(gta6_hud_frame(prof, lit=(last,), bg=(232, 232, 228), seed=9), prof)
+    return got == [0] * 6 and red == 1
+
+
+@check
+@testkit.needs("gta")
+def gta6_stars_on_real_frames_and_the_robbery_camera_icon():
+    """The owner's GTA 6 recordings, one frame each through clip.py's own HUD filter: the security-camera icon in both
+    pawn shop robberies of Nov 28 (Dorado in _132609, White Sand in _131054; 8 of these 12 frames read 1 star before the
+    fix) reads 0; 15 frames with real wanted stars from 7 recordings, counted by eye (solid red, grey outline, white,
+    white outline; 1 and 2 stars) keep their count"""
+    stems = {k: f"Grand Theft Auto VI_2026{k}" for k in ("1128132609", "1128131054", "1119014828", "1119022442",
+                                                       "1119025552", "1119135610", "1121164843", "1127234340",
+                                                       "1127235615")}
+    want = ([("1128132609", t, 0) for t in (68.0, 70.0, 70.25, 70.5, 78.75, 79.0)]
+            + [("1128131054", t, 0) for t in (41.5, 43.0, 45.0, 47.0, 49.0, 51.0)]
+            + [("1119014828", t, 2) for t in (9.2, 33.81, 74.82, 99.43)]
+            + [("1119022442", t, 1) for t in (390.0, 400.0, 430.0)] + [("1119025552", t, 1) for t in (110.0, 130.0, 150.0)]
+            + [("1119135610", 660.0, 2), ("1121164843", 1750.0, 1), ("1127234340", 45.0, 2), ("1127234340", 50.0, 2),
+               ("1127235615", 615.0, 2)])
+    videos = {k: Path(r"C:\AI\gta\input") / f"{v}.webm" for k, v in stems.items()}
+    missing = [str(p) for p in videos.values() if not p.is_file()]
+    if missing:
+        return False
+    prof = clip.load_profile("gta6")
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    vf = {}
+    for k, video in videos.items():
+        info = clip.probe(ffprobe, video)
+        vf[k] = clip.hud_filter(info, clip.needs_range_fix(info["video_codec"], info["color_range"]), prof)
+    wrong = []
+    for k, t, n in want:
+        raw = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", str(videos[k]),
+                              "-frames:v", "1", "-vf", vf[k], "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+        got = clip.gta6_star_count(raw, prof)
+        if got != n:
+            wrong.append((k, t, n, got))
+    return wrong == []
 
 
 @check

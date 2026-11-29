@@ -150,7 +150,9 @@ frames are measured.
    word, never "Watch the" / "Can you".
 
 **Kept from the repo (rule 9)**, `footage_problems` and `vision_checks`, production renders only: the footage is clean in the index
-(no cutscene, menu, phone or loading screen within 0.5 s, `footage_short.clean`); it overlaps nothing in `_used_footage.json` (posted,
+(no cutscene, menu, phone or loading screen within 0.5 s, `footage_short.clean`; since Nov 28 the owner's
+`approved_side_encounter` lets the index's "cutscene" label through for that spec only, never a menu, phone or loading
+screen); it overlaps nothing in `_used_footage.json` (posted,
 rendered or rejected) and nothing the bank may never show; the vision model's safety question (safety_v3, once a second, with its own
 cache in the Short's folder so the library's cache is left alone) blocks a phone, menu, map, loading screen or cutscene and anything
 `safety.never_shown` finds; blood in the first 7 s (twice a second, and the index's own lines) blocks; subtitles and blood after 7 s
