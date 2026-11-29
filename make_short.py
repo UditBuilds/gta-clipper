@@ -302,6 +302,165 @@ def build_picks_sheet(picks, tags, out, root=GTA_ROOT):
     return out
 
 
+# --- The owner's own gameplay in a Short (G#1b, Nov 29) ---
+# A shot may name one of the owner's PS5 recordings ("file": "input/Grand Theft Auto VI_....webm", "at": "1:01.0"). Until
+# Nov 29 nothing checked that footage here. Now what of it gets on screen is checked as footage_short.py checks its own
+# (clean in the index, never posted or rejected) and as /launch checks a candidate (safety.check_moment: the safety
+# question's blocking answers, never shown, blood or subtitle swearing in the first 7 s, a swear heard in the first 7 s),
+# and a READY Short records it as footage_short.py does: "rendered", which locks nothing (only posting locks footage).
+
+LIBRARY = GTA_ROOT / "library"                            # index.LIBRARY
+BANK_FILE = GTA_ROOT / "bank" / "content_bank.json"       # bank.BANK / bank.BANK_FILE
+VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")      # explainer.VIDEO_EXTS
+FIRST_S = 7.0                                             # safety.FIRST_S: nothing bad in a Short's first 7 s
+
+
+def gameplay_files(script):
+    """Every video file the script names that is not Rockstar's media (picker.MEDIA_PREFIX), as the script spells it.
+    Every value of every line is looked at (beats, compare halves, a card's "bg", old "shots"), so no kind of beat is
+    missed: what can't be told apart from gameplay is checked as gameplay."""
+    found = set()
+
+    def walk(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str):
+            name = x.split("@")[0].strip()
+            if (Path(name).suffix.lower() in VIDEO_EXTS
+                    and not name.replace("\\", "/").lower().startswith(picker.MEDIA_PREFIX)):
+                found.add(name)
+    walk(script.get("lines"))
+    return sorted(found)
+
+
+def first_stretches(run_log, files, first_s=FIRST_S):
+    """[(file, from_s, to_s)]: the stretches of the recordings on screen in the Short's first first_s seconds."""
+    out = []
+    for v in run_log.get("visuals") or []:
+        f = next((f for f in files if f in str(v.get("source", ""))), None)
+        at, start, seconds = v.get("start_s"), v.get("source_start_s"), v.get("seconds")
+        if f is None or start is None or not isinstance(seconds, (int, float)):
+            continue
+        if not isinstance(at, (int, float)):
+            at = 0.0                     # where in the Short isn't known: counted as the first seconds
+        if at < first_s:
+            out.append((f, float(start), round(float(start) + min(float(seconds), first_s - at), 3)))
+    return out
+
+
+def read_index(path):
+    """A recording's index, or None when it has none. One that is there and can't be read is an index.StateError: read as
+    none, its cutscene and phone labels would not be checked."""
+    import index
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise index.StateError(f"{path} can't be read ({type(e).__name__}: {e}); nothing of it was checked") from None
+
+
+def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR, name=None, checker=None, hear=None,
+                    library_dir=None, bank_file=None, log=print):
+    """What the owner's gameplay in a rendered Short may not have: (not_ready, flags, spans). spans: what of it got on
+    screen, [[recording stem, from_s, to_s]], to record when the Short is READY. checker(game): the safety question
+    (default safety.Checker over the library's cache, so the bank's saved answers are used again); hear(short): what
+    Whisper hears ({"early": [(t, word)], "later": [...]}, speech.swearing), or None where it can't listen. Nothing that
+    can't be checked passes: footage the log can't place, a recording that isn't there, a safety question that can't
+    run. No faster-whisper is /launch's "listen once" flag."""
+    import footage_short
+    import index
+    import library
+    import safety
+    library_dir = Path(library_dir or LIBRARY)
+    shown = footage_short.shown_spans(run_log, files)
+    not_ready, flags = [], []
+    for f in files:
+        if not any(s["video"] == f for s in shown):
+            not_ready.append(f"{f}: the render's log doesn't say which seconds of it got on screen, so they can't be "
+                             "checked (take the shot out or give it an \"at\")")
+    if not shown:
+        return not_ready, flags, []
+    used = footage_short.load_used(shorts_dir)
+    taken = ([tuple(s) for e in used["shorts"] if footage_short.locked(e) and e.get("name") != name
+              for s in e.get("spans", [])] + footage_short.rejected_spans(used))
+    never = (index.read_record(bank_file or BANK_FILE, "moments") or {}).get("never_used", [])
+    first = first_stretches(run_log, files)
+    checkers, work = {}, Path(short).parent / "safety"
+    for f in sorted({s["video"] for s in shown}):
+        spans = [s for s in shown if s["video"] == f]
+        path, stem = Path(root) / f, Path(f).stem
+        if not path.is_file():
+            not_ready.append(f"{f} is not in {root}, so nothing of it could be checked")
+            continue
+        idx = read_index(library_dir / stem / "index.json")
+        if idx is None:
+            flags.append(f"NOT INDEXED: {path.name} has no index, so its cutscene, menu, phone and loading labels could "
+                         "not be checked; the safety question looked at every second of it instead")
+        rec = {"sheets": (idx or {}).get("sheets") or [],
+               "every": float((idx or {}).get("every") or ((idx or {}).get("settings") or {}).get("every_s") or 6.0)}
+        for s in spans:
+            a, b = float(s["start_s"]), float(s["end_s"])
+            where = f"line {s['line']}: {path.name} {library.hms(a)}-{library.hms(b)} ({s['what']})"
+            if idx is not None and not footage_short.clean(idx, a, b):
+                not_ready.append(f"{where} is not clean footage in the index: a cutscene, menu, phone call or loading "
+                                 f"screen is in it or within {footage_short.GUARD_S:g} s")
+            hit = [(x, y) for v, x, y in taken if v == stem and a < y and x < b]
+            if hit:
+                not_ready.append(f"{where} shows posted or rejected footage ({hit[0][0]:.1f}-{hit[0][1]:.1f} s)")
+            for n in never:
+                if n.get("video") == stem and a < n["end_s"] and n["start_s"] < b:
+                    not_ready.append(f"{where}: the bank never shows {n.get('id')}: {'; '.join(n.get('why', []))}")
+        game = "GTA 6" if ((idx or {}).get("profile") or {}).get("name") == "gta6" or "VI_" in stem else "GTA V"
+        try:
+            if game not in checkers:
+                checkers[game] = (checker or (lambda g: safety.Checker(g, library_dir / "_cache", log=log)))(game)
+            ck = checkers[game]
+            for s in spans:
+                a, b = float(s["start_s"]), float(s["end_s"])
+                where = f"line {s['line']}: {path.name} {library.hms(a)}-{library.hms(b)}"
+                sheets = ck.look(str(path), a, b, safety.EVERY_S, work)
+                not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(sheets, safety.BLOCKING))]
+                not_ready += [f"{where}: never shown: {w}" for w in safety.never_shown(rec, sheets, a, b)]
+                flags += [f"BLOOD at {path.name} {library.hms(x)}-{library.hms(y)}: look at it"
+                          for x, y, _ in safety.found(sheets, ("blood_or_gore",))]
+                subs = [(max(a, x), min(b, y)) for x, y, _ in safety.found(sheets, ("subtitles",))]
+                flags += [f"PROFANITY at {path.name} {library.hms(x)}: {what}"
+                          for x, y, what in safety.swearing_in(ck, str(path), subs, work)]
+            early = [(a, b) for g, a, b in first if g == f]
+            if early:
+                not_ready += [f"{path.name}: in the Short's first 7 s: {w}"
+                              for w in safety.fmt(safety.bad_start(ck, rec, str(path), early, work))]
+        except Exception as e:           # no Ollama, no memory, a broken answer: unchecked footage is not safe footage
+            not_ready.append(f"{path.name}: the safety question could not run ({type(e).__name__}: {e}); start the Ollama "
+                             "app and make the Short again")
+    for ck in checkers.values():         # one heavy job at a time: the model leaves memory before Whisper
+        if getattr(ck, "calls", 0):
+            ck.unload(ck.model)
+    if hear is None:
+        import speech
+        hear = speech.swearing if speech.available() else (lambda p: None)
+    try:
+        heard = hear(short)
+    except Exception as e:               # as /launch: a broken speech check keeps the "listen once" flag
+        log(f"  Note: the speech check failed ({e})")
+        heard = None
+    if heard is None:
+        flags.append("SOUND: spoken swearing is NOT checked (no speech-to-text): listen once before uploading")
+    else:
+        if heard.get("early"):
+            not_ready.append("spoken swearing in the first 7 s (speech check): "
+                             + ", ".join(f"{w!r} at {t:.1f} s" for t, w in heard["early"]))
+        flags += [f"SWEARING: {w!r} is said at {t:.1f} s (speech check); cut it or mute that part"
+                  for t, w in heard.get("later", [])]
+    spans = sorted({(Path(s["video"]).stem, s["start_s"], s["end_s"]) for s in shown})
+    return list(dict.fromkeys(not_ready)), list(dict.fromkeys(flags)), [list(s) for s in spans]
+
+
 # --- The whole run ---
 
 def read_script(path):
@@ -335,11 +494,12 @@ def explainer_problems(resolved, root, log=print):
 
 
 def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORTS_DIR, root=GTA_ROOT, today=None,
-               facts=None, tags=None, render=None, log=print, allow_stale=False, folder_date=None):
+               facts=None, tags=None, render=None, log=print, allow_stale=False, folder_date=None, checker=None,
+               hear=None, library_dir=None, bank_file=None):
     """Check a script and make its Short. Returns (folder or None, ready). ShortError lists what stops it.
     today is the day facts are judged stale against, and the date in the folder's name unless folder_date gives
     another (to render an existing Short's folder again). facts, tags and render are swapped for stand-ins by the
-    tests."""
+    tests, and so are checker, hear, library_dir and bank_file (gameplay_checks: the owner's own footage)."""
     script = read_script(script_path)
     try:
         facts = facts if facts is not None else facts_file.load_facts()
@@ -417,10 +577,25 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
                 not_ready.append(f"line {pick['line']}, shot {pick['shot']}: {file_name} never gets on screen (it is grey on "
                                  "picks.jpg); take the shot out or give its line more time")
         build_picks_sheet(result["picks"], tags, out / "picks.jpg", root)
+    files = gameplay_files(result["resolved"])
+    game_spans = []
+    if files:                            # the owner's own recordings: checked, then recorded (never locked) when READY
+        bad, game_flags, game_spans = gameplay_checks(run_log, files, out / "short.mp4", root, shorts_dir, name, checker,
+                                                      hear, library_dir, bank_file, log)
+        not_ready += bad
+        (out / "safety.txt").write_text("".join(f"NOT READY: {b}\n" for b in bad)
+                                        + "".join(f"FLAG: {f}\n" for f in game_flags)
+                                        + "".join(f"ON SCREEN: {s[0]} {s[1]:.2f}-{s[2]:.2f} s\n" for s in game_spans),
+                                        encoding="utf-8")
+        for f in game_flags:
+            log(f"FLAG: {f}")
     ready = not not_ready
     if ready:
         picker.save_used(name, [p["file"] for p in result["picks"] if p.get("file") and p.get("shown") is not False],
                          used_log)
+        if game_spans:
+            import footage_short         # imports this module: not at the top
+            footage_short.save_used(shorts_dir, name, game_spans, "rendered")
     log(f"Folder: {out}")
     for item in ("short.mp4", "script.json", "title.txt", "upload.txt", "claims.txt", "picks.jpg", "pacing.txt"):
         log(f"  {out / item}")
@@ -451,14 +626,17 @@ def main():
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         print("ERROR: ffmpeg and ffprobe must be on PATH", file=sys.stderr)
         sys.exit(2)
+    import index
     try:
         _, ready = make_short(args.script, args.check, args.allow_weak, allow_stale=args.allow_stale,
                               folder_date=args.folder_date)
-    except ShortError as e:
+    except (ShortError, index.StateError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(2)
     sys.exit(0 if ready else 1)
 
 
 if __name__ == "__main__":
+    import heavy                          # one heavy job at a time: a render, the safety question, Whisper (G#1b)
+    heavy.main_guard("make_short.py")
     main()

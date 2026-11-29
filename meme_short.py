@@ -941,9 +941,9 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
             raise MemeError("the footage fails the kept checks, nothing was rendered:\n  " + "\n  ".join(stop))
         if idx.get("segments") is None:
             flags.append("NOT INDEXED: no index labels (cutscene, menu, phone, loading) to check; the vision model's "
-                         "safety question looked at every second instead. The bank's never-shown rule could not run "
-                         "in full (a child near violence, a body with blood: they read the index's lines), so look "
-                         "for a child or a body yourself")
+                         "safety question looked at every second instead. The never-shown rule (a child near "
+                         "violence, a body with blood) read only the safety question's notes, one look a second "
+                         "with no index lines to agree, so look for a child or a body yourself")
     source = Path(source or spec["recording"])
     info = clip.probe(shutil.which("ffprobe"), source)
     sw, sh = proof.shown_size(info)

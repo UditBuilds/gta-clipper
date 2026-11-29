@@ -1003,6 +1003,37 @@ def approval_never_passes_blood_in_the_first_7_s():
     finally:
         safety.gore_in = keep
     return any("first 7 s" in o for o in out), out
+
+
+def safety_sheet(t, note, **answers):
+    """One safety_v3 answer over t..t+1 s: the note, and every question no unless answers says yes."""
+    return {"from_s": t, "to_s": t + 1.0, "file": "", "error": None,
+            "answer": {"note": note, **{k: False for k in safety.WHAT}, **{k: False for k in safety.SEEN}, **answers}}
+
+
+@check
+def never_shown_reads_the_safety_notes_when_the_index_has_no_lines():
+    """G#1a (Nov 29): a recording with no index (meme render, marked mode) has no index lines, and never_shown read only
+    those for a child or a body, so a child by shooting, or a body with blood, seen only in the safety answers' notes
+    passed. The notes count now, with the same words and denials as the index's lines: a child with a shooting answer,
+    a child and a gun in one note, a body with a blood answer are never shown; a note that denies ("no children"),
+    "a body of water" with blood, a child with nothing harmful, and a note outside the footage still pass"""
+    rec = {"sheets": [], "every": 6.0}
+    s = safety_sheet
+    cases = {"child_shooting": [s(100, "A child stands by the road."), s(101, "Player fires at a car.", shooting=True)],
+             "child_gun": [s(100, "Player holds a pistol next to a kid on the sidewalk.")],
+             "body_blood": [s(100, "Player stands over a dead body on the dock."),
+                            s(102, "Red stains on the planks.", blood_or_gore=True)],
+             "denied": [s(100, "No children or animals nearby; player walks."), s(101, "Gunfire.", shooting=True)],
+             "water": [s(100, "Player swims in a body of water."), s(101, "Blood in the water.", blood_or_gore=True)],
+             "child_only": [s(100, "A child walks past a hut near the water.")],
+             "outside": [s(80, "A child stands by the road."), s(101, "Player fires at a car.", shooting=True)]}
+    got = {k: safety.never_shown(rec, v, 99.0, 110.0) for k, v in cases.items()}
+    gone = ("child_shooting", "child_gun", "body_blood")
+    return (all(got[k] for k in gone) and "child" in " ".join(got["child_shooting"])
+            and not any(got[k] for k in cases if k not in gone)), got
+
+
 @check
 def day_scan_spikes_keep_the_strongest_apart_and_skip_the_phone():
     """day_scan.py (Nov 28): the strongest spikes of sound and picture, at least 25 s apart, none in the first or last 3 s
