@@ -81,6 +81,14 @@ MOTION_BY_S, LINE_BY_S, PUNCH_AT = 1.0, 0.5, (2.0, 6.0)
 # (Nov 28): sample 1's picture changes 20.24 (needs 6.05); sample 2's picture is still but its line at 0.4 s is -26.3 dB
 # (needs -27.9); Jason standing still by the bear truck at 4:30 is 0.96 (needs 6.32) and -32.1 dB (needs -20.5).
 STEP_S, START_PCT, START_PIC_SHARE, START_SND_DB = 0.1, 0.9, 0.5, 3.0
+# ...and above absolute floors (Nov 29, G#2a): with only the rest to compare with, a cut that is silent all through
+# (-90 dB both halves), a steady hum (as loud at the start as after it) or a still picture (0 change both halves) passed.
+# The first second's picture must change START_PIC_FLOOR at least: a frozen picture is 0.0; the still bear truck at 4:30
+# is 0.96 (the share above refuses it); every real start alive by its picture so far is 6.88 or more. The first
+# LINE_BY_S of sound must reach START_SND_FLOOR_DB and stand START_SND_RISE_DB over the cut's quiet level (its 10th
+# percentile): the real starts alive by sound alone (the business lunch, Lucia's $500, the hearing aid, the bear
+# protest...) rise 11.7-27.8 dB over theirs; a hum rises 0.
+START_PIC_FLOOR, START_SND_FLOOR_DB, START_SND_RISE_DB, START_QUIET_PCT = 0.5, -45.0, 6.0, 0.1
 MEASURE_W, MEASURE_H, MEASURE_FPS, MEASURE_RATE = 96, 54, 30, 8000
 # Rule 3: the caption
 WORDS, SETUP_WORDS, SWAP_WORDS = (2, 6), 10, (1, 6)
@@ -703,13 +711,20 @@ def percentile(values, q):
 
 def start_series(source, a, seconds):
     """(picture, sound) of source a..a+seconds, one value every STEP_S: the mean change between frames of a 96x54 gray
-    copy (0-255), and the sound's RMS level in dB (mono, 8 kHz)."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a:.3f}", "-t", f"{seconds:.3f}", "-i", str(source), "-an",
-                          "-vf", f"fps={MEASURE_FPS},scale={MEASURE_W}:{MEASURE_H}:flags=area,format=gray", "-f",
+    copy (0-255), and the sound's RMS level in dB (mono, 8 kHz). The first frame's change is from the frame before a
+    (Nov 29: it was 0.0, so a cut measured on its own and the same seconds inside a longer stretch, as marked mode's
+    plan_cut sees them, disagreed); at the very start of the file it is the next frame's change. The decode starts two
+    frames early: a seek that lands just after a frame (a time written to 3 decimals) gets that slot filled with a copy
+    of the next frame, a change of 0, and that one is dropped."""
+    n, before = round(seconds * MEASURE_FPS), min(2, int(float(a) * MEASURE_FPS + 1e-6))
+    pre = before / MEASURE_FPS
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a - pre:.3f}", "-t", f"{seconds + pre:.3f}", "-i", str(source),
+                          "-an", "-vf", f"fps={MEASURE_FPS},scale={MEASURE_W}:{MEASURE_H}:flags=area,format=gray", "-f",
                           "rawvideo", "-"], capture_output=True, check=True).stdout
     size = MEASURE_W * MEASURE_H
     shots = [raw[i * size:(i + 1) * size] for i in range(len(raw) // size)]
-    diff = [0.0] + [sum(abs(x - y) for x, y in zip(shots[i], shots[i - 1])) / size for i in range(1, len(shots))]
+    change = [sum(abs(x - y) for x, y in zip(shots[i], shots[i - 1])) / size for i in range(1, len(shots))]
+    diff = (change[before - 1:before - 1 + n] if before else change[:1] + change[:n - 1]) or [0.0]
     per = round(MEASURE_FPS * STEP_S)
     picture = [sum(diff[i:i + per]) / per for i in range(0, len(diff) - per + 1, per)]
     pcm = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a:.3f}", "-t", f"{seconds:.3f}", "-i", str(source), "-vn",
@@ -735,20 +750,23 @@ def start_verdict(picture, sound):
     snd_first, snd_loud = max(sound[:line]), percentile(sound[first:], START_PCT)
     pic_at = (pairs[:first - 1].index(pic_first) + 1) * STEP_S        # the middle of the busiest 0.2 s
     snd_at = sound[:line].index(snd_first) * STEP_S
-    pic_need, snd_need = START_PIC_SHARE * pic_busy, snd_loud - START_SND_DB
+    quiet = percentile(sound, START_QUIET_PCT)
+    pic_need = max(START_PIC_SHARE * pic_busy, START_PIC_FLOOR)
+    snd_need = max(snd_loud - START_SND_DB, START_SND_FLOOR_DB, quiet + START_SND_RISE_DB)
     moves, heard = pic_first >= pic_need - 1e-9, snd_first >= snd_need - 1e-9
     got = {"picture_first_s": round(pic_first, 2), "picture_rest_busy": round(pic_busy, 2),
            "picture_need": round(pic_need, 2), "sound_first_db": round(snd_first, 1),
-           "sound_rest_loud_db": round(snd_loud, 1), "sound_need_db": round(snd_need, 1),
+           "sound_rest_loud_db": round(snd_loud, 1), "sound_quiet_db": round(quiet, 1), "sound_need_db": round(snd_need, 1),
            "picture_at_s": round(pic_at, 2), "sound_at_s": round(snd_at, 2),
            "alive_by": "picture and sound" if moves and heard else "picture" if moves else "sound" if heard else None}
     if moves or heard:
         return got, []
     return got, [f"rule 2 (measured): the first second is still and quiet. Its picture changes {pic_first:.2f} "
-                 f"(at least {pic_need:.2f}: {START_PIC_SHARE:g}x the rest's busy level {pic_busy:.2f}), and its first "
-                 f"{LINE_BY_S:g} s of sound peaks at {snd_first:.1f} dB (at least {snd_need:.1f}: within "
-                 f"{START_SND_DB:g} dB of the rest's loud level {snd_loud:.1f}). Start later, where the action or the "
-                 "first line begins"]
+                 f"(at least {pic_need:.2f}: {START_PIC_SHARE:g}x the rest's busy level {pic_busy:.2f}, and never under "
+                 f"{START_PIC_FLOOR:g}), and its first {LINE_BY_S:g} s of sound peaks at {snd_first:.1f} dB (at least "
+                 f"{snd_need:.1f}: within {START_SND_DB:g} dB of the rest's loud level {snd_loud:.1f}, "
+                 f"{START_SND_RISE_DB:g} dB over the cut's quiet level {quiet:.1f}, and never under "
+                 f"{START_SND_FLOOR_DB:g} dB). Start later, where the action or the first line begins"]
 
 
 def measure_start(source, a, seconds):
@@ -970,11 +988,13 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
         if not music_file.is_file():
             raise MemeError(f"no music file {music_file}")
     sound = mix_sound(spec, work / "game.wav", work, music_file)
-    short = out_dir / "short.mp4"
+    # Muxed in the work folder and moved to short.mp4 only when every check below passes (Nov 29, G#2b: a file that failed
+    # its caption, loudness, true-peak or length check was left as short.mp4, as if finished).
+    short, made = out_dir / "short.mp4", work / "short.mp4"
     ex.ffmpeg(["-i", work / "picture.mp4", "-i", work / "mix.wav", "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a",
-               "aac", "-b:a", "192k", "-ar", ex.RATE, "-ac", "2", "-shortest", "-movflags", "+faststart", short])
-    sound["true_peak"] = safety.guard_true_peak(short, log=log)
-    measured = measure(short, spec, work, sw, sh)
+               "aac", "-b:a", "192k", "-ar", ex.RATE, "-ac", "2", "-shortest", "-movflags", "+faststart", made])
+    sound["true_peak"] = safety.guard_true_peak(made, log=log)
+    measured = measure(made, spec, work, sw, sh)
     if not measured["caption"]["ok"]:
         raise MemeError(f"rule 3: the caption is not where it must be on the finished file: {measured['caption']}")
     if abs(measured["lufs"] - TARGET_LUFS) > LUFS_TOLERANCE or (measured["true_peak_db"] or -99) >= TRUE_PEAK_MAX:
@@ -982,9 +1002,10 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
     if abs(measured["duration_s"] - tl["duration_s"]) > 1.5 / FPS:
         raise MemeError(f"rule 1: the file is {measured['duration_s']} s; the spec says {tl['duration_s']} s")
     if checks == "all":
-        got, hflags = heard_flags(short)
+        got, hflags = heard_flags(made)
         safety_log["heard"] = got
         flags += hflags
+    made.replace(short)                  # every check passed: now it is the finished Short
     caps = spec["captions"]
     swap = f"   (swaps to \"{spec['swap']['text']}\" after the payoff)" if isinstance(spec.get("swap"), dict) else ""
     (out_dir / "captions.txt").write_text("".join(f"* {c}{swap}\n" if i == spec["star"] else f"  {c}\n"

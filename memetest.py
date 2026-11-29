@@ -94,11 +94,12 @@ def motion_starts_by_1_s_or_the_first_line_by_0_5_s():
 
 def series(pic_first, snd_first, pic_rest=8.0, snd_rest=-25.0, seconds=10.0, snd_at=0.0):
     """Made-up measurements every 0.1 s: picture change pic_first in the first second and pic_rest after it; sound
-    snd_first (dB) from snd_at to 1.0 s and snd_rest after it, -60 dB before snd_at."""
+    snd_first (dB) from snd_at to 1.0 s, -60 dB before snd_at, and after 1.0 s talk: snd_rest for 0.3 s, then a pause
+    15 dB quieter for 0.3 s (Nov 29: a rest at one steady level is a hum, which G#2a no longer counts as a line)."""
     n = round(seconds / meme_short.STEP_S)
     pic = [pic_first if i * meme_short.STEP_S < 1.0 else pic_rest for i in range(n)]
-    snd = [-60.0 if i * meme_short.STEP_S < snd_at - 1e-9 else snd_first if i * meme_short.STEP_S < 1.0 else snd_rest
-           for i in range(n)]
+    snd = [-60.0 if i * meme_short.STEP_S < snd_at - 1e-9 else snd_first if i * meme_short.STEP_S < 1.0
+           else snd_rest - 15.0 * (int(i * meme_short.STEP_S / 0.3 + 1e-6) % 2) for i in range(n)]
     return pic, snd
 
 
@@ -144,6 +145,77 @@ def a_dead_start_is_measured_on_the_footage_and_refused():
         refused = [str(e)]
     return (dead[1] and not live[1] and refused and "rule 2" in refused[0]
             and not (Path(tmp) / "out" / "short.mp4").exists()), (dead, live, refused)
+
+
+def made_up_clip(folder, name, still_s, sound):
+    """A 640x360 video, 10 s: still grey for still_s (10: all through), then a white bar that moves. sound: "silent", "hum"
+    (120 Hz, one steady level all through), "line" (a 440 Hz tone at 0.2-0.9, 3-4 and 6-7 s over a bed 40 dB quieter) or
+    "faint" (the same tone about 60 dB down, over silence: it stands out, but nobody hears it)."""
+    out = Path(folder) / f"{name}.mp4"
+    picture = (f"color=c=black:s=640x360:r=30,geq=lum='if(between(X\\,max(0\\,T-{still_s})*{BAR_PX_S}\\,"
+               f"max(0\\,T-{still_s})*{BAR_PX_S}+7)*gte(T\\,{still_s})\\,235\\,71)':cb=128:cr=128")
+    audio = {"silent": ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono"],
+             "hum": ["-f", "lavfi", "-i", "sine=f=120:sample_rate=48000"],
+             "line": ["-f", "lavfi", "-i", "sine=f=440:sample_rate=48000", "-af",
+                      "volume='if(between(t\\,0.2\\,0.9)+between(t\\,3\\,4)+between(t\\,6\\,7)\\,1\\,0.01)':eval=frame"],
+             "faint": ["-f", "lavfi", "-i", "sine=f=440:sample_rate=48000", "-af",
+                       "volume='if(between(t\\,0.2\\,0.9)+between(t\\,3\\,4)+between(t\\,6\\,7)\\,0.001\\,0)':eval=frame"]}[sound]
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"{picture},format=yuv420p", *audio, "-t", "10",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-c:a", "aac", "-shortest", str(out)],
+                   check=True, capture_output=True)
+    return out
+
+
+@check
+def a_silent_a_humming_or_a_frozen_cut_is_not_a_live_start():
+    """G#2a (Nov 29): rule 2 measured compared the first second only with the rest of the cut, so a cut silent all through
+    (-90 dB in both), one steady hum (as loud at 0 s as after) or a frozen picture (no change in both) passed. Each is
+    refused now, measured on real files, and so is a tone 60 dB down over silence (it rises, but is under the -45 dB floor);
+    a quiet start that a line breaks at 0.2 s still passes, and so does a bar that moves from 0 s with the hum under it"""
+    tmp = tempfile.mkdtemp(prefix="memetest_")
+    got = {name: meme_short.measure_start(made_up_clip(tmp, name, still, sound), 0.0, 9.0)
+           for name, still, sound in (("silent", 1.0, "silent"), ("hum", 1.0, "hum"), ("frozen", 10.0, "silent"),
+                                      ("frozen_hum", 10.0, "hum"), ("faint", 1.0, "faint"), ("line", 1.0, "line"),
+                                      ("moving_hum", 0.0, "hum"))}
+    dead = ("silent", "hum", "frozen", "frozen_hum", "faint")
+    return (all(got[k][1] for k in dead) and not got["line"][1] and got["line"][0]["alive_by"] == "sound"
+            and not got["moving_hum"][1] and got["moving_hum"][0]["alive_by"] == "picture"), got
+
+
+@check
+def marked_mode_never_writes_a_sound_as_motion():
+    """G#2a: plan_cut wrote the sound's time into motion_s when a start was alive by its sound alone, so the spec passed
+    rule 2 on motion that isn't there. Such a start is kept only when a line is heard by 0.5 s, and then motion_s is
+    empty and the line carries rule 2; with no line it is not a start at all"""
+    step = meme_short.STEP_S
+    pic, snd = [], []
+    for i in range(round(30.0 / step)):
+        t = 100.0 + i * step
+        pic.append(20.0 if 112.0 <= t < 112.5 else 8.0 if t >= 112.5 else 0.2)
+        snd.append(-12.0 if 112.0 <= t < 112.5 else -20.0 if 106.0 <= t < 111.5 else -45.0)
+    no_line = meme_marked.plan_cut(112.0, [], pic, snd, 100.0, 130.0)
+    line = [{"from_s": 106.2, "to_s": 107.6, "text": "Hold my drink"}]        # a cut ending at 113 s starts at 106 s
+    with_line = meme_marked.plan_cut(112.0, line, pic, snd, 100.0, 130.0)
+    return ("rule 2" in no_line.get("reason", "") and not with_line.get("reason")
+            and with_line["motion_s"] is None and with_line["first_second"]["alive_by"] == "sound"
+            and with_line["from_s"] - 1e-6 <= 106.2 <= with_line["from_s"] + meme_short.LINE_BY_S + 1e-6
+            and not meme_short.problems(finished(with_line))), (no_line, with_line)
+
+
+@check
+def the_first_frame_change_is_measured_so_a_cut_and_its_stretch_agree():
+    """G#2a: start_series gave the first frame no change (0.0), so the same seconds measured as a cut (render) and inside a
+    longer stretch (marked mode's plan_cut) disagreed on the first 0.1 s. The first frame's change is from the frame
+    before now: on a bar that moves all through, the cut's first value matches the stretch's within 0.1, and a cut from
+    the file's very first frame is not 0"""
+    tmp = tempfile.mkdtemp(prefix="memetest_")
+    src = made_up_start(tmp, 0.0)
+    cut, _ = meme_short.start_series(src, 2.0, 3.0)
+    stretch, _ = meme_short.start_series(src, 1.0, 4.0)
+    first, _ = meme_short.start_series(src, 0.0, 3.0)
+    k = round(1.0 / meme_short.STEP_S)
+    return (abs(cut[0] - stretch[k]) < 0.1 and abs(cut[1] - stretch[k + 1]) < 0.1 and first[0] > 0.3
+            and len(cut) == len(stretch) - k), (cut[:3], stretch[k:k + 3], first[:2])
 
 
 @check
@@ -479,6 +551,36 @@ def a_render_is_at_minus_14_lufs_under_the_true_peak_limit():
     log, _ = full_render()
     m = log["measured"]
     return abs(m["lufs"] - (-14.0)) <= 1.0 and m["true_peak_db"] < safety.TRUE_PEAK_MAX, m
+
+
+@check
+def a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4():
+    """G#2b (Nov 29): render muxed straight to short.mp4 and only then measured its caption, loudness, true peak and length,
+    so a file that failed one sat in the folder as if finished. It is muxed in the work folder and becomes short.mp4 only
+    when every check passes: a caption out of place, the wrong loudness or the wrong length leave no short.mp4 (and no
+    meme.json); a render that passes them all still gets one, measured, with its true peak under the limit"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    src = made_up(tmp, seconds=12.0)
+    s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0)
+    real = meme_short.measure
+    broken = {"caption": {"caption": {"boxes": {}, "ok": False}}, "loudness": {"lufs": -30.0}, "length": {"duration_s": 0.5}}
+    left = {}
+    for name, wrong in broken.items():
+        meme_short.measure = lambda *a, _w=wrong, **k: dict(real(*a, **k), **_w)
+        try:
+            render(tmp / name, s, source=src)
+            raised = False
+        except meme_short.MemeError:
+            raised = True
+        finally:
+            meme_short.measure = real
+        out = tmp / name / "out"
+        left[name] = (raised, (out / "short.mp4").exists(), (out / meme_short.LOG_NAME).exists())
+    good = render(tmp / "good", s, source=src)
+    made = Path(good["short"])
+    return (all(raised and not mp4 and not log for raised, mp4, log in left.values())
+            and made == tmp / "good" / "out" / "short.mp4" and made.is_file()
+            and good["measured"]["true_peak_db"] < safety.TRUE_PEAK_MAX), (left, good["short"])
 
 
 @check
