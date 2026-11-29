@@ -463,14 +463,17 @@ def save_used(shorts_dir, name, spans, status=None):
     index.write_json(Path(shorts_dir) / USED_FOOTAGE, used)
 
 
-def set_status(shorts_dir, name, spans, status, **fields):
+def set_status(shorts_dir, name, spans, status, replace=False, **fields):
     """An entry's status (and other fields: posted, note), in its place; a new entry at the end when there is none. The
-    spans it had stay."""
+    spans it had stay, unless replace is given and the entry locks nothing yet (an unposted render's spans, which the
+    posted Short may no longer show: bank.mark_posted, G#3c): a locked entry's spans are never taken away."""
     used = load_used(shorts_dir)
     entry = next((s for s in used["shorts"] if s.get("name") == name), None)
     if entry is None:
         entry = {"name": name, "spans": []}
         used["shorts"].append(entry)
+    if replace and not locked(entry):
+        entry["spans"] = []
     entry["spans"] = entry.get("spans", []) + [list(s) for s in spans if list(s) not in entry.get("spans", [])]
     entry.update(status=status, **fields)
     index.write_json(Path(shorts_dir) / USED_FOOTAGE, used)

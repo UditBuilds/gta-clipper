@@ -1096,6 +1096,25 @@ def approval_covers_the_indexs_cutscene_label_for_that_spec_only():
 
 
 @check
+def a_meme_render_may_use_an_unposted_drafts_footage():
+    """G#3a (Nov 29), the owner's rule: only posting locks footage, an unposted draft never does. Rule 9 refused a meme
+    over any span of _used_footage.json, "rendered" ones too. A rendered draft's seconds are free now; a posted entry, an
+    entry from before statuses (locked) and a rejected span still block. The finder's suggestions still skip all of them
+    (a moment already made is not suggested again)"""
+    inside = [("on_foot", 0.0, 200.0)]
+    draft = footage_of(inside, {}, used={"shorts": [{"name": "d", "status": "rendered", "spans": [["rec", 105.0, 107.0]]}]})
+    blocked = [footage_of(inside, {}, used=u) for u in (
+        {"shorts": [{"name": "p", "status": "posted", "spans": [["rec", 105.0, 107.0]]}]},
+        {"shorts": [{"name": "old", "spans": [["rec", 105.0, 107.0]]}]},
+        {"shorts": [], "rejected": [{"id": "x", "spans": [["rec", 105.0, 107.0]]}]})]
+    used = {"shorts": [{"name": "d", "status": "rendered", "spans": [["rec", 1.0, 2.0]]},
+                       {"name": "p", "status": "posted", "spans": [["rec", 3.0, 4.0]]}], "rejected": [{"spans": [["rec", 5.0, 6.0]]}]}
+    return (draft == [] and all(any("already used" in p for p in b) for b in blocked)
+            and meme_short.used_spans(used) == [("rec", 3.0, 4.0), ("rec", 5.0, 6.0)]
+            and meme_short.taken_spans(used) == [("rec", 1.0, 2.0), ("rec", 3.0, 4.0), ("rec", 5.0, 6.0)]), (draft, blocked)
+
+
+@check
 def approval_never_passes_blood_in_the_first_7_s():
     """with the approval, blood in the first 7 s (the gore look) still blocks the render"""
     keep = safety.gore_in

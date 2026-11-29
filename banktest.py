@@ -783,6 +783,99 @@ def a_narrated_shorts_folder_is_marked_posted_by_its_render_log():
         (refused, used, topic)
 
 
+def posting_setup(tmp):
+    tmp = Path(tmp)
+    shorts, bdir, posted = tmp / "shorts", tmp / "bank", tmp / "posted_topics.json"
+    shutil.copyfile(launch.POSTED_FILE, posted)
+    return shorts, {"shorts_dir": shorts, "bank_dir": bdir, "posted_file": posted, "log": quiet, "on": "2026-11-30"}
+
+
+@check
+def a_meme_folder_is_marked_posted_by_its_meme_json():
+    """G#3b (Nov 29): `bank.py posted <a meme Short's folder>` was refused: a meme folder has meme.json, not log.json or a
+    render.json, so a posted meme locked nothing. Its spec says what it showed: the cut (from_s-to_s) and a replay's
+    seconds; those are locked as posted under "<folder>@<parent>", the topic is named after its title and is of type
+    "meme" unless --type says otherwise. A meme.json with no spec in it is refused and nothing is written"""
+    import meme_short
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        day = shorts / "drafts-2026-11-28"
+        plain, replay, broken = day / "5-the-bridge-was-up", day / "6-a-replay", day / "7-broken"
+        for folder, edit in ((plain, None), (replay, {"type": "replay", "back_s": 1.0, "for_s": 3.0}), (broken, "x")):
+            folder.mkdir(parents=True)
+            spec = {"recording": "rec_a", "from_s": 65.7, "to_s": 72.7, "punchline_s": 71.7, "edit": edit,
+                    "title": f"Jason did not wait for the bridge {folder.name[0]}"}
+            (folder / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", **({"spec": spec} if edit != "x" else {})}),
+                                                      encoding="utf-8")
+        topic, spans = bank.mark_posted(str(plain), **kw)
+        topic2, spans2 = bank.mark_posted(str(replay), kind="stunt", **kw)
+        before = (shorts / footage_short.USED_FOOTAGE).read_bytes()
+        refused = None
+        try:
+            bank.mark_posted(str(broken), **kw)
+        except bank.BankError as e:
+            refused = str(e)
+        unchanged = (shorts / footage_short.USED_FOOTAGE).read_bytes() == before
+        used = footage_short.load_used(shorts)["shorts"]
+    back = round(71.7 - 1.0, 3)
+    return (spans == [["rec_a", 65.7, 72.7]] and topic["type"] == "meme" and topic["name"] == "Jason did not wait for the bridge 5"
+            and topic["posted"] == "2026-11-30" and topic2["type"] == "stunt"
+            and sorted(map(tuple, spans2)) == [("rec_a", 65.7, 72.7), ("rec_a", back, round(back + 3.0 * meme_short.REPLAY_SPEED, 3))]
+            and [(e["name"], e["status"]) for e in used] == [("5-the-bridge-was-up@drafts-2026-11-28", "posted"),
+                                                             ("6-a-replay@drafts-2026-11-28", "posted")]
+            and refused is not None and unchanged), (spans, spans2, topic, used, refused)
+
+
+@check
+def a_narrated_short_locks_the_gameplay_behind_its_cards_and_never_rockstar_loops():
+    """G#3c: narrated_entry kept only "video" pieces, so the owner's footage blurred behind a text card (kind "card",
+    behind "<recording>@<t>", its own source_start_s) was never locked when the Short was posted; and a Rockstar video
+    loop (rockstar/....mp4) was locked as if it were a recording. Cards over gameplay count now, Rockstar's media never"""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "2026-11-18-a-ride"
+        folder.mkdir()
+        (folder / "log.json").write_text(json.dumps({"title": "A ride", "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@0:08.5, focus 0.5", "source_start_s": 8.5, "seconds": 2.4},
+            {"kind": "card", "source": "card:13 YEARS", "behind": "C:\\AI\\gta\\input\\rec_c.webm@950.000",
+             "source_start_s": 950.0, "seconds": 1.9},
+            {"kind": "card", "source": "card:19 NOV", "behind": "rockstar/GTAVI_Screenshots/x.jpg@0.5,0.3",
+             "source_start_s": None, "seconds": 1.5},
+            {"kind": "video", "source": "rockstar/GTAVI_Trailers/trailer_2.mp4@12.0", "source_start_s": 12.0, "seconds": 2.0},
+            {"kind": "card", "source": "card:VICE CITY", "behind": "rockstar/GTAVI_Trailers/trailer_2.mp4@3.0",
+             "source_start_s": 3.0, "seconds": 1.2}]}), encoding="utf-8")
+        got = bank.narrated_entry(folder)
+    return got is not None and sorted(map(tuple, got["shown"])) == [("rec_a", 8.5, 10.9), ("rec_c", 950.0, 951.9)], got
+
+
+@check
+def posting_a_folder_turns_its_own_entry_posted_and_adds_no_second_key():
+    """G#3c: footage_short.py and make_short.py record a READY Short as "rendered" under its folder's name, but posting the
+    folder wrote a new "<folder>@shorts" entry, so the same Short had two keys. Posting now turns its own entry (the bare
+    name for a folder in the shorts folder, "<folder>@<parent>" in a subfolder) into the posted one: one key, its spans
+    what the posted Short shows (an earlier render's seconds that it no longer shows are not locked). An entry that is
+    already posted only gains spans: posted footage is never freed"""
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        log_ = lambda at: json.dumps({"title": "A gym Short", "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": at, "seconds": 2.0}]})
+        top, sub = shorts / "2026-11-29-a-gym-short", shorts / "drafts-2026-11-29" / "1b-a-gym-short"
+        for folder in (top, sub):
+            folder.mkdir(parents=True)
+            (folder / "log.json").write_text(log_(8.0), encoding="utf-8")
+        footage_short.save_used(shorts, "2026-11-29-a-gym-short", [["rec_a", 1.0, 3.0]], "rendered")
+        footage_short.save_used(shorts, "1b-a-gym-short@drafts-2026-11-29", [["rec_a", 8.0, 10.0]], "rendered")
+        bank.mark_posted(str(top), kind="discovery", **kw)
+        bank.mark_posted(str(sub), name="a gym short again", kind="discovery", **kw)
+        (top / "log.json").write_text(log_(20.0), encoding="utf-8")
+        bank.mark_posted(str(top), name="posted twice", kind="discovery", **kw)
+        used = footage_short.load_used(shorts)["shorts"]
+    by = {e["name"]: e for e in used}
+    return (sorted(by) == ["1b-a-gym-short@drafts-2026-11-29", "2026-11-29-a-gym-short"]
+            and all(e["status"] == "posted" for e in used)
+            and by["2026-11-29-a-gym-short"]["spans"] == [["rec_a", 8.0, 10.0], ["rec_a", 20.0, 22.0]]
+            and by["1b-a-gym-short@drafts-2026-11-29"]["spans"] == [["rec_a", 8.0, 10.0]]), used
+
+
 @check
 def marking_a_moment_rejected_takes_only_that_moment_out():
     """bank.py rejected ID: the moment is never offered again and its footage counts as locked; the Shorts of

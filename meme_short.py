@@ -833,7 +833,16 @@ def every_of(idx):
 
 
 def used_spans(used):
-    """(video, a, b) of every span _used_footage.json holds: posted, rendered or rejected, all left alone here."""
+    """(video, a, b) of every span a meme Short may not show (rule 9): posted ones, entries from before statuses (both
+    footage_short.locked) and rejected ones. An unposted render locks nothing (the owner, Nov 29: only posting locks
+    footage); it was in here until then."""
+    return ([tuple(s) for e in used.get("shorts", []) if footage_short.locked(e) for s in e.get("spans", [])]
+            + footage_short.rejected_spans(used))
+
+
+def taken_spans(used):
+    """(video, a, b) of every span _used_footage.json holds, rendered ones too: the finder doesn't suggest a moment that
+    was already made into a Short, posted or not."""
     return ([tuple(s) for e in used.get("shorts", []) for s in e.get("spans", [])]
             + footage_short.rejected_spans(used))
 
@@ -1037,7 +1046,7 @@ def find_candidates(indexes, used, never, merge_s=12.0):
     """Funny candidates in the indexes' lines: [{video, at_s, from_s, to_s, kind, lines, score}], best first. A line that
     denies a thing doesn't count (library.positive_text). Left out: sheets in or near a never_use part, and anything
     that touches used, posted or rejected footage or what the bank never shows."""
-    spans = used_spans(used)
+    spans = taken_spans(used)
     out = []
     for video, idx in indexes.items():
         every = every_of(idx)
