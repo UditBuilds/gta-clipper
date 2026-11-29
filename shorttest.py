@@ -1378,17 +1378,7 @@ def make_short_takes_the_heavy_lock_and_leaves_shorts_without_gameplay_alone():
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            got = fn()             # a check may return (ok, what it got): the tuple itself is always true (PR 35)
-            good, err = (bool(got[0]), f"  (got {got[1]})"[:900]) if isinstance(got, tuple) else (bool(got), "")
-            err = err if not good else ""
-        except Exception as e:  # a missing function or field is a failure of this check, not of the run
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {fn.__doc__}{err}")
-    print("RESULT: " + ("PASS" if ok else "FAIL"))
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

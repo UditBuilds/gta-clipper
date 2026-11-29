@@ -9,7 +9,7 @@ leak into what the scan finds.
 Each check prints PASS or FAIL with what it tests. A check that raises counts as FAIL (with the error), so a missing
 function shows as a failure, not a crash. The last line is RESULT: PASS or FAIL; exit code 0 or 1.
 
-Usage:  python footagetest.py          (2 checks of explainer.py's sound are skipped with plain .venv)
+Usage:  python footagetest.py          (2 checks of explainer.py's sound fail with plain .venv: use .venv-tts)
         .venv-tts\\Scripts\\python.exe footagetest.py     every check
 """
 
@@ -925,12 +925,13 @@ def tone_video(path, seconds=6, hz=440):
 
 @check
 def explainer_reads_sound_on_a_video_shot():
-    """(needs .venv-tts; SKIPPED with plain .venv) explainer.py takes "sound": true on a video shot and nowhere
+    """(needs .venv-tts: with plain .venv it fails, G#5b) explainer.py takes "sound": true on a video shot and nowhere
     else: an image with sound, a text card with sound and a sound that isn't true or false are refused; a script
     without it reads as before, with game_volume 1; a game_volume out of range is refused"""
     explainer = explainer_or_none()
     if explainer is None:
-        return "SKIP"
+        print("       explainer.py can't be imported in this Python: nothing could be checked, so this fails (G#5b)")
+        return False
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         tone_video(root / "clip.mp4")
@@ -962,13 +963,14 @@ def explainer_reads_sound_on_a_video_shot():
 
 @check
 def game_sound_sits_under_the_voice_only_where_its_shot_is():
-    """(needs .venv-tts; SKIPPED with plain .venv) explainer.game_bed with a made-up voice: the footage's sound is
+    """(needs .venv-tts: with plain .venv it fails, G#5b) explainer.game_bed with a made-up voice: the footage's sound is
     there only during the shot that asked for it (silent before and after, silent for a shot without "sound" and
     for the loop ending's repeat), it fades in and out at the cuts, and while the voice speaks it sits about 13 dB
     under it (within 2 dB)"""
     explainer = explainer_or_none()
     if explainer is None:
-        return "SKIP"
+        print("       explainer.py can't be imported in this Python: nothing could be checked, so this fails (G#5b)")
+        return False
     import numpy as np
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -1017,21 +1019,7 @@ def rejected_footage_is_never_picked():
 
 
 def main():
-    ok, skipped = True, 0
-    for fn in testkit.selected(CHECKS):
-        try:
-            got = fn()
-            good, err = bool(got), ""
-        except Exception as e:  # a missing function or field is a failure of this check, not of the run
-            got, good, err = None, False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        skipped += got == "SKIP"
-        word = "SKIP" if got == "SKIP" else "PASS" if good else "FAIL"
-        print(f"  {word} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{err}", flush=True)
-    if skipped:
-        print(f"{skipped} check(s) SKIPPED: they need explainer.py's own Python. Run this file with "
-              ".venv-tts\\Scripts\\python.exe to include them.")
-    print("RESULT: " + ("PASS" if ok else "FAIL"))
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

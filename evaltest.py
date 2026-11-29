@@ -226,15 +226,7 @@ def unrated_is_never_postable():
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            good, err = bool(fn()), ""
-        except Exception as e:  # a missing function or field is a failure of this check, not of the run
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {fn.__doc__}{err}")
-    print("RESULT: " + ("PASS" if ok else "FAIL"))
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

@@ -1029,9 +1029,9 @@ def an_impact_elsewhere_in_the_footage_does_not_name_the_moment():
             "verified": {"crash": [[460.5, 464.5]], "police": [[460.5, 464.5]]}}
     bank.keep_what_the_peak_shows(bike)
     values = {e["value"] for o in c["point"]["action_payoff"] for e in [{"value": o}]}
-    return (good and "crash" not in c["terms"] and c["category"] == "stunt" and launch.moment_type(c) == "stunt"
-            and values == {"stunt"} and launch.payoff_strength(c)[0] == 3 and c["verified"].get("crash") is None
-            and [460.5, 464.5] in bike["verified"]["crash"] and bike["verified"]["police"]), (c["terms"], c["point"])
+    return bool(good and "crash" not in c["terms"] and c["category"] == "stunt" and launch.moment_type(c) == "stunt"
+                and values == {"stunt"} and launch.payoff_strength(c)[0] == 3 and c["verified"].get("crash") is None
+                and [460.5, 464.5] in bike["verified"]["crash"] and bike["verified"]["police"]), (c["terms"], c["point"])
 
 
 @check
@@ -2103,17 +2103,7 @@ def a_different_payoff_40_s_on_is_not_kept_out_of_the_pool():
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            got = fn()
-            good, err = (bool(got[0]), f"  (got {got[1]})") if isinstance(got, tuple) else (bool(got), "")
-            err = err if not good else ""
-        except Exception as e:
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{err}", flush=True)
-    print(f"RESULT: {'PASS' if ok else 'FAIL'} ({len(testkit.selected(CHECKS))} checks)")
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

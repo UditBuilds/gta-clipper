@@ -468,16 +468,7 @@ def the_launch_night_experiments_cover_every_format():
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            got = fn()
-            good, err = bool(got), ""
-        except Exception as e:
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{err}", flush=True)
-    print("RESULT: " + ("PASS" if ok else "FAIL"))
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

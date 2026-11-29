@@ -1088,12 +1088,12 @@ def an_action_clip_gets_its_hook_cold_open_music_and_a_safe_peak():
                                     facts=FACTS, checker=None, indexes=[], engine="v2")["shorts"][0]
         finally:
             launch.pick_music = old
-    return (first["status"] == "READY" and first["hook"] == "Wait for the crash" and first["cold_open"]
-            and first["length_s"] > 18.0 + 0.5 and tp is not None and tp < -1.0 and size == "1080,1920"
-            and any(f.startswith("AUTO PEAK") for f in first["flags"]) and first["music"] == "bed.wav"
-            and any(f.startswith("CRASH") for f in first["flags"])
-            and again["status"] == "READY" and again["cold_open"] is None and abs(again["length_s"] - 18.0) < 0.2
-            and swapped["hook"] == "He did not see that" and swapped["cold_open"])
+    return bool(first["status"] == "READY" and first["hook"] == "Wait for the crash" and first["cold_open"]
+                and first["length_s"] > 18.0 + 0.5 and tp is not None and tp < -1.0 and size == "1080,1920"
+                and any(f.startswith("AUTO PEAK") for f in first["flags"]) and first["music"] == "bed.wav"
+                and any(f.startswith("CRASH") for f in first["flags"])
+                and again["status"] == "READY" and again["cold_open"] is None and abs(again["length_s"] - 18.0) < 0.2
+                and swapped["hook"] == "He did not see that" and swapped["cold_open"])
 
 
 # --- 5. The NO-HUD fallback ---
@@ -1477,17 +1477,7 @@ def a_safety_shifted_window_keeps_the_vision_checks_verdict():
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            got = fn()             # a check may return (ok, what it got): the tuple itself is always true (PR 35)
-            good, err = (bool(got[0]), f"  (got {got[1]})") if isinstance(got, tuple) else (bool(got), "")
-            err = err if not good else ""
-        except Exception as e:
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{err}", flush=True)
-    print("RESULT: " + ("PASS" if ok else "FAIL"))
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

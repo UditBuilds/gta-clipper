@@ -50,7 +50,7 @@ def suite(name, venv, checks, tiers=testkit.TIERS):
 
 # Light ones first, so a plain mistake shows in seconds.
 SUITES = [
-    suite("runnertest", ".venv", 11),
+    suite("runnertest", ".venv", 12),
     suite("evaltest", ".venv", 21),
     suite("spreadtest", ".venv", 13),
     suite("vlmtest", ".venv", 39),
@@ -67,10 +67,10 @@ SUITES = [
     suite("topictest", ".venv-tts", 24),
     suite("storytest", ".venv-tts", 16),
     suite("editortest", ".venv-tts", 81),
-    suite("explainertest", ".venv-tts", 91),
+    suite("explainertest", ".venv-tts", 92),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 574, "ci": 559}      # fewer checks than this in all, and the run fails
+MINIMUM = {"quick": 643, "ci": 625}      # fewer checks than this in all, and the run fails (the real counts, Nov 29)
 
 
 start_seconds = fastff.start_seconds

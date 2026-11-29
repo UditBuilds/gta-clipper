@@ -73,7 +73,7 @@ def dialogue_runs_15_to_24_s_and_nothing_passes_30():
     long = rule(1, talk(to_s=125.0, punchline_s=123.0, reaction_end_s=124.0))
     over = rule(1, talk(to_s=131.0, punchline_s=129.0, reaction_end_s=130.0))
     odd = rule(1, spec(kind="montage"))
-    return (ok and short and long and any("30" in p for p in over) and odd,
+    return (bool(ok and short and long and any("30" in p for p in over) and odd),
             (meme_short.problems(talk()), short, long, over, odd))
 
 
@@ -114,7 +114,7 @@ def the_measured_first_second_is_compared_with_the_rest_of_the_cut():
     moving = v(*series(6.0, -40.0))[1]
     line = v(*series(0.5, -26.0))[1]
     late_line = v(*series(0.5, -26.0, snd_at=0.7))[1]
-    return dead and not moving and not line and late_line, (dead, moving, line, late_line)
+    return bool(dead and not moving and not line and late_line), (dead, moving, line, late_line)
 
 
 def made_up_start(folder, still_s):
@@ -232,7 +232,7 @@ def the_measured_first_second_fires_on_a_real_dead_start_and_passes_samples_1_an
         out[name] = meme_short.measure_start(src, s["from_s"], s["to_s"] - s["from_s"])
     dead_src = Path(r"C:\AI\gta\input\Grand Theft Auto VI_20261121223830.webm")
     out["dead 4:30"] = meme_short.measure_start(dead_src, 270.0, 10.0)
-    return (not out["1-the-gps-said-turn-right"][1] and not out["2-free-the-bear"][1] and out["dead 4:30"][1]), out
+    return bool(not out["1-the-gps-said-turn-right"][1] and not out["2-free-the-bear"][1] and out["dead 4:30"][1]), out
 
 
 @check
@@ -386,8 +386,8 @@ def the_music_bed_ducks_20_db_under_dialogue():
     inside, outside = meme_short.music_gain_db(3.0, heard), meme_short.music_gain_db(7.0, heard)
     ok = rule(5, spec(music="Future - Anno Domini Beats.mp3"))
     away = rule(5, spec(music="C:/Users/someone/song.mp3"))
-    return (inside == meme_short.MUSIC_DUCK_DB == -20.0 and outside == meme_short.MUSIC_BED_DB and outside > inside
-            and not ok and away), (inside, outside, ok, away)
+    return bool(inside == meme_short.MUSIC_DUCK_DB == -20.0 and outside == meme_short.MUSIC_BED_DB and outside > inside
+                and not ok and away), (inside, outside, ok, away)
 
 
 # --- Rule 6: edits ---
@@ -429,7 +429,7 @@ def the_short_hard_cuts_0_5_to_1_5_s_after_the_punchline():
     talk_ok = not rule(7, talk())
     card = rule(7, spec(end_card="Subscribe"))
     pill = rule(7, spec(end_pill="@NeonGetawayYT"))
-    return (ok and soon and late and replay_ok and replay_long and talk_ok and card and pill,
+    return (bool(ok and soon and late and replay_ok and replay_long and talk_ok and card and pill),
             (soon, late, replay_ok, replay_long, card, pill))
 
 
@@ -1174,18 +1174,7 @@ def day_scan_spikes_keep_the_strongest_apart_and_skip_the_phone():
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            got = fn()
-            good, err = (bool(got[0]), f"  (got {got[1]})") if isinstance(got, tuple) else (bool(got), "")
-            err = err if not good else ""
-        except Exception as e:
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{err[:600]}",
-              flush=True)
-    print(f"RESULT: {'PASS' if ok else 'FAIL'} ({len(testkit.selected(CHECKS))} checks)")
+    ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
 
 

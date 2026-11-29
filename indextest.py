@@ -976,21 +976,11 @@ def main():
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         print("ERROR: ffmpeg/ffprobe not found on PATH")
         sys.exit(1)
-    ok = True
     try:
-        for fn in testkit.selected(CHECKS):
-            try:
-                got = fn()         # a check may return (ok, what it got): the tuple itself is always true (PR 35)
-                good, err = (bool(got[0]), f"  (got {got[1]})"[:900]) if isinstance(got, tuple) else (bool(got), "")
-                err = err if not good else ""
-            except Exception as e:  # a missing function or field is a failure of this check, not of the run
-                good, err = False, f"  ({type(e).__name__}: {e})"
-            ok &= good
-            print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join(fn.__doc__.split())}{err}", flush=True)
+        ok = testkit.run(CHECKS)
     finally:
         if "tmp" in STATE:
             shutil.rmtree(STATE["tmp"], ignore_errors=True)   # the folder this test made
-    print("RESULT: " + ("PASS" if ok else "FAIL"))
     sys.exit(0 if ok else 1)
 
 

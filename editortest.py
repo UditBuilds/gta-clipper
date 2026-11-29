@@ -85,7 +85,7 @@ def a_good_plan_passes():
     """the made-up action Short keeps every rule: payoff whole in shot 1, 15.2 s (17 s until its 5.7 s quiet ending was
     cut, Nov 26), lines before their cuts"""
     p, problems, _ = cutplan.plan(short(), moment(), secs(short()), 21.0)
-    return not problems and abs(p["total_s"] - 15.2) < 1e-6 and len(p["placed"]) == 4 and p["payoff"]["what"]
+    return bool(not problems and abs(p["total_s"] - 15.2) < 1e-6 and len(p["placed"]) == 4 and p["payoff"]["what"])
 
 
 @check
@@ -146,7 +146,7 @@ def v4_has_no_loop_ending():
     lines = short()["lines"]
     v4 = truth.story_problems(short(), moment(), FACTS, "v4")
     v3 = truth.story_problems(short(), moment(), FACTS, "v3")
-    return not has(v4, "loop") and has(v3, "loop") and lines
+    return bool(not has(v4, "loop") and has(v3, "loop") and lines)
 
 
 @check
@@ -380,7 +380,7 @@ def punchy_lines_and_hype():
                                 None, "v4")
     police = truth.line_problems(1, {"say": "Here come the police.", "claim": "hype"}, by, False, FACTS, None, "v4")
     v3 = truth.line_problems(1, {"say": "Wait for it.", "claim": "hype"}, by, False, FACTS, None, "v3")
-    return (has(long, "12 words") and flags and not ok and has(wordy, "at most 5 words") and police and v3)
+    return bool(has(long, "12 words") and flags and not ok and has(wordy, "at most 5 words") and police and v3)
 
 
 @check
@@ -1201,9 +1201,9 @@ def the_short_ends_as_the_talking_ends_or_on_the_replay():
     shots = [{"n": 1, "from": 0.0, "to": 6.0, "start": 0.0, "end": 6.0},
              {"n": 2, "from": 5.0, "to": 5.8, "start": 6.0, "end": 7.6, "speed": 0.5, "replay": True}]
     placed = [{"line": 1, "start": 0.0, "end": 1.0}]
-    return (has(problems_of(early), "goes on 2.8 s after the last word") and not problems_of(short())
-            and not cutplan.ending_problems(shots, placed)
-            and cutplan.ending_problems(shots[:1], placed))
+    return bool(has(problems_of(early), "goes on 2.8 s after the last word") and not problems_of(short())
+                and not cutplan.ending_problems(shots, placed)
+                and cutplan.ending_problems(shots[:1], placed))
 
 
 @check
@@ -1863,16 +1863,7 @@ def g38_a_key_verb_is_never_a_function_word():
 
 
 def main():
-    ok = True
-    for fn in testkit.selected(CHECKS):
-        try:
-            got = fn()
-            good, err = bool(got), ""
-        except Exception as e:
-            good, err = False, f"  ({type(e).__name__}: {e})"
-        ok &= good
-        print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{err}", flush=True)
-    print(f"RESULT: {'PASS' if ok else 'FAIL'} ({len(testkit.selected(CHECKS))} checks)")
+    ok = testkit.run(CHECKS)
     _TMP.cleanup()
     sys.exit(0 if ok else 1)
 
