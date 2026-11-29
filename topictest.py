@@ -18,14 +18,12 @@ import tempfile
 from pathlib import Path
 
 import clip
-import footage_short
 import launch
 import proof
 import safety
 import testkit
 import truth
-from footagetest import made_up_index, made_up_timeline, seg
-from launchtest import made_up_rec, nothing_heard
+from launchtest import made_up_rec
 
 CHECKS = []
 TODAY = "2026-11-19"
@@ -458,51 +456,6 @@ def topic_short():
                  "teaches": "the loop back to the question", "loop": True, "beats": [{"beat": "full", "at": 22.0}]}]}
 
 
-def spread_words(script):
-    """Every line 5.8 s, its words spread evenly over it, as explainer's timing and log give them."""
-    words, t = [], 0.0
-    for line in script["lines"]:
-        toks = str(line["say"]).split()
-        step = 5.8 / len(toks)
-        for k, tok in enumerate(toks):
-            words.append({"text": tok.strip(".,;:?!").upper(), "start_s": round(t + k * step, 3),
-                          "end_s": round(t + (k + 0.8) * step, 3)})
-        t += 5.8
-    return words
-
-
-def stand_in_timing(path, root):
-    """Every line 5.8 s, shared by its beats; a 1.5 s loop ending; the words spread over their lines."""
-    script = json.loads(Path(path).read_text(encoding="utf-8"))
-    lines = [[5.8 / len(l["beats"])] * len(l["beats"]) for l in script["lines"]]
-    return {"total_s": 5.8 * len(lines), "lines": lines, "loop_s": 1.5, "first": (0, 0), "behind": {},
-            "words": spread_words(script)}
-
-
-def stand_in_render(made):
-    """explainer.render's stand-in: a tiny short.mp4 and a log with the words and every visual where the stand-in
-    timing puts them."""
-    def render(resolved, out):
-        script = json.loads(Path(resolved).read_text(encoding="utf-8"))
-        made["script"] = script
-        visuals, t = [], 0.0
-        for n, line in enumerate(script["lines"], 1):
-            for b in line["beats"]:
-                seconds = 5.8 / len(line["beats"])
-                visuals.append({"line": n, "source": f"{b['file']}@{b['at']}", "start_s": round(t, 3),
-                                "seconds": seconds, "source_start_s": float(b["at"]), "layout": "full",
-                                "beat": b["beat"], "loop_tail": False})
-                t += seconds
-        (Path(out) / "log.json").write_text(json.dumps({"durations": {"video_s": round(t, 3)},
-                                                        "music": {"file": "C:/made_up/bed.mp3"},
-                                                        "word_times": spread_words(script), "visuals": visuals}),
-                                            encoding="utf-8")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=108x192:d=1", "-f", "lavfi",
-                        "-i", "sine=f=440:d=1", "-c:v", "libx264", "-c:a", "aac", "-shortest",
-                        str(Path(out) / "short.mp4")], capture_output=True)
-    return render
-
-
 class StandInChecker:
     """The vision model's frame question, made up: every frame is a bright street with a car and police, unless a
     rule says otherwise for a clip (by the start of its file name) or a use ("beat" or "caption")."""
@@ -516,143 +469,6 @@ class StandInChecker:
                   "vehicle": True, "street": True, "police": True, "people": True}
         answer.update(self.over.get(key.get("use"), {}))
         return answer, None
-
-
-def stand_in_hud6(path, a, b, prof):
-    """The made-up recording's HUD: 2 red stars all along; 3 icons until 14 s, then 2."""
-    return [(round(a + k / 2, 2), 2, "red", 3 if a + k / 2 < 14.0 else 2) for k in range(int((b - a) * 2) + 1)]
-
-
-def run_folder(tmp, picks, shorts):
-    folder = Path(tmp) / "launch-2026-11-19"
-    folder.mkdir(parents=True)
-    cand = {"game": "gta6", "game_name": "GTA 6", "dry_run": False, "picks": picks, "settings": {"library": str(tmp)},
-            "recordings": [{"name": "rec_z.mp4", "path": picks[0]["path"], "duration_s": 40.0, "mode": "hud",
-                            "hud_check": None}],
-            "calibration": {"profile": "gta6", "why": "made up"}, "timing_s": {"index": 1.0}}
-    (folder / "candidates.json").write_text(json.dumps(cand), encoding="utf-8")
-    (folder / "shorts.json").write_text(json.dumps({"shorts": shorts}), encoding="utf-8")
-    return folder
-
-
-def big_video(path, seconds=30):
-    return subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=s=1920x1080:r=30:d={seconds}",
-                           "-f", "lavfi", "-i", f"sine=f=330:d={seconds}", "-c:v", "libx264", "-preset", "ultrafast",
-                           "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
-                          capture_output=True).returncode == 0
-
-
-def v3_index(video):
-    idx = made_up_index("rec_z", [seg(0, 40, "chase", stars=2, police=True)], 40.0,
-                        made_up_timeline([2] * 80))
-    idx["video"]["path"] = str(video)
-    idx["profile"] = {"name": "gta6"}
-    return idx
-
-
-def render_v3_with(tmp, short, pick, video, checker, shorts_name="shorts", used=None):
-    shorts = Path(tmp) / shorts_name
-    shorts.mkdir()
-    if used:
-        footage_short.save_used(shorts, "earlier@launch-2026-11-18", used)
-    made = {}
-    folder = run_folder(Path(tmp) / f"run_{shorts_name}", [pick], [dict(short, short=pick["short"])])
-    old = launch.render_one
-
-    def render_one(*a, **kw):                        # the made-up HUD reader, as render() has no hook for it
-        kw["hud6"] = stand_in_hud6
-        return old(*a, **kw)
-    launch.render_one = render_one
-    try:
-        data = launch.render(folder, shorts_dir=shorts, today=TODAY, log=lambda m: None, facts=FACTS, checker=checker,
-                             timing=stand_in_timing, v3_render=stand_in_render(made), indexes=[v3_index(video)],
-                             engine="v3")      # PR 30: render() now defaults to v4, as main() does
-    finally:
-        launch.render_one = old
-    return data["shorts"][0], made, shorts
-
-
-@check
-@testkit.full
-@nothing_heard
-def engine_v3_makes_full_screen_shorts_and_checks_every_caption():
-    """render() with engine v3 (named: v4 is the default since PR 30; a made-up voice, render, HUD reader and vision
-    model): the hook card from the starred hook, am_puck, music, sound effects and the end pill; every beat is a 1080x1920 full-screen clip of the
-    recording; the insets are timed to the words that name the stars and icons (and added where a line names them
-    without one); explainer.py reads the script; 100 % of the Short is full-screen gameplay; every caption check
-    passes and is kept in checks.json; the Short is READY and its footage is logged as used"""
-    import explainer
-    with tempfile.TemporaryDirectory() as tmp:
-        video = Path(tmp) / "rec_z.mp4"
-        if not big_video(video):
-            return False
-        entry, made, shorts = render_v3_with(tmp, topic_short(), topic_pick(video), video, StandInChecker())
-        script = made.get("script") or {}
-        files = [b["file"] for l in script.get("lines", []) for b in l["beats"]]
-        sizes = {(s["width"], s["height"]) for f in files[:3] for s in probe(f).get("streams", [])
-                 if s["codec_type"] == "video"}
-        out = Path(entry.get("folder", tmp))
-        loaded = explainer.load_script(out / "script_resolved.json", launch.GTA_ROOT) if (
-            out / "script_resolved.json").is_file() else None
-        checks = json.loads((out / "checks.json").read_text(encoding="utf-8")) if (out / "checks.json").is_file() else {}
-        used = json.loads((shorts / footage_short.USED_FOOTAGE).read_text(encoding="utf-8"))
-        plans = [json.loads(Path(f).with_suffix(".json").read_text(encoding="utf-8")) for f in files]
-    caps = checks.get("caption_checks") or []
-    insets = [p["inset"] for p in plans if p.get("inset")]
-    return (entry["status"] == "READY" and script.get("open_card") == "WHAT DO THESE|ICONS MEAN?"
-            and script.get("voice") == "am_puck" and script.get("music") == "auto" and script.get("sfx") is True
-            and script.get("end_pill") == launch.END_PILL and all(b["beat"] == "full" for l in script["lines"]
-                                                                   for b in l["beats"])
-            and sizes == {(1080, 1920)} and loaded is not None and checks.get("full_screen") == 1.0
-            and len(insets) >= 5 and all(i["t1"] - i["t0"] <= proof.INSET_MAX_S + 1e-6 for i in insets)
-            and caps and all(c["ok"] for c in caps)
-            and any(c["rule"] == "the HUD is on screen" for c in caps)
-            and any(c["rule"] == "police in the frame" for c in caps)
-            and entry["checks"]["full_screen"] == 1.0
-            and not any(f.startswith("SOUND") for f in entry["flags"])
-            and used["shorts"] and all(s[0] == "rec_z" for s in used["shorts"][0]["spans"])), (
-        entry.get("problems"), [c for c in caps if not c["ok"]])
-
-
-@check
-@testkit.full
-def engine_v3_refuses_cards_plain_clips_late_payoffs_and_used_footage():
-    """engine v3 refuses what the owner's rules don't allow, before anything is made: a card or a compare (gameplay
-    as a small box over a blurred background), an action Short with no lines (no raw gameplay: every Short has a
-    voice), a payoff outside 45-85 % of the Short, a beat far from the pick's window, a label naming what its line's
-    evidence doesn't show, footage an earlier Short showed, and no vision model to check the captions"""
-    with tempfile.TemporaryDirectory() as tmp:
-        video = Path(tmp) / "rec_z.mp4"
-        if not big_video(video, 30):
-            return False
-        pick = topic_pick(video)
-        action = dict(pick, id="M2", short=2, type="action", format_options=[])
-        plain = {"short": 2, "moment": "M2", "type": "action", "hooks": ["He did not see that", "Wait for the crash",
-                                                                         "That wall came fast"], "star": 1,
-                 "title": "This CRASH came out of absolutely nowhere",
-                 "description": "A drive ends against a wall. It all happens in one second.",
-                 "hashtags": ["#GTA6", "#GTAVI", "#Shorts"]}
-        card = topic_short()
-        card["lines"][1]["beats"][0] = {"beat": "card", "at": 6.0}
-        compare = topic_short()
-        compare["lines"][3]["beats"] = [{"beat": "compare", "top": {"at": 10.0}, "bottom": {"at": 16.0}}]
-        late = topic_short()
-        late["lines"][3]["payoff"] = False
-        late["lines"][1]["payoff"] = True            # the payoff in line 2: 20 % in
-        far = topic_short()
-        far["lines"][4]["beats"] = [{"beat": "full", "at": 300.0}]
-        crash = topic_short()
-        crash["lines"][2]["beats"][0]["label"] = "A huge crash"
-        cases = [(plain, action, StandInChecker(), None), (card, pick, StandInChecker(), None),
-                 (compare, pick, StandInChecker(), None), (late, pick, StandInChecker(), None),
-                 (far, pick, StandInChecker(), None), (crash, pick, StandInChecker(), None),
-                 (topic_short(), pick, StandInChecker(), [["rec_z", 9.0, 12.0]]), (topic_short(), pick, None, None)]
-        results = [render_v3_with(tmp, s, p, video, c, f"s{k}", u)[0] for k, (s, p, c, u) in enumerate(cases)]
-    has = lambda r, words: r["status"] == "FAILED" and any(words in p for p in r["problems"])
-    return (has(results[0], "every Short has a voice") and has(results[1], "small box over a blurred background")
-            and has(results[2], "small box over a blurred background") and has(results[3], "payoff")
-            and has(results[4], "far from") and has(results[5], "label") and has(results[6], "earlier Short")
-            and has(results[7], "vision model isn't running")), [r["problems"] for r in results]
 
 
 @check
@@ -829,31 +645,6 @@ def anything_we_put_on_screen_stays_in_the_safe_zone():
 
 
 @check
-def insets_are_timed_to_the_words_that_name_them():
-    """place_insets: a written inset is moved to the words of its beat that name the HUD, never over 2 s; a line
-    that names the icons on a beat with no inset gets one (the icon row boxed); a line that names nothing keeps its
-    beats plain"""
-    short = {"lines": [{"say": "Watch the three icons here now"}, {"say": "A calm drive in the city"}]}
-    plan = [[{"own": True, "inset": {"zoom": "stars"}, "video": "v"}, {"own": True, "inset": None, "video": "v"}],
-            [{"own": True, "inset": None, "video": "v"}]]
-    words = [{"text": t, "start_s": s, "end_s": s + 0.3} for t, s in
-             (("WATCH", 0.0), ("THE", 0.4), ("THREE", 0.8), ("ICONS", 1.2), ("HERE", 3.1), ("NOW", 3.5),
-              ("A", 5.8), ("CALM", 6.2), ("DRIVE", 6.6), ("IN", 7.0), ("THE", 7.4), ("CITY", 7.8))]
-    times = {"lines": [[3.0, 2.8], [5.8]], "words": words}
-    words2 = [dict(w) for w in words]
-    words2[4] = {"text": "ICONS", "start_s": 3.1, "end_s": 3.4}       # "icons" again, in the second beat
-    plan2 = [[{"own": True, "inset": {"zoom": "stars"}, "video": "v"}, {"own": True, "inset": None, "video": "v"}],
-             [{"own": True, "inset": None, "video": "v"}]]
-    notes = launch.place_insets(short, plan, times)
-    notes2 = launch.place_insets({"lines": [{"say": "Watch the three icons, icons now"}, short["lines"][1]]}, plan2,
-                                 dict(times, words=words2))
-    first = plan[0][0]["inset"]
-    return bool(0.4 <= first["start"] <= 0.6 and first["start"] + first["length"] <= 3.0 and first["length"] <= 2.0
-                and plan[0][1]["inset"] is None and plan[1][0]["inset"] is None and notes == []
-                and plan2[0][1]["inset"] and plan2[0][1]["inset"]["box"] == "icons" and notes2), (first, plan2[0][1])
-
-
-@check
 def the_v3_rules_in_truth():
     """truth.check_short with engine v3: line 1 needn't repeat the hook (the hook is the opening card); T1 is offered
     to a topic pick and A1 to an action pick, not the other way round; with engine v2 neither exists"""
@@ -870,20 +661,13 @@ def the_v3_rules_in_truth():
 
 
 @check
-def the_hook_card_and_beats_for_lines_that_name_none():
+def the_hook_card_is_the_hook_in_capitals_on_2_or_3_short_lines():
     """open_card_text: the starred hook in capitals, 2-3 lines of at most 13 characters ("CAN COPS|FORGET YOU?"), or
-    nothing when a word is too long or it needs 4 lines; auto_beats: a line that names no beats gets full-screen
-    footage at its evidence, with the stars as an inset (the icon row boxed) for a heat item; 2 beats for a line of 7
-    words or more"""
-    by_id = {"E1": {"id": "E1", "kind": "heat", "from_s": 14.0, "to_s": 14.0, "at_s": 14.0},
-             "E2": {"id": "E2", "kind": "activity", "from_s": 2.0, "to_s": 30.0}}
-    one = launch.auto_beats({"say": "An icon goes.", "evidence": ["E1"]}, by_id, 1, False)
-    two = launch.auto_beats({"say": "The chase goes on for a long, long time.", "evidence": ["E2"]}, by_id, 1, False)
+    nothing when a word is too long or it needs 4 lines. Nov 29: the live half of
+    the_hook_card_and_beats_for_lines_that_name_none; its auto_beats half was archived with engine v3"""
     return (launch.open_card_text("Can cops forget you?") == "CAN COPS|FORGET YOU?"
             and launch.open_card_text("Incomprehensibly fast") is None
-            and launch.open_card_text("one two three four five six seven eight nine ten eleven twelve") is None
-            and one == [{"beat": "full", "at": 14.0, "inset": {"zoom": "stars", "box": "icons"}}]
-            and len(two) == 2 and all(b["beat"] == "full" for b in two)), (one, two)
+            and launch.open_card_text("one two three four five six seven eight nine ten eleven twelve") is None)
 
 
 def main():

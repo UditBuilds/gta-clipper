@@ -201,8 +201,8 @@ printed under the description in upload.txt), its key verb the hook's (rule 10);
 hashtags (`#GTA6`, `#GTAVI`, `#Shorts`; a `--game gta5` trial uses `#GTA5`). The channel is **@NeonGetawayYT**: an
 end card naming any other handle is refused.
 
-Leave a pick out of `shorts.json` if it can't keep these rules; say why in the report. (`--engine v3` renders the old
-beat format, with its loop ending, for comparison only.)
+Leave a pick out of `shorts.json` if it can't keep these rules; say why in the report. (v4 is the only engine: the old
+beat format, `--engine v3`, was archived on Nov 29, 2026; see docs/archive.md.)
 
 ## 4. Render
 

@@ -11,7 +11,7 @@ is found with eval.py's own rule (a rating belongs to the rated clip's peak; see
 A model error counts as kept (errors never veto). A filler counts as vetoed: the model vetoed it, even though
 it was used to make up the count. A veto cancelled by v7's star rule (--vlm-rule stars) counts as kept.
 
-Usage:  python vlmeval.py <run_dir> [<run_dir> ...]
+Usage:  python eval\\vlmeval.py <run_dir> [<run_dir> ...]       (in the repo's root folder; it was there until Nov 29)
   Several runs are added up per config (model, prompt, star rule) at the end. The last line of each run starts
   with JUDGE (for scripts).
 """

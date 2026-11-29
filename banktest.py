@@ -602,18 +602,18 @@ def a_rendered_short_locks_nothing_and_a_posted_one_does():
 
 
 @check
+@lt.stand_in_v4
 @lt.nothing_heard
 def a_ready_render_is_rendered_not_posted():
-    """launch.render with the stand-in voice: a READY Short's footage is logged with status "rendered" and is not locked,
-    so a later run may offer it again"""
+    """launch.render, engine v4 stood in (launchtest.stand_in_v4; until Nov 29 engine v1's stand-in voice): a READY
+    Short's footage is logged with status "rendered" and is not locked, so a later run may offer it again"""
     pick = dict(lt.chase_pick(), bank_id="1119-120000-0100")
     with tempfile.TemporaryDirectory() as tmp:
         shorts = Path(tmp) / "shorts"
         shorts.mkdir()
         folder = lt.run_folder_with(tmp, [pick], [lt.good_narrated(pick)])
         data = launch.render(folder, shorts_dir=shorts, today=lt.TODAY, log=quiet, facts=lt.FACTS, checker=None,
-                             timing=lt.stand_in_voice, narrated_render=lt.stand_in_explainer, indexes=[lt.made_up_idx()],
-                             engine="v1")
+                             indexes=[lt.made_up_idx()])
         used = footage_short.load_used(shorts)["shorts"]
         locked = launch.all_used_spans(shorts)
         status, name = bank.status_of(moment(110, 130), bank.status_spans(shorts))
