@@ -766,6 +766,56 @@ def own_footage_facts_are_added_and_confirmed_without_touching_the_rest():
 
 
 @check
+def facts_json_is_never_left_half_written_and_is_copied_first():
+    """G#4b (Nov 29): add_facts and set_status wrote facts.json in place with no copy first, so a write that broke off
+    (the disk, a crash, a locked file) left it cut short and the confirmed facts lost. Both copy it to a dated backups
+    folder first, write a temp file beside it and swap it in in one step: a write that fails half way leaves facts.json
+    as it was, with nothing else beside it; one that works leaves the new file, a byte-for-byte copy of the old, and no
+    temp file. The real facts.json is never touched here"""
+    import os
+    a = {"id": "a", "claim": "A.", "safe_wording": "a", "status": "confirmed", "time_sensitive": False,
+         "source": "https://x", "checked_on": "2026-11-12"}
+    new = {"id": "b", "claim": "B.", "safe_wording": "b", "status": "reported", "time_sensitive": False,
+           "source": "https://y", "checked_on": "2026-11-13"}
+    real = facts.FACTS_FILE.read_bytes()
+    out = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "facts.json"
+        path.write_text('{\n  "about": ["x"],\n  "facts": [\n' + facts.format_fact(a) + "\n  ]\n}\n", encoding="utf-8")
+        start = path.read_bytes()
+        keep_write, keep_replace = Path.write_text, os.replace
+
+        def half(self, text, *a, **k):                 # a write that breaks off half way
+            keep_write(self, text[:len(text) // 2], *a, **k)
+            raise OSError("the disk stopped")
+
+        def no_swap(*a, **k):
+            raise OSError("the disk stopped")
+        for name, call in (("add", lambda: facts.add_facts([new], path)),
+                           ("status", lambda: facts.set_status(["a"], "reported", "owner", "2026-11-20", path))):
+            Path.write_text, os.replace = half, no_swap
+            try:
+                call()
+                out[name] = "no error"
+            except (OSError, facts.FactsError):
+                out[name] = "kept" if path.read_bytes() == start else "cut short"
+            finally:
+                Path.write_text, os.replace = keep_write, keep_replace
+        out["beside"] = sorted(p.name for p in Path(tmp).iterdir() if p.name not in ("facts.json", "backups"))
+        added = facts.add_facts([new], path)
+        copies = sorted(Path(tmp).glob("backups/*/facts.json"))
+        out["copy"] = bool(copies) and copies[-1].read_bytes() == start
+        changed = facts.set_status(["a"], "reported", "owner", "2026-11-20", path)
+        out["copies"] = len(list(Path(tmp).glob("backups/*/facts.json")))
+        out["left"] = sorted(p.name for p in Path(tmp).iterdir())
+        got = facts.load_facts(path)
+    return (out["add"] == "kept" and out["status"] == "kept" and out["beside"] == [] and added == ["b"]
+            and changed == ["a"] and out["copy"] and out["copies"] == 4      # every try copies first, the 2 failed ones too
+            and out["left"] == ["backups", "facts.json"]
+            and got["a"]["status"] == "reported" and "b" in got and facts.FACTS_FILE.read_bytes() == real), out
+
+
+@check
 def every_fact_says_if_it_changes_and_when_it_was_checked():
     """a facts file is refused when a fact has no "time_sensitive" true/false, no "checked_on", a checked_on that is
     not a real YYYY-MM-DD day, the old "checked" key, or is confirmed with no day; in the real facts.json every fact

@@ -930,6 +930,48 @@ def coverage_counts_segments_per_topic():
             and cov["shots"][0]["seconds"] == 28.0 and only5["segments"] == 1)
 
 
+@check
+def a_library_json_that_cant_be_read_is_never_replaced_by_an_empty_one():
+    """G#4a (Nov 29): update_library read library.json with read_json, which returns None for a file that is cut short
+    or locked as well as for one that isn't there, so indexing a recording then wrote a library of that one recording
+    over all the others. Only a missing file starts a new library now; one that is cut short, can't be read (locked) or
+    isn't a library stops with index.StateError and is left as it was"""
+    def made(stem):
+        return {"video": {"stem": stem, "path": f"C:\\x\\{stem}.webm", "duration_s": 60.0},
+                "profile": {"name": "gta6", "game": "GTA 6"}, "indexed": "2026-11-29T10:00:00", "model": {"name": "m"},
+                "settings": {"every_s": 6.0},
+                "segments": [{"start_s": 0.0, "end_s": 60.0, "duration_s": 60.0, "activity": "driving", "never_use": False}]}
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Path(tmp)
+        path = lib / "library.json"
+        index.update_library(lib, made("first"))
+        index.update_library(lib, made("second"))
+        good = path.read_bytes()
+        got["kept_both"] = sorted(json.loads(good)["videos"]) == ["first", "second"]
+        real_read = Path.read_text
+        for name, write, locked in (("cut short", good[:len(good) // 2], False), ("locked", good, True),
+                                    ("not a library", b"[1, 2]", False)):
+            path.write_bytes(write)
+            if locked:
+                Path.read_text = lambda self, *a, **k: (_ for _ in ()).throw(PermissionError("locked by another program")) \
+                    if self.name == "library.json" else real_read(self, *a, **k)
+            try:
+                index.update_library(lib, made("third"))
+                got[name] = "replaced"
+            except index.StateError:
+                got[name] = "stopped" if path.read_bytes() == write else "stopped but changed"
+            except Exception as e:
+                got[name] = f"{type(e).__name__}: {e}"
+            finally:
+                Path.read_text = real_read
+        path.unlink()
+        index.update_library(lib, made("fresh"))
+        got["fresh"] = sorted(json.loads(path.read_bytes())["videos"]) == ["fresh"]
+    return (got["kept_both"] and got["fresh"]
+            and all(got[k] == "stopped" for k in ("cut short", "locked", "not a library"))), got
+
+
 def main():
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         print("ERROR: ffmpeg/ffprobe not found on PATH")
@@ -938,7 +980,9 @@ def main():
     try:
         for fn in testkit.selected(CHECKS):
             try:
-                good, err = bool(fn()), ""
+                got = fn()         # a check may return (ok, what it got): the tuple itself is always true (PR 35)
+                good, err = (bool(got[0]), f"  (got {got[1]})"[:900]) if isinstance(got, tuple) else (bool(got), "")
+                err = err if not good else ""
             except Exception as e:  # a missing function or field is a failure of this check, not of the run
                 good, err = False, f"  ({type(e).__name__}: {e})"
             ok &= good

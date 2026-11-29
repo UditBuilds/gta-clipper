@@ -301,6 +301,39 @@ def format_fact(fact):
     return "    {" + ",\n     ".join(parts) + "}"
 
 
+BACKUPS = Path(r"C:\AI\gta\bank\backups")      # bank.py's backups folder: the real facts.json is copied there
+
+
+def write_facts(path, text):
+    """facts.json, written so that it is never half there (Nov 29, G#4b: add_facts and set_status wrote it in place, with
+    no copy): the file as it was is copied to <backups>\\<time>\\ first (BACKUPS for the real facts.json, a "backups"
+    folder beside any other), the new text goes to a temp file beside it, and that replaces it in one step. Whatever
+    fails, facts.json is the old file or the new one. Returns the copy's folder."""
+    import os
+    import shutil
+    from datetime import datetime
+    path = Path(path)
+    json.loads(text)                                     # never write a file that isn't valid JSON
+    base = (BACKUPS if path.resolve() == FACTS_FILE.resolve() else path.parent / "backups") / f"{datetime.now():%Y%m%d-%H%M%S}"
+    folder, k = base, 1
+    while (folder / path.name).exists():
+        k += 1
+        folder = base.with_name(f"{base.name}-{k}")
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(path, folder / path.name)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return folder
+
+
 def add_facts(new, path=FACTS_FILE):
     """Append facts to facts.json without touching the rest of the file. A fact whose id is already there is left as
     it is (never overwritten). Returns the ids added."""
@@ -318,8 +351,7 @@ def add_facts(new, path=FACTS_FILE):
     end = raw.rstrip().rfind("]")
     head = raw[:end].rstrip()
     text = head + ",\n\n" + ",\n\n".join(format_fact(f) for f in new) + "\n  ]\n}\n"
-    json.loads(text)                                     # never write a file that isn't valid JSON
-    path.write_text(text, encoding="utf-8", newline="\n")
+    write_facts(path, text)                              # checked as JSON, copied first, swapped in whole
     load_facts(path)
     return [f["id"] for f in new]
 
@@ -345,8 +377,7 @@ def set_status(ids, status, by, day=None, path=FACTS_FILE):
         fact = dict(facts[name], status=status, checked_on=day, checked_by=by)
         raw = raw[:start] + format_fact(fact).lstrip() + raw[end:]
         changed.append(name)
-    json.loads(raw)
-    path.write_text(raw, encoding="utf-8", newline="\n")
+    write_facts(path, raw)                               # checked as JSON, copied first, swapped in whole
     load_facts(path)
     return changed
 
