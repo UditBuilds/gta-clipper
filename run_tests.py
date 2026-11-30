@@ -61,7 +61,7 @@ SUITES = [
     suite("shorttest", ".venv", 70),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
-    suite("importtest", ".venv", 8),
+    suite("importtest", ".venv", 9),
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings
     suite("footagetest", ".venv-tts", 32),
     suite("launchtest", ".venv-tts", 47),

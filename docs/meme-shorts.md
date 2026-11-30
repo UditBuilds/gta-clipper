@@ -72,13 +72,23 @@ already in `input`:
 
 So:
 
-1. a file whose time lies inside a longer file's time is a **clip** (saved while recording);
-2. a file 15, 30 or 60 s long (within 0.5 s) is a **clip**;
-3. a file that holds another file's time is a **recording**;
-4. a file 3, 5, 15, 30 or 60 min long is **unsure**: a saved clip, or a recording at its limit (3 min is in the list
-   because a 3:00.0 file came off the stick; it is not checked against the PS5's menu);
+A saved length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15, 30 or 60 min ("Save recent gameplay"), within
+0.5 s. Since R2#6 (Nov 30, [fixes-2026-11-30b.md](fixes-2026-11-30b.md)):
+
+1. a file whose time lies inside a longer file's time is a **clip** (saved while recording) when it is a saved length,
+   and **unsure** at any other length (before: a clip at any length);
+2. a file 30 s long is a **clip**: the owner's PS5 saves 30 s clips since Nov 30. A lone 15 s or 60 s file is
+   **unsure** (before: a clip, so a manual recording of that length went to `marked`);
+3. a file 3, 5, 15, 30 or 60 min long is **unsure**, even when another file lies inside its time: a saved clip, or a
+   recording at its limit (3 min is in the list because a 3:00.0 file came off the stick; it is not checked against the
+   PS5's menu). Before, holding another file made it a recording;
+4. a file that holds another file's time is a **recording**;
 5. any other file up to 61 s is **unsure** (a short recording, or a clip of a part-full buffer);
 6. any other file is a **recording**.
+
+Before it copies anything (R2#4, R2#5): two videos with one name are listed and neither is copied, and a new file is
+copied only when its size and time stayed the same for 10 s and ffprobe reads its picture near its end. A file still
+being copied into the folder is listed and left for the next run.
 
 On Nov 30 that made 6 recordings, 5 unsure and no clips. The names are the time each file was saved (its end), clips
 too, as far as these files can show. Read as start times, `_125610` (15:00) would hold `_130044`, but their frames at

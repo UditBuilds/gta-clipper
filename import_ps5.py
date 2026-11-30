@@ -13,15 +13,22 @@ Recordings and "Save recent gameplay" clips come off the PS5 onto one stick, mix
   C:\\AI\\gta\\import-unsure   one it can't tell; listed, never guessed. Nothing reads this folder: move each file
                              to marked or input yourself.
 
-How it tells them apart (measured on the 11 files of Nov 30 and the 33 already in input; docs/meme-shorts.md):
-  - a file whose time lies inside a longer file's time is a clip saved while recording;
-  - a file exactly 15, 30 or 60 s long (within 0.5 s) is a clip: "Save short video clip" makes those lengths;
+How it tells them apart (measured on the 11 files of Nov 30 and the 33 already in input; docs/meme-shorts.md). A saved
+length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15, 30 or 60 min ("Save recent gameplay"), within 0.5 s:
+  - a file whose time lies inside a longer file's time is a clip saved while recording, when it is a saved length;
+    inside another at any other length it is unsure (R2#6, Nov 30: any length was a clip);
+  - a file exactly 30 s long is a clip: the owner's PS5 saves 30 s clips (set on Nov 30). A lone 15 s or 60 s file is
+    unsure (R2#6: they were clips, and a manual recording of that length would have gone to marked);
+  - a file exactly 3, 5, 15, 30 or 60 min long is unsure, even when another file lies inside its time (R2#6: then it was
+    a recording): "Save recent gameplay" makes those lengths, and so can a recording that stops at its limit. On Nov 30,
+    5 of the 11 were (3:00, 5:00, 15:00, 15:00, 30:00), and none of the 33 recordings in input;
   - a file that holds another file's time is a recording;
-  - a file exactly 3, 5, 15, 30 or 60 min long is unsure: "Save recent gameplay" makes those lengths, and so can a
-    recording that stops at its limit. On Nov 30, 5 of the 11 were (3:00, 5:00, 15:00, 15:00, 30:00), and none of the 33
-    recordings in input;
   - any other file up to 61 s is unsure (a short recording, or a clip of a part-full buffer);
   - any other file is a recording (the 33 in input are 0:40-29:14, none a whole number of minutes).
+
+A new file is copied only when its size and modified time stayed the same for 10 s (one wait a run) and ffprobe decodes
+its picture near its end (R2#5): a file still being copied into the folder is listed and left for the next run. Two
+videos with one name are listed and neither is copied (R2#4). One file's error is listed; the rest go on.
 
 It never deletes, renames or changes anything on the stick (or in --from): it only reads. Each file is copied under a
 temporary name (<name>.importing, which no other program here reads: they take .webm, .mp4, .mkv and .mov only) and
@@ -49,6 +56,7 @@ PICTURE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".heic")
 TEMP_SUFFIX = ".importing"                                # a copy in progress; no lister here reads it
 STAMP = re.compile(r"_(\d{14})$")
 SHORT_SAVES_S = (15.0, 30.0, 60.0)                       # "Save short video clip" lengths
+CLIP_SAVE_S = 30.0                                        # the one the owner's PS5 saves (set on Nov 30): alone, a clip
 LONG_SAVES_S = (180.0, 300.0, 900.0, 1800.0, 3600.0)     # "Save recent gameplay" lengths (and recording limits?)
 LENGTH_TOL_S = 0.5                                       # Nov 30: the saved lengths seen were 0.02-0.35 s short
 SHORT_MAX_S = 61.0
@@ -197,19 +205,30 @@ def classify(new, known=()):
         d, span = f["duration"], f"{f['start']:%Y-%m-%d %H:%M:%S}-{f['end']:%H:%M:%S}"
         outer, inner = inside(f), holds(f)
         short, long_ = nearest(d, SHORT_SAVES_S), nearest(d, LONG_SAVES_S)
-        if outer:
-            out[key] = ("clip", f"its time ({span}) lies inside {outer['name']}'s: a clip saved while recording")
-        elif short:
-            out[key] = ("clip", f"it is {d:.2f} s long, a \"Save short video clip\" length ({short:g} s)")
+        saved = short or long_
+        # R2#6 (Nov 30): inside another file is a clip only at a saved length; a "Save recent gameplay" length is unsure
+        # even when it holds another file; a lone file is a clip only at the owner's save length (30 s since Nov 30)
+        if outer and saved:
+            out[key] = ("clip", f"its time ({span}) lies inside {outer['name']}'s and it is {d:.2f} s long, a saved "
+                                f"length ({hms(saved) if saved >= 60 else f'{saved:g} s'}): a clip saved while recording")
+        elif outer:
+            out[key] = ("unsure", f"its time ({span}) lies inside {outer['name']}'s, but it is {d:.1f} s long, not a "
+                                  "saved length: a clip, or a recording whose time is off (a clock change)?")
+        elif short == CLIP_SAVE_S:
+            out[key] = ("clip", f"it is {d:.2f} s long, the \"Save short video clip\" length your PS5 saves "
+                                f"({CLIP_SAVE_S:g} s)")
+        elif long_:
+            out[key] = ("unsure", f"it is {hms(d)} long ({d:.2f} s), a \"Save recent gameplay\" length"
+                        + (f", and {inner['name']} lies inside its time" if inner else ", and nothing overlaps its time "
+                           "to tell") + ": a saved clip, or a recording that stopped at its limit?")
         elif inner:
             out[key] = ("recording", f"{inner['name']} lies inside its time ({span})")
-        elif long_:
-            out[key] = ("unsure", f"it is {hms(d)} long ({d:.2f} s), a \"Save recent gameplay\" length, and nothing "
-                                        "overlaps its time to tell: a saved clip, or a recording that stopped at its "
-                                        "limit?")
+        elif short:
+            out[key] = ("unsure", f"it is {d:.1f} s long, a \"Save short video clip\" length but not {CLIP_SAVE_S:g} s, "
+                                  "the length your PS5 saves now: a short recording, or a clip saved before?")
         elif d <= SHORT_MAX_S:
             out[key] = ("unsure", f"it is only {d:.1f} s long but not a \"Save short video clip\" length: a short "
-                                        "recording, or a clip of a part-full buffer?")
+                                  "recording, or a clip of a part-full buffer?")
         else:
             out[key] = ("recording", f"it is {hms(d)} long, not a saved length, and inside no other file")
     return out
