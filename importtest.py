@@ -1,5 +1,7 @@
 """Checks for import_ps5.py: copying the PS5's recordings and saved clips off the stick (Nov 30). Standard library only;
-made-up files in temp folders and a stand-in for ffprobe (their lengths), so nothing needs the stick or a real video.
+made-up files in temp folders and stand-ins for ffprobe (their lengths), the 10 s wait and the read of a file's end, so
+nothing needs the stick. One check (R2#5) makes a tiny real .webm with ffmpeg, to show the real end read tells a whole
+video from one whose end is still zeros.
 
   .\\.venv\\Scripts\\python.exe importtest.py
 """
