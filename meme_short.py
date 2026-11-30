@@ -1023,7 +1023,8 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
     run_log = {"mode": "meme", "made": date.today().isoformat(), "short": str(short), "spec": spec, "timeline": tl,
                "encoder": encoder, "sound": sound, "measured": measured, "safety": safety_log, "flags": flags,
                "source": str(source)}
-    (out_dir / LOG_NAME).write_text(json.dumps(run_log, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
+    # Whole or not at all (R2#9, Nov 30: written in place; bank.py posted reads its spec to lock the footage)
+    index.write_text(out_dir / LOG_NAME, json.dumps(run_log, indent=1, ensure_ascii=False, default=str))
     shutil.rmtree(work, ignore_errors=True)
     return run_log
 

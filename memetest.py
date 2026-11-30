@@ -585,6 +585,42 @@ def a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4():
 
 
 @check
+def r2_9_meme_json_is_written_whole_or_not_at_all():
+    """R2#9 (Gemini's second review, Nov 30): render() wrote meme.json in place, after short.mp4; bank.py posted reads its
+    spec to lock the footage, so a write that broke off (a full disk, Ctrl+C) left half a file. It is now written whole
+    beside it and swapped in (index.write_text): a real render whose meme.json write breaks half way stops with the error
+    and leaves the last whole meme.json"""
+    import pathlib
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    src = made_up(tmp, seconds=12.0)
+    s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0)
+    out = tmp / "out"
+    out.mkdir()
+    (out / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", "spec": {"title": "the last whole one"}}),
+                                           encoding="utf-8")
+    real_write = pathlib.Path.write_text
+
+    def half(self, text, *args, **kwargs):
+        if self.name in (meme_short.LOG_NAME, meme_short.LOG_NAME + ".tmp"):
+            real_write(self, text[:len(text) // 2], *args, **kwargs)
+            raise OSError("the disk is full")
+        return real_write(self, text, *args, **kwargs)
+    pathlib.Path.write_text = half
+    try:
+        render(tmp, s, source=src)
+        broke = "no error"
+    except OSError as e:
+        broke = str(e)
+    finally:
+        pathlib.Path.write_text = real_write
+    try:
+        kept = json.loads((out / meme_short.LOG_NAME).read_text(encoding="utf-8"))
+    except ValueError as e:
+        kept = f"half a file: {e}"
+    return broke == "the disk is full" and kept == {"mode": "meme", "spec": {"title": "the last whole one"}}, (broke, kept)
+
+
+@check
 def a_letterbox_render_keeps_black_bars_and_the_caption_in_the_top_bar():
     """A real letterbox render: the picture fills rows 656-1263; above and below it is black but for the caption, which is
     wholly inside the top bar on the first and last frames"""

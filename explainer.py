@@ -3150,11 +3150,28 @@ def font_warning(work):
 
 
 def final_mux(args, run_dir, work):
-    """The last ffmpeg pass (args: everything but the output file) into the work folder, then swapped in as
-    run_dir/short.mp4 whole (GR#10, Nov 30: it muxed straight into short.mp4, so a mux that broke off left a file that
-    looks finished). Run in work, as the caption path in args expects."""
+    """The last ffmpeg pass (args: everything but the output file) into the work folder, then the true-peak guard on
+    that copy, then swapped in as run_dir/short.mp4 whole. Returns the guard's result. GR#10 (Nov 30): it muxed straight
+    into short.mp4, so a mux that broke off left a file that looks finished; R2#9: the guard ran after the swap, so a
+    Short that stayed over -1 dBTP did too. Run in work, as the caption path in args expects."""
+    import safety
     ffmpeg([*args, "short.mp4"], cwd=work)
-    (Path(work) / "short.mp4").replace(Path(run_dir) / "short.mp4")
+    made = Path(work) / "short.mp4"
+    # Every Short's sound peaks under -1.0 dBTP (PR 25): measured with ffmpeg's true-peak meter after the AAC encode,
+    # and if it is higher, the audio alone goes through a true-peak limiter and is measured again (safety.py)
+    try:
+        guard = safety.guard_true_peak(made, log=print)
+    except safety.SafetyError as e:
+        raise ScriptError(str(e)) from None
+    made.replace(Path(run_dir) / "short.mp4")
+    return guard
+
+
+def write_log(run_dir, log):
+    """run_dir/log.json, written whole beside it and swapped in (index.write_text; R2#9, Nov 30: it was written in place,
+    and bank.py posted reads it to lock the footage)."""
+    import index
+    index.write_text(Path(run_dir) / "log.json", json.dumps(log, indent=2, ensure_ascii=False))
 
 
 def render(script_path, root, out_root, run_dir=None):
@@ -3245,19 +3262,12 @@ def render(script_path, root, out_root, run_dir=None):
         t = time.perf_counter()
         inputs = ["-f", "concat", "-safe", "0", "-i", "segments.txt", "-i", mix]
         graph = "[0:v]ass=../captions.ass:fontsdir=.,format=yuv420p[p]"
-        final_mux([*inputs, "-filter_complex", graph, "-map", "[p]", "-map", "1:a", "-frames:v", total_frames,
-                   "-r", FPS, *final_args, *COLOUR_TAGS, "-c:a", "aac", "-b:a", "192k", "-ar", RATE, "-ac", "2",
-                   "-movflags", "+faststart"], run_dir, work)
+        peak_guard = final_mux([*inputs, "-filter_complex", graph, "-map", "[p]", "-map", "1:a", "-frames:v",
+                                total_frames, "-r", FPS, *final_args, *COLOUR_TAGS, "-c:a", "aac", "-b:a", "192k", "-ar",
+                                RATE, "-ac", "2", "-movflags", "+faststart"], run_dir, work)   # the peak guard too
         timing["final"] = round(time.perf_counter() - t, 1)
 
     final = probe(run_dir / "short.mp4")
-    # Every Short's sound peaks under -1.0 dBTP (PR 25): measured with ffmpeg's true-peak meter after the AAC encode,
-    # and if it is higher, the audio alone goes through a true-peak limiter and is measured again (safety.py).
-    import safety
-    try:
-        peak_guard = safety.guard_true_peak(run_dir / "short.mp4", log=print)
-    except safety.SafetyError as e:
-        raise ScriptError(str(e)) from None
     final_lufs, final_peak = measure_loudness(run_dir / "short.mp4")
     if abs(final_lufs - TARGET_LUFS) > 1:
         warnings.append(f"the final loudness is {final_lufs:.1f} LUFS; the target is {TARGET_LUFS:.0f}")
@@ -3336,7 +3346,7 @@ def render(script_path, root, out_root, run_dir=None):
                         "click_s": round(pill_click, 3)} if pill else None,
            "per_second": [{"second": sec, "visual": at_second(sec)} for sec in range(math.ceil(total_s))],
            "warnings": warnings, "render_s": timing}
-    (run_dir / "log.json").write_text(json.dumps(log, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_log(run_dir, log)
 
     print(f"Run folder: {run_dir}")
     print(f"  Runtime {video_s:.1f} s ({runtime_note(video_s)})")
