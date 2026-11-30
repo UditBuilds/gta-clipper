@@ -67,7 +67,7 @@ SUITES = [
     suite("launchtest", ".venv-tts", 47),
     suite("topictest", ".venv-tts", 21),
     suite("storytest", ".venv-tts", 7),
-    suite("editortest", ".venv-tts", 82),
+    suite("editortest", ".venv-tts", 83),
     suite("explainertest", ".venv-tts", 100),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]

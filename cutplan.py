@@ -752,9 +752,10 @@ def plan(short, moment, durations=None, loudest_s=None, camera_cuts=(), hud_word
         problems += length_problems(shots, kind) + payoff_place_problems(payoff, shots)
         problems += hook_problems(short, shots, hud_words)
         problems += frame0_problems(short, shots, moment.get("evidence"))
-    # D1 (Nov 30): a topic Short (an info Short, the footage as proof) may tell its result; action Shorts and narrated
-    # ones about a moment with no topic (a crash told by the voice) may not
-    problems += (hook_text_problems(short, results=not moment.get("topic"))
+    # D1 (Nov 30): a narrated topic Short (an info Short, the footage as proof) may tell its result; action Shorts, a
+    # topic or not (R2#7: launch.py keeps a topic on a moment it makes an action Short), and narrated ones about a moment
+    # with no topic (a crash told by the voice) may not
+    problems += (hook_text_problems(short, results=not (kind == "narrated" and moment.get("topic")))
                  + hook_rule_problems(short, shots, moment.get("evidence")))
     problems += subject_problems(short)
     lines = short.get("lines") or []
