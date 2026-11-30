@@ -30,7 +30,8 @@ one.
 The menu names below were written from memory, not checked on a console: each step says **(check on your PS5)**.
 
 1. Right after the funny moment, press the **Create** button, choose **Save recent gameplay**, then **Save short video clip** and
-   **the last 30 seconds** (1 minute is fine too). **(check on your PS5)** The clip ends just after the moment; the tool looks for
+   **the last 30 seconds**. **(check on your PS5)** Since R2#6 (Nov 30) only a lone 30 s file is taken as a clip; a 15 s
+   or 1 minute one goes to `import-unsure` for you to move. The clip ends just after the moment; the tool looks for
    the moment in the clip's last 25 s.
 2. After playing: open the **Media Gallery**, select the saved clips and recordings, **... > Copy to USB drive**. **(check
    on your PS5)**

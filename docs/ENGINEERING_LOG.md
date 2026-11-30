@@ -1332,6 +1332,31 @@ came after a check that failed on the code before it.
   folder for the owner, never guessed.
 - **The gym Short** was posted but in neither record. It is now locked, through `bank.py posted`.
 
+## A second Gemini review of PR 45 (Nov 30, night)
+
+- **A second read-only review of 7bf88fb..1171f6a** said "not safe to merge" again. All 14 claims the owner picked
+  (R2#1-#13 and #16) were confirmed in the code; none was refuted. Each got a check that failed on the old code before
+  its fix. Details, with each old-code failure: [docs/fixes-2026-11-30b.md](fixes-2026-11-30b.md).
+- **The theme: the first fixes' own seams.** GR#6 and GR#11 added compare halves, cuts of recordings and
+  `_sources.json`. Most of these findings are places that didn't read them yet:
+  - posting locked a cut under its own name and skipped a compare's cards (R2#1);
+  - the safety and lock checks never found a compare's cards (R2#2), nor footage behind a card in the first 7 s (R2#16);
+  - a `_sources.json` line with ".webm" in it, or a stamped clip outside `input`, failed open (R2#8);
+  - the closing shot of D2 could take the last line's own shots off screen while the flash stood in for them (R2#3).
+  The fixes share one reader: `make_short.shown_sources` gives every piece of footage a log entry put on screen (its
+  own, behind a card, each card of a compare) in the log's own spelling. Matching goes through the normalised path,
+  never the lower-cased one as a name.
+- **Three checks from the first round couldn't fail (R2#10).** They broke writes to a file's final name, but the fix
+  writes `<name>.tmp` first. Each now breaks the temp write and asserts the earlier whole file survives. Each was shown
+  to fail when `index.write_text` is swapped back to an in-place write.
+- **The PS5 import (R2#4-#6):**
+  - two files with one name are listed and never copied;
+  - a file still being written into the folder waits (10 s stable, and its picture decodes near its end);
+  - one file's error doesn't stop the rest;
+  - a file inside another is a clip only at a saved length, and a "Save recent gameplay" length is always unsure.
+  - A lone 15 s or 60 s file is now unsure too, from the owner's note that the PS5 saves 30 s clips. That is a call
+    made in this session, written in the doc.
+
 ## Tests (PR 31, Nov 23)
 
 ```powershell

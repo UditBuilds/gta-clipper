@@ -68,6 +68,10 @@ That is the payoff three times in about 4 s, back to back. So, in payoff-first m
     (`payoff_first.closing`, with the seconds it showed).
   - It is checked after the render like every shot: the index, the footage locks, the bank's never-shown list and the
     safety question (`gameplay_checks`).
+  - It never takes the last line's own shots off screen (R2#3, [fixes-2026-11-30b.md](fixes-2026-11-30b.md)). It carries
+    `"min_seconds": 1.0`, so explainer.py shortens it, down to 1.0 s, until the line's other shots have 1.0 s each.
+    A shot of the last line that still gets no frames is NOT READY (`last_line_problems`). A picture counts as on
+    screen only in its own line, so the opening flash no longer stands in for the payoff shot at the end.
   - NOT READY only when there is no such shot: the recording runs out under it (explainer.py would hold its last
     frame), or the last line is too short to give it 1.0 s. The reason says so (`closing_problems`).
   - A script that already ends on another shot gets nothing added.
