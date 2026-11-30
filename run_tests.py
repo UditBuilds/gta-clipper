@@ -56,7 +56,7 @@ SUITES = [
     suite("vlmtest", ".venv", 39),
     suite("varietytest", ".venv", 14),
     suite("banktest", ".venv", 73),
-    suite("memetest", ".venv", 55),
+    suite("memetest", ".venv", 61),
     suite("indextest", ".venv", 50),
     suite("shorttest", ".venv", 49),
     suite("calibtest", ".venv", 40),
@@ -70,7 +70,7 @@ SUITES = [
     suite("explainertest", ".venv-tts", 93),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 599, "ci": 581}      # fewer checks than this in all, and the run fails (the real counts after
+MINIMUM = {"quick": 605, "ci": 587}      # fewer checks than this in all, and the run fails (the real counts after
                                          # the Nov 29 archive: docs/archive.md lists every retired check)
 
 

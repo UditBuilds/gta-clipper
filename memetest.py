@@ -725,13 +725,15 @@ def marks_txt_lines_are_read_with_their_date_and_precision():
 def an_undated_mark_is_the_latest_such_time_before_marks_txt_was_saved():
     """A mark with no date line above it is the latest moment with that clock time at or before marks.txt was last
     saved (23:58 saved at 00:10 is the day before); a time before 12:00 with no am/pm can also be the afternoon, so
-    both are tried (24-hour reading first); a dated mark is that day's"""
+    both are kept (24-hour reading first); a dated mark is that day's. Nov 30 (G#6): "4:35" written under "16:35:20" of
+    the same date line is that afternoon's 16:35 or the NEXT day's 04:35 (the night after, past midnight), never the
+    morning before the line above it; this check wanted 2026-11-21 04:35, the bug"""
     c = meme_marked.candidates
     marks, _ = meme_marked.parse_marks("23:58 crash\n11:47 bear\n2026-11-21\n16:35:20 gps\n4:35 x\n")
     saved = datetime(2026, 11, 29, 0, 10)
     got = [c(m, saved) for m in marks]
     want = [[datetime(2026, 11, 28, 23, 58)], [datetime(2026, 11, 28, 11, 47), datetime(2026, 11, 28, 23, 47)],
-            [datetime(2026, 11, 21, 16, 35, 20)], [datetime(2026, 11, 21, 4, 35), datetime(2026, 11, 21, 16, 35)]]
+            [datetime(2026, 11, 21, 16, 35, 20)], [datetime(2026, 11, 22, 4, 35), datetime(2026, 11, 21, 16, 35)]]
     return got == want, got
 
 
@@ -1184,13 +1186,15 @@ def g8_a_file_that_cant_be_read_or_ends_early_is_listed_and_tried_again_and_the_
     tools.cut_at.clear()
     for f in (broken, half):
         (paths.clips / f).write_bytes(b"whole")
+    mark_first = status_of(paths, "01:59:00 somewhere")
     second = quiet_run(paths, now, tools)
     third = quiet_run(paths, now, tools)
     made = sorted(r[0] for r in tools.renders)
     return (after_first == [good] and states == {good: "rendered", broken: "failed", half: "failed", dead: "failed"}
-            and all(f in page for f in (broken, half, dead, bad_input)) and "can't read" in page
-            and second["rendered"] == 2 and second["failed"] == 1 and third["rendered"] == 0 and third["failed"] == 1
-            and made == sorted([good, broken, half])), (first, second, third, states, after_first, made, page[-1500:])
+            and mark_first == "waiting" and all(f in page for f in (broken, half, dead, bad_input)) and "can't read" in page
+            and second["rendered"] == 3 and second["failed"] == 1 and third["rendered"] == 0 and third["failed"] == 1
+            and made == sorted([good, broken, half, bad_input])), (first, second, third, states, after_first, made,
+                                                                    page[-1500:])
 
 
 @check

@@ -57,18 +57,35 @@ One line a moment: the clock time (IST, as the PS5 or your phone shows it) and a
   to the minute (`11:47`) covers its whole minute: 20 s before 11:47:00 to 5 s after 11:47:59 (my call: a minute mark anchored at
   :00 would miss a moment at :40 and cut some other spike instead). The biggest jump of sound and picture in it is taken as the
   punch, so **seconds make it exact**.
-- **The day**: a line with only a date (`2026-11-28`) dates the lines under it. Without one, a time is the latest moment with that
-  clock time before marks.txt was last saved (so write the lines on the day, or put the date line on top). It is worked out once,
-  the first time the line is seen, and kept.
-- **am / pm**: `7:05 pm` is 19:05. `11:47` with neither is read as 11:47 first and, when no recording covers that, as 23:47 (the
-  pick says so).
+- **The day** (since Nov 30, G#6): a line with only a date (`2026-11-28`) dates the lines under it, until the next date line.
+  - **Playing past midnight**: write the evening's date when you start. A time after midnight (00:00-05:59) under it is the
+    **next** day once a line above it under the same date line was in the afternoon or evening (`23:30`, `7:05 pm`). As the
+    first line under the date line, `00:40` can be either day, so both are tried (below).
+  - **Without a date line**, a time is the latest moment with that clock time before marks.txt was saved, as it was when the
+    line was first seen (so write the lines on the day, or put the date line on top). Saving marks.txt again later doesn't
+    move it. A date line you write above a line that wasn't made yet **is** used by the next run (until Nov 30 it was
+    ignored for good). A made line never changes.
+  - A dated time later than marks.txt was saved is left out: it hadn't happened yet.
+- **am / pm** (since Nov 30, G#7): `1:15 pm`, `1:15pm` and `13:15` are 13:15; `12:05 am` is 00:05; `12:30 pm` is 12:30 (these
+  were read right before too). A time from 1:00 to 12:59 with neither (`1:15`, `11:47`) can be either half of the day.
+- **When a line can mean more than one moment** (`1:15`, or `00:40` as the first line under the evening's date line), every
+  reading is looked for in the recordings:
+  - exactly one has a recording, and no other can still get one: it is made from that one, and picks.md says how it was read;
+  - two or more have a recording: it is **not made** and is listed as **unsure** with both; write am/pm or the right date line
+    and run again (until Nov 30 the first reading with a recording was taken silently);
+  - one has a recording and another is after your newest recording (its recording may not be copied yet): it **waits**, and
+    picks.md says so. It is never cut from the night before just because tonight's recording isn't in `input` yet.
 - **The recording** must be in `C:\AI\gta\input`. A PS5 file name is the time the recording **ended** (when it was saved), in IST:
   checked on your files on Nov 28. Read as the start, three back-to-back pairs (`_014828`/`_015444`, `_022442`/`_023422`,
   `_035639`/`_040546`) would overlap by 450-600 s, and their frames at the overlap differ; read as the end, every gap between
   recordings is 0 s or more (`_134026` ends on the pause menu and `_135610` starts on the same menu 5 s later). The `.mp4`'s own
   creation time (19:20:08 UTC) is the 00:50:08 in its name, so the names are IST. Recording seconds = the mark - (name time - length).
-- A line it can't read, a time no recording covers yet (copy the recording and run again) and a time that is the same moment as a
-  saved clip are **listed with the reason**, never skipped silently.
+- A line it can't read, a time no recording covers yet (copy the recording and run again), an unsure time (above) and a time that
+  is the same moment as a saved clip are **listed with the reason**, never skipped silently.
+- **A file that can't be read** (since Nov 30, G#8): a saved clip or a recording that ffprobe can't read (still being copied, or
+  broken), or whose picture or sound stops more than 1 s before the part it needs (half copied), is listed in picks.md with the
+  reason and tried again by the next run. The run goes on with everything else (until Nov 30 one such file ended the whole run, or
+  a half-copied clip was cut from whatever part was there). A mark in a recording that can't be read waits for it.
 
 ### What `meme_short.py marked` does with each new clip or line
 
@@ -96,12 +113,22 @@ One line a moment: the clock time (IST, as the PS5 or your phone shows it) and a
    then every moment not made, with the reason.
 
 The record `C:\AI\gta\marked\marked_record.json` keeps what is done: a moment that was made is never made again (a clip by its
-name and size, a line by its text: the same text twice is two moments, the second keyed "#2"; a date line added above old lines
-later doesn't make them new, as their times were kept the first time); one that failed or is waiting is tried again by the next
-run, in the same folder (a render that failed a check after writing its file leaves it as `short.FAILED.mp4`, so it is
-never uploaded by mistake). Editing a line's words makes it a new moment. If the record can't be
-read, the run stops with an ERROR and changes nothing (never read as empty: that would make everything again). Marked mode
-writes nothing to `_used_footage.json`, `posted_topics.json`, the bank or the index.
+file name, a line by its text: the same text twice is two moments, the second keyed "#2"; a date line added above a made line
+doesn't make it new). Until Nov 30 a clip was keyed by its name **and size**, so the same clip copied again was made a second time
+(G#8); an entry from before still counts. One that failed, is waiting or is unsure is tried again by the next run, in the same
+folder. Since Nov 30 (G#8):
+
+- **any** error in one moment's render is listed and the run goes on (before, only a few kinds were; any other ended the run);
+- a render that failed after writing its file leaves it as `short.FAILED.mp4`, so it is never uploaded by mistake;
+- the Short's folder is written to the record **before** its render starts, so a run stopped half way (Ctrl+C, a crash) is tried
+  again in that same folder, and a `short.mp4` there that the record never called made is renamed `short.FAILED.mp4` first
+  (before, the next run made the moment again in a new numbered folder, next to a finished-looking `short.mp4`);
+- only a problem with the whole run stops it with an ERROR: no Whisper in this Python, or the vision model not running. What is
+  done stays done.
+
+Editing a line's words makes it a new moment. If the record can't be read, the run stops with an ERROR and changes nothing (never
+read as empty: that would make everything again). Marked mode writes nothing to `_used_footage.json`, `posted_topics.json`, the
+bank or the index.
 
 ## The rules, and where they are checked
 
