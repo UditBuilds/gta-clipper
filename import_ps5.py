@@ -134,39 +134,42 @@ def hms(seconds):
 
 
 def classify(new, known=()):
-    """{name: (kind, why)} for the new files, kind "clip", "recording" or "unsure". new and known: [{name, duration,
-    start, end}] (known: the recordings already in input). The rules are in the docstring at the top."""
+    """{key: (kind, why)} for the new files, kind "clip", "recording" or "unsure"; a file's key is its path on the stick
+    ("path"), or its name when it has none (R2#4, Nov 30: keyed by name, two files with one name got one answer). new
+    and known: [{name, duration, start, end}] (known: the recordings already in input). The rules are in the docstring
+    at the top."""
     spans = list(new) + list(known)
 
     def inside(f):
-        return next((o for o in spans if o["name"] != f["name"] and o["duration"] > f["duration"] + 1.0
+        return next((o for o in spans if o is not f and o["duration"] > f["duration"] + 1.0
                      and o["start"] - timedelta(seconds=INSIDE_SLACK_S) <= f["start"]
                      and f["end"] <= o["end"] + timedelta(seconds=INSIDE_SLACK_S)), None)
 
     def holds(f):
-        return next((o for o in spans if o["name"] != f["name"] and f["duration"] > o["duration"] + 1.0
+        return next((o for o in spans if o is not f and f["duration"] > o["duration"] + 1.0
                      and f["start"] - timedelta(seconds=INSIDE_SLACK_S) <= o["start"]
                      and o["end"] <= f["end"] + timedelta(seconds=INSIDE_SLACK_S)), None)
     out = {}
     for f in new:
+        key = str(f.get("path") or f["name"])
         d, span = f["duration"], f"{f['start']:%Y-%m-%d %H:%M:%S}-{f['end']:%H:%M:%S}"
         outer, inner = inside(f), holds(f)
         short, long_ = nearest(d, SHORT_SAVES_S), nearest(d, LONG_SAVES_S)
         if outer:
-            out[f["name"]] = ("clip", f"its time ({span}) lies inside {outer['name']}'s: a clip saved while recording")
+            out[key] = ("clip", f"its time ({span}) lies inside {outer['name']}'s: a clip saved while recording")
         elif short:
-            out[f["name"]] = ("clip", f"it is {d:.2f} s long, a \"Save short video clip\" length ({short:g} s)")
+            out[key] = ("clip", f"it is {d:.2f} s long, a \"Save short video clip\" length ({short:g} s)")
         elif inner:
-            out[f["name"]] = ("recording", f"{inner['name']} lies inside its time ({span})")
+            out[key] = ("recording", f"{inner['name']} lies inside its time ({span})")
         elif long_:
-            out[f["name"]] = ("unsure", f"it is {hms(d)} long ({d:.2f} s), a \"Save recent gameplay\" length, and nothing "
+            out[key] = ("unsure", f"it is {hms(d)} long ({d:.2f} s), a \"Save recent gameplay\" length, and nothing "
                                         "overlaps its time to tell: a saved clip, or a recording that stopped at its "
                                         "limit?")
         elif d <= SHORT_MAX_S:
-            out[f["name"]] = ("unsure", f"it is only {d:.1f} s long but not a \"Save short video clip\" length: a short "
+            out[key] = ("unsure", f"it is only {d:.1f} s long but not a \"Save short video clip\" length: a short "
                                         "recording, or a clip of a part-full buffer?")
         else:
-            out[f["name"]] = ("recording", f"it is {hms(d)} long, not a saved length, and inside no other file")
+            out[key] = ("recording", f"it is {hms(d)} long, not a saved length, and inside no other file")
     return out
 
 
@@ -196,15 +199,31 @@ def run(src, root=ROOT, record_path=None, dry_run=False, probe=probe, free=None,
     dests = {"clip": root / "marked", "recording": root / "input", "unsure": root / "import-unsure"}
     record_path = Path(record_path or root / "import_record.json")
     rec = read_record(record_path)
-    done_names = {e.get("name") for e in rec["files"]}
+    # Copied before: the same name AND size (R2#4, Nov 30: by name alone, another file under a name already copied was
+    # skipped for good). An entry with no size, if any, still counts by its name
+    done = {(e.get("name"), e.get("size")) for e in rec["files"]}
+    done_names = {e.get("name") for e in rec["files"] if e.get("size") is None}
     videos, pictures, others = scan(src)
     summary = {"clip": [], "recording": [], "unsure": [], "copied_before": [], "already_there": [], "unreadable": [],
-               "not_ps5": [], "screenshots": len(pictures), "other_files": len(others), "bytes": 0, "dry_run": dry_run}
+               "not_ps5": [], "duplicates": [], "screenshots": len(pictures), "other_files": len(others), "bytes": 0,
+               "dry_run": dry_run}
+    # Two videos with one name in different folders can't both go where they go (R2#4: the second copy stopped the
+    # whole import with FileExistsError, and the record then skipped it for good): neither is copied, both are listed,
+    # every run, until one is moved off the stick or copied by hand
+    by_name = {}
+    for v in videos:
+        if not v.name.endswith(TEMP_SUFFIX):
+            by_name.setdefault(v.name, []).append(v)
+    twins = {n for n, ps in by_name.items() if len(ps) > 1}
+    for n in sorted(twins):
+        summary["duplicates"].append(f"{n}: {len(by_name[n])} files have this name (in " + ", ".join(
+            str(p.parent) for p in by_name[n]) + "), so neither is copied: copy the one you want by hand, or move the "
+            "other off the stick, and run again")
     new = []
     for v in videos:
-        if v.name.endswith(TEMP_SUFFIX):
+        if v.name.endswith(TEMP_SUFFIX) or v.name in twins:
             continue
-        if v.name in done_names:
+        if (v.name, v.stat().st_size) in done or v.name in done_names:
             summary["copied_before"].append(v.name)
             continue
         there = next((d / v.name for d in dests.values() if (d / v.name).exists()), None)
@@ -238,7 +257,7 @@ def run(src, root=ROOT, record_path=None, dry_run=False, probe=probe, free=None,
     kinds = classify([f for f in new if "kind" not in f], known)
     for f in new:
         if "kind" not in f:
-            f["kind"], f["why"] = kinds[f["name"]]
+            f["kind"], f["why"] = kinds[str(f["path"])]
     need = sum(f["size"] for f in new)
     have = free(root) if free else shutil.disk_usage(root if root.exists() else root.anchor).free
     if not dry_run and need + SPACE_MARGIN > have:
@@ -279,6 +298,10 @@ def report(s, root=ROOT, log=print):
         f"{len(s['not_ps5'])} without a PS5 name")
     for x in s["already_there"] + s["unreadable"]:
         log(f"  - {x}")
+    if s.get("duplicates"):
+        log(f"Not copied, two files with one name ({len(s['duplicates'])}):")
+        for x in s["duplicates"]:
+            log(f"  - {x}")
     log(f"{'Would copy' if s['dry_run'] else 'Copied'} {s['bytes'] / GB:.1f} GB. Nothing on the stick was changed.")
 
 

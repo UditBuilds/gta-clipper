@@ -262,6 +262,48 @@ def it_finds_the_stick_by_its_ps5_folder_and_a_damaged_record_stops_it():
         one, errors, dry, damaged)
 
 
+@check
+def r2_4_two_videos_with_one_name_are_listed_never_copied_and_never_skipped_for_good():
+    """R2#4 (Gemini's second review, Nov 30): two videos with the same name in different folders of the stick were sorted
+    by name (classify() kept one answer for both), the second copy hit FileExistsError and stopped the whole import, and
+    the record (by name alone) then skipped it for good. Now such a pair is found first and listed, neither is copied,
+    the rest of the import goes on, and the next run lists them again. And a file the record holds is "copied before"
+    only with the same size: another file under that name later (after the first was moved on) is copied"""
+    one, other, later = gta("20261130131254"), gta("20261130132425"), gta("20261130140000")
+    table = {one: 655.8, other: 112.7, later: 655.0}
+    with tempfile.TemporaryDirectory() as tmp:
+        src = stick(tmp, [one, other])
+        twin = Path(src) / "CREATE" / "Video Clips" / "Another Game" / one
+        twin.parent.mkdir(parents=True)
+        twin.write_bytes(b"z" * 300)
+        root = Path(tmp) / "gta"
+        kw = dict(root=root, probe=lengths(table), free=lambda r: 100 * 1024 ** 3, log=quiet)
+        runs = []
+        for _ in range(2):
+            try:
+                runs.append(import_ps5.run(src, **kw))
+            except Exception as e:
+                runs.append(f"{type(e).__name__}: {e}")
+        placed = sorted(p.name for d in ("input", "marked", "import-unsure") if (root / d).is_dir()
+                        for p in (root / d).iterdir())
+        # The owner moved the copied recording on; a new, different file comes off the stick under that same name
+        clips = Path(src) / "CREATE" / "Video Clips" / "Grand Theft Auto VI"
+        (root / "input" / other).unlink()
+        (clips / other).write_bytes(b"n" * 999)
+        try:
+            again = import_ps5.run(src, **kw)
+        except Exception as e:
+            again = f"{type(e).__name__}: {e}"
+        recopied = (root / "input" / other).is_file() and (root / "input" / other).stat().st_size == 999
+    first, second = runs
+    ok = (isinstance(first, dict) and isinstance(second, dict) and isinstance(again, dict)
+          and any(one in d and "Another Game" in d for d in first.get("duplicates", []))
+          and any(one in d for d in second.get("duplicates", [])) and one not in placed
+          and [line.split(" (")[0] for line in first["recording"]] == [other]
+          and second.get("copied_before") == [other] and recopied)
+    return ok, (first, second, placed, again)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
