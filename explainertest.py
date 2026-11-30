@@ -982,6 +982,41 @@ def clip_long_enough_just_plays():
     return ex.fill_mode(ex.parse_visual("b.mp4", ROOT), 0.0, 60) == "play"
 
 
+@check
+def gr10_the_final_mux_never_leaves_half_a_short_mp4():
+    """GR#10 (Gemini, Nov 30): render() muxed straight into short.mp4, so a mux that broke off (Ctrl+C, a full disk)
+    left a short.mp4 that looks finished. The mux now writes into the work folder and short.mp4 is swapped in whole"""
+    import inspect
+    real = ex.ffmpeg
+    with tempfile.TemporaryDirectory() as tmp:
+        run_dir = Path(tmp)
+        work = run_dir / "work"
+        work.mkdir()
+        (run_dir / "short.mp4").write_bytes(b"the last whole render")
+
+        def broken(args, cwd=None, **kw):
+            out = Path(cwd or ".") / str(args[-1])
+            out.write_bytes(b"half a mux")
+            raise ex.ScriptError("ffmpeg failed: stopped")
+
+        def good(args, cwd=None, **kw):
+            (Path(cwd or ".") / str(args[-1])).write_bytes(b"a whole new render")
+            return ""
+        got = []
+        for fake in (broken, good):
+            ex.ffmpeg = fake
+            try:
+                ex.final_mux(["-i", "segments.txt"], run_dir, work)
+            except ex.ScriptError as e:
+                got.append(str(e))
+            finally:
+                ex.ffmpeg = real
+            got.append((run_dir / "short.mp4").read_bytes())
+    source = inspect.getsource(ex.render)
+    return (got == ["ffmpeg failed: stopped", b"the last whole render", b"a whole new render"]
+            and "final_mux(" in source and 'run_dir / "short.mp4"], cwd=work' not in source), got
+
+
 # --- Two real renders ---
 
 @functools.cache

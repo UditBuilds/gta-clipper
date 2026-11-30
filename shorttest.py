@@ -1608,6 +1608,74 @@ def a_review_render_writes_only_its_own_folder_and_records_nothing():
         good["lines"][-2:], files, shorts, opening, posted["lines"][-1:], outside["error"])
 
 
+@check
+def gr5_a_hook_line_the_flash_leaves_no_time_is_not_ready():
+    """GR#5 (Gemini, Nov 30): explainer.py gives the flash its 2 s first and line 1's own shots share what is left of the
+    hook line; when the hook line is no longer than the flash they get 0 s and are dropped without a word. A dropped shot
+    with a picture was caught ("never gets on screen"), but a text card was not, and the Short said READY. Now a line-1
+    shot missing from the render is NOT READY and says the flash took the hook line's time. The flash's own length is
+    read from the render's log (what was on screen), so a flash cut short by a short hook line is NOT READY too"""
+    script = payoff_script()
+    script["lines"][0]["beats"] = [{"beat": "count", "card": "19 NOV"}]
+    rest = [{"line": 2, "source": f"rockstar/{DEER}", "behind": None, "seconds": 2.0, "start_s": 3.2},
+            *payoff_visuals()[3:]]
+    card = {"line": 1, "source": "card:19 NOV", "behind": None, "seconds": 1.2, "start_s": 2.0}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        dropped = gameplay_run(t / "dropped", script=script, visuals=[FLASH, *rest], log_extra={"word_times": WORDS})
+        kept = gameplay_run(t / "kept", script=script, visuals=[FLASH, card, *rest], log_extra={"word_times": WORDS})
+        cut = gameplay_run(t / "cut", script=script, visuals=[dict(FLASH, seconds=1.3), *rest],
+                           log_extra={"word_times": WORDS})
+    return (not dropped["ready"] and "line 1" in dropped["why"] and "flash" in dropped["why"]
+            and "0 got on screen" in dropped["why"] and kept["ready"]
+            and not cut["ready"] and "up 1.3 s" in cut["why"]), (dropped["why"], kept["why"], cut["why"])
+
+
+@check
+def gr10_log_json_opening_json_and_the_compare_are_never_left_half_written():
+    """GR#10 (Gemini, Nov 30): make_short rewrote log.json in place after the render (bank.py posted reads it to lock the
+    footage) and wrote opening.json and the --compare text in place, so a write that broke off left half a file. Each is
+    now written whole beside it and swapped in"""
+    import pathlib
+    real_write = pathlib.Path.write_text
+
+    def half(self, text, *args, **kwargs):
+        if ((self.name == "log.json" and "payoff_first" in text) or self.name == "opening.json"
+                or self.name.endswith("-opening-compare.txt")):
+            real_write(self, text[:len(text) // 2], *args, **kwargs)
+            raise OSError("the disk is full")
+        return real_write(self, text, *args, **kwargs)
+    errors, readable = [], {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        root = t / "review"
+        pathlib.Path.write_text = half
+        try:
+            try:
+                gameplay_run(t / "run", script=payoff_script(), visuals=payoff_visuals(), log_extra={"word_times": WORDS},
+                             review_dir=root / "x-after", review_root=root, measure=False)
+            except OSError as e:
+                errors.append(str(e))
+            before = root / "x-before"
+            before.mkdir(parents=True)
+            real_write(before / "log.json", json.dumps({"visuals": payoff_visuals()[1:], "word_times": WORDS}),
+                       encoding="utf-8")
+            try:
+                make_short.compare_openings(before, root / "x-after", review_root=root)
+            except (OSError, TypeError) as e:
+                errors.append(f"{type(e).__name__}: {e}")
+        finally:
+            pathlib.Path.write_text = real_write
+        for name in ("x-after/log.json", "x-after/opening.json", "x-opening-compare.txt"):
+            path = root / name
+            try:
+                text = path.read_text(encoding="utf-8")
+                readable[name] = (json.loads(text) is not None) if name.endswith(".json") else text.endswith("none\n")
+            except (OSError, ValueError) as e:
+                readable[name] = f"{type(e).__name__}"
+    return not errors and all(v is True for v in readable.values()), (errors, readable)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

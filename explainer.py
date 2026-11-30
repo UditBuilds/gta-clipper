@@ -3104,6 +3104,14 @@ def font_warning(work):
     return f"libass didn't confirm {'; '.join(wrong)}" if wrong else None
 
 
+def final_mux(args, run_dir, work):
+    """The last ffmpeg pass (args: everything but the output file) into the work folder, then swapped in as
+    run_dir/short.mp4 whole (GR#10, Nov 30: it muxed straight into short.mp4, so a mux that broke off left a file that
+    looks finished). Run in work, as the caption path in args expects."""
+    ffmpeg([*args, "short.mp4"], cwd=work)
+    (Path(work) / "short.mp4").replace(Path(run_dir) / "short.mp4")
+
+
 def render(script_path, root, out_root, run_dir=None):
     """Render a script. The files go to out_root/<slug>/<time>, or to run_dir when it is given (make_short.py)."""
     started = time.perf_counter()
@@ -3192,9 +3200,9 @@ def render(script_path, root, out_root, run_dir=None):
         t = time.perf_counter()
         inputs = ["-f", "concat", "-safe", "0", "-i", "segments.txt", "-i", mix]
         graph = "[0:v]ass=../captions.ass:fontsdir=.,format=yuv420p[p]"
-        ffmpeg([*inputs, "-filter_complex", graph, "-map", "[p]", "-map", "1:a", "-frames:v", total_frames,
-                "-r", FPS, *final_args, *COLOUR_TAGS, "-c:a", "aac", "-b:a", "192k", "-ar", RATE, "-ac", "2",
-                "-movflags", "+faststart", run_dir / "short.mp4"], cwd=work)
+        final_mux([*inputs, "-filter_complex", graph, "-map", "[p]", "-map", "1:a", "-frames:v", total_frames,
+                   "-r", FPS, *final_args, *COLOUR_TAGS, "-c:a", "aac", "-b:a", "192k", "-ar", RATE, "-ac", "2",
+                   "-movflags", "+faststart"], run_dir, work)
         timing["final"] = round(time.perf_counter() - t, 1)
 
     final = probe(run_dir / "short.mp4")

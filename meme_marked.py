@@ -66,6 +66,10 @@ SWEARISH = re.compile(r"(?i)(?<![a-z])(f+k+\w*|fkn\w*|sh+t+\w*|b+tch\w*|d+mn\w*|
 DONE = ("rendered", "same")                     # never tried again; "failed", "waiting" and "unsure" are, every run
 NIGHT_END_H = 6                                 # 00:00-05:59 under a date line can be the next day (Nov 30, G#6)
 END_SLACK_S = 1.0                               # measurements may stop this short of the window's end, no more (G#8)
+# A file ffprobe can't read yet still says when it ended (its name), not when it started. A reading of a mark this long
+# before such a file's end may be inside it, so it waits for it (GR#3, Nov 30). PS5 files seen so far are 15 s to 30 min
+# (Nov 30: 33 recordings, 11 files from the stick); 4 h is far past any of them, so a file is never ruled out too early.
+MAX_FILE_S = 4 * 3600.0
 
 
 class RunStop(meme_short.MemeError):
@@ -75,6 +79,7 @@ class RunStop(meme_short.MemeError):
 
 MARK_LINE = re.compile(r"^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?(?:\s*([ap])\.?\s*m\.?)?(?:\s+(.*))?$", re.I)
 DATE_LINE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+DATED_MARK = re.compile(r"^(\d{4})-(\d{2})-(\d{2})\s+(\d.*)$")   # "2026-11-29 00:40 crash": that day, exactly (GR#2)
 
 
 @dataclass
@@ -101,10 +106,11 @@ def span_of(name, duration):
 
 
 def parse_marks(text):
-    """(marks, unreadable) of marks.txt: a mark is {key, line, line_no, date, h, m, s, precision, twelve, rolled, words};
-    unreadable is [(line_no, text)]. A line with only a date dates the lines under it; # and blank lines are skipped.
-    rolled: a line above it under the same date line was surely in the afternoon or evening (24-hour 12:00 or later,
-    or written with pm), so a time after midnight under it is the next day (G#6, Nov 30)."""
+    """(marks, unreadable) of marks.txt: a mark is {key, line, line_no, date, h, m, s, precision, twelve, rolled, pinned,
+    words}; unreadable is [(line_no, text)]. A line with only a date dates the lines under it; # and blank lines are
+    skipped. rolled: a line above it under the same date line was surely in the afternoon or evening (24-hour 12:00 or
+    later, or written with pm), so a time after midnight under it is the next day (G#6, Nov 30). pinned: the line starts
+    with its own date ("2026-11-29 00:40 crash"), which is its day exactly, whatever date line is above it (GR#2)."""
     marks, bad, seen, day, evening = [], [], {}, None, False
     for n, raw in enumerate(text.splitlines(), 1):
         line = " ".join(raw.split())
@@ -117,7 +123,13 @@ def parse_marks(text):
             except ValueError:
                 bad.append((n, line))
             continue
-        m = MARK_LINE.match(line)
+        own = DATED_MARK.match(line)
+        try:
+            pin = date(int(own.group(1)), int(own.group(2)), int(own.group(3))) if own else None
+        except ValueError:
+            bad.append((n, line))
+            continue
+        m = MARK_LINE.match(own.group(4) if own else line)
         h, mi, s = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else (99, 0, 0)
         ampm = (m.group(4) or "").lower() if m else ""
         if not m or mi > 59 or s > 59 or h > (12 if ampm else 23) or (ampm and h == 0):
@@ -129,11 +141,35 @@ def parse_marks(text):
         seen[base] = seen.get(base, 0) + 1
         twelve = not ampm and (1 <= h <= 12)
         marks.append({"key": base + (f" #{seen[base]}" if seen[base] > 1 else ""), "line": line, "line_no": n,
-                      "date": day, "h": h, "m": mi, "s": s, "precision": "second" if m.group(3) else "minute",
-                      "twelve": twelve, "rolled": bool(day) and evening, "words": (m.group(5) or "").strip()})
-        if day and not twelve and h >= 12:
+                      "date": pin or day, "h": h, "m": mi, "s": s, "precision": "second" if m.group(3) else "minute",
+                      "twelve": twelve, "rolled": not pin and bool(day) and evening, "pinned": bool(pin),
+                      "words": (m.group(5) or "").strip()})
+        if day and not pin and not twelve and h >= 12:
             evening = True
     return marks, bad
+
+
+def night_choice(mark):
+    """Whether a mark can be its date line's day or the next one: a reading after midnight ("00:40") with no line above it
+    under that date line in the afternoon or evening (G#6), and no date of its own."""
+    hours = [mark["h"]] + ([(mark["h"] + 12) % 24 if mark["h"] < 12 else 0] if mark["twelve"] else [])
+    return (bool(mark["date"]) and not mark.get("pinned") and not mark.get("rolled")
+            and any(h < NIGHT_END_H for h in hours))
+
+
+def how_to_say(mark):
+    """How the owner says which moment a mark means, when it can mean more than one (GR#2, Nov 30: the text told them to
+    write am/pm or a date line, which can't settle "00:40" under the evening's date line; a date on the line can)."""
+    ways = []
+    if mark["twelve"]:
+        ways.append("write am or pm (or the 24-hour time)")
+    if night_choice(mark):
+        d = mark["date"]
+        ways.append(f"put the day on the line itself: `{d:%Y-%m-%d} {mark['line']}` (that day) or "
+                    f"`{d + timedelta(days=1):%Y-%m-%d} {mark['line']}` (the night after it)")
+    if not mark["date"]:
+        ways.append("put that day's date line (YYYY-MM-DD) above it")
+    return ", or ".join(ways) or "put the day on the line itself (YYYY-MM-DD before the time)"
 
 
 def candidates(mark, saved_at):
@@ -147,7 +183,7 @@ def candidates(mark, saved_at):
     out = []
     for h in hours:
         if mark["date"]:
-            night = h < NIGHT_END_H
+            night = h < NIGHT_END_H and not mark.get("pinned")        # a date on the line is that day (GR#2)
             days = ([] if night and mark.get("rolled") else [mark["date"]]) + (
                 [mark["date"] + timedelta(days=1)] if night else [])
             out += [t for t in (datetime.combine(d, time(h, mark["m"], mark["s"])) for d in days) if t <= saved_at]
@@ -186,34 +222,48 @@ def when(t, precision):
     return f"{t:%H:%M}" + ("" if precision == "minute" else f":{t:%S}") + f" on {t:%Y-%m-%d}"
 
 
-def place(times, recordings, precision):
+def place(times, recordings, precision, unreadable=(), how=None):
     """Where a mark is, from every moment it can mean (candidates): {recording, at_s, window, clock, note}, or {status,
-    reason}. recordings: [{name, path, duration, start, end}].
+    reason}. recordings: [{name, path, duration, start, end}]. unreadable: [{name, end, earliest}], the files ffprobe
+    can't read yet (still being copied, or broken): their names say when they ended, earliest is the soonest they can
+    have started. how: how the owner says which moment the mark means (how_to_say).
 
     It is placed only when exactly one moment has a recording and no other can still get one: a moment after the
-    newest recording may be in one not copied yet (G#6/G#7, Nov 30: a bare "1:15" was cut from 01:15 whenever a
-    recording covered it, even with one covering 13:15 too, and "00:40" under the evening's date line from the night
-    before). Two with a recording is "unsure": listed for the owner, who writes am/pm or a date line. One, with another
+    newest file may be in one not copied yet, and one that may be inside a file that can't be read yet may be in that
+    one (G#6/G#7, Nov 30: a bare "1:15" was cut from 01:15 whenever a recording covered it, even with one covering 13:15
+    too, and "00:40" under the evening's date line from the night before; GR#3: the files that can't be read were left
+    out of both). Two with a recording is "unsure": listed for the owner, who says which (how). One, with another
     still to come, waits. None waits for its recording (hint "copy")."""
+    how = how or "write am or pm (or the 24-hour time), or put that day's date line (YYYY-MM-DD) above it"
     if not times:
         return {"status": "unsure", "reason": "it is later than marks.txt was saved, so it can't be a moment you had "
                                               "played: check the date line above it"}
     hits = [(t, cover(t, recordings, precision)) for t in times]
     found = [(t, h) for t, h in hits if h]
     missing = [t for t, h in hits if not h]
-    newest = max((r["end"] for r in recordings), default=None)
+    newest = max([r["end"] for r in recordings] + [u["end"] for u in unreadable], default=None)
     later = [t for t in missing if newest is None or t > newest]
+
+    def inside(t):
+        """The file that can't be read yet that may hold moment t, or None."""
+        c0, c1 = clock_window(t, precision)
+        return next((u["name"] for u in unreadable if c0 < u["end"] and u["earliest"] < c1), None)
+    stuck = [(t, inside(t)) for t in missing if inside(t)]
     if len(found) > 1:
         return {"status": "unsure", "reason": "it can mean " + " or ".join(
             f"{when(t, precision)} (in {h['recording']['name']})" for t, h in found) + ", and each has a recording, so "
-            "it was not made: write am or pm (or the 24-hour time), or put that day's date line (YYYY-MM-DD) above it, "
-            "and run again"}
+            f"it was not made: {how}, and run again"}
+    if stuck:
+        return {"status": "waiting", "reason": "it can mean " + " or ".join(
+            [f"{when(t, precision)} (in {h['recording']['name']})" for t, h in found]
+            + [f"{when(t, precision)}, which may be in {name}, a file that can't be read yet (still being copied, or "
+               "broken)" for t, name in stuck]) + ": it waits until that file can be read (let the copy finish, or copy "
+            f"it again), then runs again by itself. To say which moment you mean now, {how}"}
     if found and later:
         t, h = found[0]
         return {"status": "waiting", "reason": f"it can mean {when(t, precision)} (in {h['recording']['name']}) or "
                 + " or ".join(when(x, precision) for x in later) + f", which is after your newest recording (it ends "
-                f"{newest:%Y-%m-%d %H:%M:%S}) and may not be copied yet: copy that recording and run again, or write am "
-                "or pm or a date line to say which"}
+                f"{newest:%Y-%m-%d %H:%M:%S}) and may not be copied yet: copy that recording and run again, or {how}"}
     if found:
         t, h = found[0]
         note = ""
@@ -622,6 +672,18 @@ def recordings(paths_list, tools, broken=None):
     return out
 
 
+def unreadable_files(broken, clips=()):
+    """[{name, end, earliest}] of the PS5 files ffprobe can't read yet: broken is [(name, why)] from the input folder,
+    clips the names of saved clips. A file's name says when it ended; when it started isn't known, so it may hold
+    anything up to MAX_FILE_S before that (GR#3)."""
+    out = []
+    for name in [n for n, _ in broken] + list(clips):
+        end = stamp_of(name)
+        if end is not None:
+            out.append({"name": name, "end": end, "earliest": end - timedelta(seconds=MAX_FILE_S)})
+    return out
+
+
 def next_number(day_dir):
     nums = [int(m.group(1)) for p in Path(day_dir).glob("*") if p.is_dir() for m in [re.match(r"^(\d+)-", p.name)] if m]
     return max(nums, default=0) + 1
@@ -641,11 +703,14 @@ def run(paths, now, tools, log=print):
     counts = {"rendered": 0, "failed": 0, "waiting": 0, "unsure": 0, "same": 0, "unreadable": 0}
     stamp = now.isoformat(timespec="seconds")
     broken = []                                     # [(file name, why)]: input files ffprobe can't read
+    unread_clips = []                               # saved clips ffprobe can't read
 
     def done(key, status, **fields):
         counts[status] += 1
-        set_entry(rec, key, status=status, day=today.isoformat(), last_try=stamp, **fields)
+        e = set_entry(rec, key, status=status, day=today.isoformat(), last_try=stamp, **fields)
         write_record(paths.record, rec)
+        if status != "rendered":                    # a short.mp4 left by a stopped run never looks finished (GR#1)
+            unfinished(e.get("folder"))
 
     # The saved clips
     items, clips, clip_recs = [], [], []
@@ -662,6 +727,8 @@ def run(paths, now, tools, log=print):
                                                              end) if end else None})
         if d is not None and end:
             clip_recs.append({"name": p.name, "path": str(p), "duration": d, "start": span_of(p.name, d)[0], "end": end})
+        if d is None:
+            unread_clips.append(p.name)
         if key not in todo([key], rec):
             continue
         if d is None:
@@ -685,7 +752,8 @@ def run(paths, now, tools, log=print):
             times = times_for(m, saved_at, rec, now)
             if recs is None:
                 recs = recordings(videos_in(paths.input), tools, broken) + clip_recs
-            at = place(times, recs, m["precision"])
+                unread = unreadable_files(broken, unread_clips)
+            at = place(times, recs, m["precision"], unread, how_to_say(m))
             if at.get("reason"):
                 done(m["key"], at.get("status", "waiting"), source=source, reason=at["reason"] + (
                     f". Copy that recording to {paths.input} and run the same command again" if at.get("hint") == "copy"
@@ -786,12 +854,18 @@ def run(paths, now, tools, log=print):
                       reason="the run stopped during its render; it is tried again by the next run", **base)
             write_record(paths.record, rec)
             got = tools.render(spec, folder, it["path"], tools.index_of(it["path"]))
-        except RunStop:
+        except BaseException as e:
+            if isinstance(e, Exception) and not isinstance(e, RunStop):   # one moment's surprise: listed, the run goes on
+                unfinished(folder)                        # a render can fail a check after writing it: never upload that
+                done(it["key"], "failed", reason=problem(e), **({"folder": str(folder)} if folder else {}), **made,
+                     **base)
+                continue
+            # Ctrl+C (or a stop of the whole run) during a render: the file it may have written never looks finished,
+            # and picks.md lists what is done and what stopped, before the stop goes on (GR#1, Nov 30)
+            unfinished(folder)
+            write_record(paths.record, rec)
+            write_picks(day_dir, rec, unreadable, now, paths, broken)
             raise
-        except Exception as e:                            # any one moment's surprise is listed, not the end of the run
-            unfinished(folder)                            # a render can fail a check after writing it: never upload that
-            done(it["key"], "failed", reason=problem(e), **({"folder": str(folder)} if folder else {}), **made, **base)
-            continue
         done(it["key"], "rendered", folder=str(folder), short=got["short"], captions=caps, star=star, title=title,
              seen=spec["what"], notes=spec["notes"], flags=got.get("flags", []), from_s=spec["from_s"],
              to_s=spec["to_s"], punchline_s=spec["punchline_s"], heard=[ln["text"] for ln in spec["heard"]],
@@ -852,10 +926,7 @@ def write_picks(day_dir, rec, unreadable, now, paths, broken=()):
                 "a mark in it waits until then" for name, why in broken]
     out += ["", "A moment that failed, is waiting or is unsure is tried again by the next run; one that was made is never "
             "made again (the record: `" + str(paths.record) + "`).", ""]
-    day_dir.mkdir(parents=True, exist_ok=True)
-    page = day_dir / "picks.md"
-    page.write_text("\n".join(out), encoding="utf-8")
-    return page
+    return index.write_text(day_dir / "picks.md", "\n".join(out))   # whole or not at all (GR#10)
 
 
 def main(args):

@@ -66,15 +66,21 @@ One line a moment: the clock time (IST, as the PS5 or your phone shows it) and a
     move it. A date line you write above a line that wasn't made yet **is** used by the next run (until Nov 30 it was
     ignored for good). A made line never changes.
   - A dated time later than marks.txt was saved is left out: it hadn't happened yet.
+  - **A date on the line itself** (since Nov 30, GR#2): `2026-11-29 00:40 bridge crash` is that day exactly, whatever
+    date line is above it. Use it when a time after midnight could be either night: picks.md gives you both lines to
+    pick from. Before, nothing could say "the date line's own day" for `00:40` as the first line under it.
 - **am / pm** (since Nov 30, G#7): `1:15 pm`, `1:15pm` and `13:15` are 13:15; `12:05 am` is 00:05; `12:30 pm` is 12:30 (these
   were read right before too). A time from 1:00 to 12:59 with neither (`1:15`, `11:47`) can be either half of the day.
 - **When a line can mean more than one moment** (`1:15`, or `00:40` as the first line under the evening's date line), every
   reading is looked for in the recordings:
   - exactly one has a recording, and no other can still get one: it is made from that one, and picks.md says how it was read;
-  - two or more have a recording: it is **not made** and is listed as **unsure** with both; write am/pm or the right date line
-    and run again (until Nov 30 the first reading with a recording was taken silently);
+  - two or more have a recording: it is **not made** and is listed as **unsure** with both; write am/pm, or the day on the
+    line itself, as picks.md says, and run again (until Nov 30 the first reading with a recording was taken silently);
   - one has a recording and another is after your newest recording (its recording may not be copied yet): it **waits**, and
-    picks.md says so. It is never cut from the night before just because tonight's recording isn't in `input` yet.
+    picks.md says so. It is never cut from the night before just because tonight's recording isn't in `input` yet;
+  - one has a recording and another may be inside a file that can't be read yet (below): it **waits** for that file
+    (GR#3, Nov 30: before, the file was left out, and a bare `1:15` was cut from 01:15 while 13:15's recording was still
+    being copied).
 - **The recording** must be in `C:\AI\gta\input`. A PS5 file name is the time the recording **ended** (when it was saved), in IST:
   checked on your files on Nov 28. Read as the start, three back-to-back pairs (`_014828`/`_015444`, `_022442`/`_023422`,
   `_035639`/`_040546`) would overlap by 450-600 s, and their frames at the overlap differ; read as the end, every gap between
@@ -85,7 +91,8 @@ One line a moment: the clock time (IST, as the PS5 or your phone shows it) and a
 - **A file that can't be read** (since Nov 30, G#8): a saved clip or a recording that ffprobe can't read (still being copied, or
   broken), or whose picture or sound stops more than 1 s before the part it needs (half copied), is listed in picks.md with the
   reason and tried again by the next run. The run goes on with everything else (until Nov 30 one such file ended the whole run, or
-  a half-copied clip was cut from whatever part was there). A mark in a recording that can't be read waits for it.
+  a half-copied clip was cut from whatever part was there). A mark in a recording that can't be read waits for it. Such a file's
+  name still says when it ended, so a mark up to 4 hours before that may be in it and waits too (GR#3).
 
 ### What `meme_short.py marked` does with each new clip or line
 
@@ -123,6 +130,9 @@ folder. Since Nov 30 (G#8):
 - the Short's folder is written to the record **before** its render starts, so a run stopped half way (Ctrl+C, a crash) is tried
   again in that same folder, and a `short.mp4` there that the record never called made is renamed `short.FAILED.mp4` first
   (before, the next run made the moment again in a new numbered folder, next to a finished-looking `short.mp4`);
+- since GR#1 (Nov 30): Ctrl+C during a render renames that `short.mp4` at once and writes picks.md before the run stops
+  (before, both waited for the next run). A moment that isn't made for any reason (its clip can't be read, its cut no longer
+  fits) has a `short.mp4` left in its folder renamed too. picks.md is written whole or not at all (GR#10);
 - only a problem with the whole run stops it with an ERROR: no Whisper in this Python, or the vision model not running. What is
   done stays done.
 

@@ -223,6 +223,22 @@ def opening_problems(run_log, plan):
     return out
 
 
+def hook_line_problems(run_log, resolved, plan):
+    """NOT READY reasons when line 1's own shots didn't all get on screen after the flash (GR#5, Nov 30). explainer.py
+    gives the flash its seconds first and line 1's other shots share what is left of the hook line; when the hook line
+    is no longer than the flash, they get no frames and are left out of the render without a word."""
+    lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
+    own = len(beats_of(lines[0])) - 1 if lines else 0
+    shown = [v for v in run_log.get("visuals") or [] if v.get("line") == 1 and not v.get("loop_tail")]
+    got = max(0, len(shown) - 1)
+    if got >= own:
+        return []
+    hook_s = sum(v["seconds"] for v in shown if isinstance(v.get("seconds"), (int, float)))
+    return [f"payoff first: line 1 has {own} shot(s) of its own after the flash, and {got} got on screen: the hook line "
+            f"is up {hook_s:.1f} s and the flash takes {plan['flash_s']:g} s of it. Give line 1 more words, fewer shots, "
+            "or a shorter flash (payoff_flash_s)"]
+
+
 SQUEEZED_S = 1.0                          # a hook-line shot shorter than this after the flash is warned about
 
 
@@ -747,7 +763,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     squeezed = squeezed_by_flash(run_log) if payoff["used"] else []
     if squeezed:
         run_log["payoff_first"]["squeezed"] = squeezed
-    (out / "log.json").write_text(json.dumps(run_log, indent=2, ensure_ascii=False), encoding="utf-8")
+    import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
+    index.write_text(out / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
     pacing = run_log["pacing"]
     notes = [w for w in run_log.get("warnings", [])]
     (out / "pacing.txt").write_text("\n".join([*pacing_lines(pacing), *(f"  WARNING: {w}" for w in notes)]) + "\n",
@@ -758,7 +775,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
                          f"{pacing['target_s'][1]} s (cut or add words, or change the speed, 1.1 at most)")
     not_ready += pacing["warnings"]
     if payoff["used"]:
-        not_ready += opening_problems(run_log, payoff)
+        not_ready += opening_problems(run_log, payoff) + hook_line_problems(run_log, result["resolved"], payoff)
     # Every picture on picks.jpg must get on screen. explainer.py gives each shot its time even when the loop ending
     # squeezes the last line (plan_slots), so a picture with none is a fault: the sheet marks it, the Short is NOT
     # READY, and the picture doesn't count as used. The loop ending's repeat of the first shot is not counted.
@@ -804,8 +821,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         numbers = opening_numbers(out / "short.mp4" if measure else out / "-", run_log,
                                   payoff.get("file"), payoff.get("at_s"))
         numbers.update({"payoff_first": run_log["payoff_first"], "ready": ready, "not_ready": not_ready})
-        (out / "opening.json").write_text(json.dumps(numbers, indent=1, ensure_ascii=False, default=str),
-                                          encoding="utf-8")
+        index.write_text(out / "opening.json", json.dumps(numbers, indent=1, ensure_ascii=False, default=str))
     log(f"Folder: {out}")
     for item in ("short.mp4", "script.json", "title.txt", "upload.txt", "claims.txt", "picks.jpg", "pacing.txt"):
         log(f"  {out / item}")
@@ -820,9 +836,10 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     return out, ready
 
 
-def compare_openings(before, after):
+def compare_openings(before, after, review_root=REVIEW_ROOT):
     """The two review renders' openings side by side (opening.json, and the before's log.json read again with the
     after's payoff, which the before's script doesn't mark), written to opening-compare.txt next to them."""
+    import index
     before, after = Path(before), Path(after)
     late = json.loads((after / "opening.json").read_text(encoding="utf-8"))
     mark = late.get("payoff_first") or {}
@@ -839,7 +856,7 @@ def compare_openings(before, after):
     lines += ["", f"READY (as a review render): {late.get('ready')}; NOT READY reasons of the after render: "
               + ("; ".join(late.get("not_ready") or []) or "none")]
     text = "\n".join(lines) + "\n"
-    (after.parent / f"{after.name.rsplit('-', 1)[0]}-opening-compare.txt").write_text(text, encoding="utf-8")
+    index.write_text(after.parent / f"{after.name.rsplit('-', 1)[0]}-opening-compare.txt", text)   # GR#10
     return text
 
 

@@ -1225,12 +1225,161 @@ def g8_a_render_that_breaks_any_way_leaves_no_finished_short_and_is_retried_in_i
         stopped = False
     except KeyboardInterrupt:
         stopped = True
-    second, third = quiet_run(paths2, now, tools2), quiet_run(paths2, now, tools2)
     day2 = paths2.out / "marked-2026-11-30"
+    # GR#9 (Nov 30): looked at right after the Ctrl+C, before any other run tidies up (the check ran twice more first, so
+    # it never saw the finished-looking short.mp4 the stopped run left, nor the missing picks.md: GR#1)
+    right_after = sorted(str(p.relative_to(day2)).replace("\\", "/") for p in day2.rglob("short*.mp4"))
+    page_after, state_after = picks_page(paths2), status_of(paths2, f"clip {a}")
+    after_ok = (not any(f.endswith("/short.mp4") for f in right_after)
+                and sum(f.endswith("/short.FAILED.mp4") for f in right_after) == 1
+                and a in page_after and "stopped" in page_after and state_after == "failed")
+    second, third = quiet_run(paths2, now, tools2), quiet_run(paths2, now, tools2)
     folders = sorted(p.name for p in day2.iterdir() if p.is_dir())
     finished = [p for p in day2.rglob("short.mp4")]
-    stop_ok = stopped and second["rendered"] == 1 and third["rendered"] == 0 and len(folders) == 1 and len(finished) == 1
-    return error_ok and stop_ok, (first, files, stopped, second, third, folders, finished)
+    stop_ok = (stopped and after_ok and second["rendered"] == 1 and third["rendered"] == 0 and len(folders) == 1
+               and len(finished) == 1)
+    return error_ok and stop_ok, (first, files, stopped, right_after, state_after, page_after[-600:], second, third,
+                                  folders, finished)
+
+
+@check
+def gr1_a_short_mp4_the_record_never_called_made_is_renamed_on_every_path():
+    """GR#1 (Gemini, Nov 30): a stopped run's short.mp4 was renamed short.FAILED.mp4 only when its moment reached the
+    render again. When the next run found its clip unreadable, or its cut no longer fitting, it was listed as failed and
+    skipped, and the finished-looking short.mp4 stayed in its folder. Now every moment not made has its folder's short.mp4
+    renamed, whatever stops it"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    a, b = gta("20261130010000"), gta("20261130011000")
+    paths = marked_paths(tmp)
+    day = paths.out / "marked-2026-11-30"
+    folders = {f: day / f"{n}-stopped" for n, f in enumerate((a, b), 1)}
+    for f, folder in folders.items():
+        (paths.clips / f).write_bytes(b"x")
+        folder.mkdir(parents=True)
+        (folder / "short.mp4").write_bytes(b"left by a run stopped during its render")
+    meme_marked.write_record(paths.record, {"items": [
+        {"key": f"clip {f}", "status": "failed", "day": "2026-11-30", "folder": str(folders[f]),
+         "reason": "the run stopped during its render; it is tried again by the next run"} for f in (a, b)]})
+    tools = Fragile({a: 60.0, b: 60.0}, {a: 50.0, b: 50.0}, unreadable={a}, dead={b})   # a: still copying; b: no cut
+    got = quiet_run(paths, now, tools)
+    left = {f: sorted(p.name for p in folders[f].iterdir()) for f in (a, b)}
+    return (got["failed"] == 2 and not tools.renders
+            and all(names == ["short.FAILED.mp4"] for names in left.values())), (got, left)
+
+
+@check
+def gr3_a_mark_that_may_be_in_a_file_that_cant_be_read_yet_waits_for_it():
+    """GR#3 (Gemini, Nov 30): place() worked out the newest recording, and what a missing reading could still be in, from
+    the files ffprobe could read only. A bare "1:15" with tonight's 01:15 in a readable recording and the afternoon's 13:15
+    in a recording still being copied (unreadable, and not the newest) was cut from 01:15 and marked made for good; the
+    same with the 13:15 moment in an unreadable saved clip. A file's name still says when it ended, so a reading that may
+    be inside an unreadable file now waits for it; once the file reads, the mark is unsure (two readings with a
+    recording) and the owner writes am or pm"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    afternoon, night = gta("20261129140000"), gta("20261130020000")      # 11-29 12:00-14:00; 11-30 00:00-02:00
+    clip = gta("20261129131530")                                         # a saved clip, 13:14:30-13:15:30
+    got = {}
+    for case in ("recording", "clip"):
+        paths = marked_paths(tmp / case)
+        (paths.input / night).write_bytes(b"x")
+        other = afternoon if case == "recording" else clip
+        ((paths.input if case == "recording" else paths.clips) / other).write_bytes(b"x")
+        tools = Fragile({afternoon: 7200.0, night: 7200.0, clip: 60.0},
+                        {afternoon: 4510.0, night: 4510.0, clip: 40.0}, unreadable={other})
+        write_marks(paths, "1:15:10 bank job\n", now)
+        first = quiet_run(paths, now, tools)
+        state, page = status_of(paths, "1:15:10 bank job"), picks_page(paths)
+        tools.unreadable.clear()
+        quiet_run(paths, now + timedelta(minutes=5), tools)
+        got[case] = (first["rendered"], [r[0] for r in tools.renders], state, other in page and "can't be read" in page,
+                     status_of(paths, "1:15:10 bank job"))
+    rec, cl = got["recording"], got["clip"]
+    return (rec[0] == 0 and rec[1] == [] and rec[2] == "waiting" and rec[3] and rec[4] == "unsure"
+            and cl[0] == 0 and night not in cl[1] and cl[2] == "waiting" and cl[3]), got
+
+
+@check
+def gr2_a_mark_can_name_its_own_day_and_the_waiting_text_says_how():
+    """GR#2 (Gemini, Nov 30), partly: "00:40" as the first line under a date line can be that day or the next (G#6: the
+    owner writes the evening's date when starting), and with only one of them copied it waits, until a later recording
+    is copied. Gemini's fix (the next day only after an evening line) would cut that "00:40" from the night before again
+    (G#6). What was missing is a way to say which day: the waiting text told the owner to write am/pm or a date line,
+    which can't settle it. Now a date on the line itself ("2026-11-29 00:40:10 bridge crash") is that day exactly, under
+    any date line, and the waiting text gives that line"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    durations, spikes = {NIGHT_BEFORE: 3600.0, TONIGHT: 7200.0}, {NIGHT_BEFORE: 2410.0, TONIGHT: 6010.0}  # 00:40:10
+    got = {}
+    for case, text, files in (("waiting", "2026-11-29\n00:40:10 bridge crash\n", (NIGHT_BEFORE,)),
+                              ("before", "2026-11-29 00:40:10 bridge crash\n", (NIGHT_BEFORE, TONIGHT)),
+                              ("tonight", "2026-11-30 12:40:10 am bridge crash\n", (NIGHT_BEFORE, TONIGHT)),
+                              ("under", "2026-11-28\n23:30:10 jump\n2026-11-29 00:40:10 bridge crash\n",
+                               (NIGHT_BEFORE, TONIGHT))):
+        paths = marked_paths(tmp / case)
+        for f in files:
+            (paths.input / f).write_bytes(b"x")
+        write_marks(paths, text, now)
+        tools = Stand(durations, spikes)
+        quiet_run(paths, now, tools)
+        key = text.strip().splitlines()[-1]
+        got[case] = ([r[0] for r in tools.renders], status_of(paths, key), picks_page(paths))
+    return (got["waiting"][0] == [] and got["waiting"][1] == "waiting"
+            and "2026-11-29 00:40:10 bridge crash" in got["waiting"][2]
+            and got["before"][0] == [NIGHT_BEFORE] and got["before"][1] == "rendered"
+            and got["tonight"][0] == [TONIGHT] and got["tonight"][1] == "rendered"
+            and got["under"][0] == [NIGHT_BEFORE] and got["under"][1] == "rendered"), {
+        k: (v[0], v[1], v[2][v[2].find("## Not made"):][:400]) for k, v in got.items()}
+
+
+@check
+def gr10_picks_md_is_never_left_half_written():
+    """GR#10 (Gemini, Nov 30): picks.md was written in place, so a run that broke off while writing it (a full disk, the
+    window closed) left half a list. It is written whole beside it and swapped in: a write that breaks off half way leaves
+    the last whole picks.md"""
+    import pathlib
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    a = gta("20261130010000")
+    paths = marked_paths(tmp)
+    (paths.clips / a).write_bytes(b"x")
+    tools = Stand({a: 60.0}, {a: 50.0})
+    quiet_run(paths, now, tools)
+    whole = picks_page(paths)
+    real_write = pathlib.Path.write_text
+
+    def half(self, text, *args, **kwargs):
+        if self.name == "picks.md":
+            real_write(self, text[:len(text) // 2], *args, **kwargs)
+            raise OSError("the disk is full")
+        return real_write(self, text, *args, **kwargs)
+    real_replace = os.replace
+    pathlib.Path.write_text = half
+    try:
+        try:
+            quiet_run(paths, now + timedelta(minutes=5), tools)
+            broke = "no error"
+        except OSError as e:
+            broke = str(e)
+        after_half = picks_page(paths)
+
+        def refuse(src, dst, *args, **kwargs):
+            if Path(dst).name == "picks.md":
+                raise OSError("the disk is full")
+            return real_replace(src, dst, *args, **kwargs)
+        os.replace = refuse
+        try:
+            quiet_run(paths, now + timedelta(minutes=10), tools)
+        except OSError:
+            pass
+        after_refused = picks_page(paths)
+    finally:
+        pathlib.Path.write_text = real_write
+        os.replace = real_replace
+    complete = (lambda page: page.rstrip().endswith("`).") and "## Made (1)" in page)
+    return complete(whole) and complete(after_half) and complete(after_refused), (broke, after_half[-200:],
+                                                                                   after_refused[-200:])
 
 
 @check
