@@ -73,6 +73,11 @@ def quiet(*a):
     pass
 
 
+# Stand-ins for the 10 s wait and the read of a file's end (R2#5): the files here are a few made-up bytes, not videos.
+# r2_5_... checks that production gets the real ones.
+FAST = {"tail": lambda path, duration: None, "sleep": lambda seconds: None}
+
+
 @check
 def the_nov30_files_sort_into_recordings_and_unsure_and_none_is_guessed():
     """The 11 files of Nov 30: none lies inside another's time, so nothing is a clip by that; the 5 that are exactly 3, 5,
@@ -80,7 +85,8 @@ def the_nov30_files_sort_into_recordings_and_unsure_and_none_is_guessed():
     other 6 (1:33-10:55, not a saved length) are recordings, like the 33 already in input"""
     with tempfile.TemporaryDirectory() as tmp:
         src = stick(tmp, NOV30)
-        s = import_ps5.run(src, root=Path(tmp) / "gta", probe=lengths(NOV30), free=lambda r: 100 * 1024 ** 3, log=quiet)
+        s = import_ps5.run(src, root=Path(tmp) / "gta", **FAST, probe=lengths(NOV30), free=lambda r: 100 * 1024 ** 3,
+                           log=quiet)
         got = {kind: sorted(line.split(" (")[0] for line in s[kind]) for kind in ("clip", "recording", "unsure")}
         placed = {kind: sorted(p.name for p in (Path(tmp) / "gta" / folder).iterdir())
                   for kind, folder in (("clip", "marked"), ("recording", "input"), ("unsure", "import-unsure"))
@@ -109,7 +115,8 @@ def a_clip_is_inside_a_recording_or_a_short_saved_length():
         (Path(tmp) / "gta" / "input").mkdir(parents=True)
         (Path(tmp) / "gta" / "input" / known).write_bytes(b"old")
         table = {**files, known: 1800.0, gta("20261130115500"): 120.0}   # 11:53-11:55, inside the known one
-        s = import_ps5.run(src, root=Path(tmp) / "gta", probe=lengths(table), free=lambda r: 100 * 1024 ** 3, log=quiet)
+        s = import_ps5.run(src, root=Path(tmp) / "gta", **FAST, probe=lengths(table), free=lambda r: 100 * 1024 ** 3,
+                           log=quiet)
     kind = {line.split(" (")[0]: k for k in ("clip", "recording", "unsure") for line in s[k]}
     return (kind == {gta("20261130131254"): "recording", gta("20261130130500"): "clip", gta("20261130140000"): "clip",
                      gta("20261130141500"): "recording", gta("20261130141000"): "clip", gta("20261130150000"): "unsure",
@@ -132,9 +139,9 @@ def it_never_changes_the_stick_and_copies_each_file_once():
         src = stick(tmp, files, extra=["CREATE/Screenshots/x/shot.jpg"])
         before = snapshot(src)
         root = Path(tmp) / "gta"
-        first = import_ps5.run(src, root=root, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
+        first = import_ps5.run(src, root=root, **FAST, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
         (root / "marked" / gta("20261130130500")).unlink()        # the owner moved it on, or deleted it
-        second = import_ps5.run(src, root=root, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
+        second = import_ps5.run(src, root=root, **FAST, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
         after = snapshot(src)
         rec = json.loads((root / "import_record.json").read_text(encoding="utf-8"))
         copied = (root / "input" / gta("20261130131254")).read_bytes() == (Path(src) / "CREATE" / "Video Clips" /
@@ -150,8 +157,8 @@ def it_never_changes_the_stick_and_copies_each_file_once():
             return real_write(self, text, *args, **kwargs)
         pathlib.Path.write_text = half
         try:
-            import_ps5.run(src, root=root, probe=lengths({**files, third: 29.9}), free=lambda r: 100 * 1024 ** 3,
-                           log=quiet)
+            import_ps5.run(src, root=root, **FAST, probe=lengths({**files, third: 29.9}),
+                           free=lambda r: 100 * 1024 ** 3, log=quiet)
             broke = "no error"
         except (OSError, import_ps5.ImportStop) as e:
             broke = str(e)
@@ -183,7 +190,8 @@ def a_half_copied_file_is_never_seen_under_its_real_name():
         src = stick(tmp, files)
         root = Path(tmp) / "gta"
         try:
-            import_ps5.run(src, root=root, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, copy=breaks, log=quiet)
+            import_ps5.run(src, root=root, **FAST, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, copy=breaks,
+                           log=quiet)
             stopped = False
         except KeyboardInterrupt:
             stopped = True
@@ -197,7 +205,7 @@ def a_half_copied_file_is_never_seen_under_its_real_name():
         seen = (meme_marked.videos_in(root / "input") + meme_marked.videos_in(root / "marked")
                 + bank.new_recordings(root / "input", root / "library"))
         lone.unlink()
-        again = import_ps5.run(src, root=root, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
+        again = import_ps5.run(src, root=root, **FAST, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
         whole = (root / "input" / gta("20261130131254")).stat().st_size
     return (stopped and calls == [gta("20261130131254") + import_ps5.TEMP_SUFFIX] and left == [] and rec["files"] == []
             and seen == [] and Path(lone.name).suffix.lower() not in index.VIDEO_EXTS
@@ -213,14 +221,14 @@ def it_checks_the_free_space_first_and_never_writes_over_a_file():
         src = stick(tmp, files)
         root = Path(tmp) / "gta"
         try:
-            import_ps5.run(src, root=root, probe=lengths(files), free=lambda r: 1024 ** 3, log=quiet)
+            import_ps5.run(src, root=root, **FAST, probe=lengths(files), free=lambda r: 1024 ** 3, log=quiet)
             full = "copied"
         except import_ps5.ImportStop as e:
             full = str(e)
         nothing = not (root / "input").exists() or not any((root / "input").iterdir())
         (root / "input").mkdir(parents=True, exist_ok=True)
         (root / "input" / gta("20261130132425")).write_bytes(b"the owner's own copy")
-        s = import_ps5.run(src, root=root, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
+        s = import_ps5.run(src, root=root, **FAST, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
         kept = (root / "input" / gta("20261130132425")).read_bytes()
     return ("GB free" in full and nothing and len(s["recording"]) == 1 and len(s["already_there"]) == 1
             and kept == b"the owner's own copy"), (full, s)
@@ -247,12 +255,12 @@ def it_finds_the_stick_by_its_ps5_folder_and_a_damaged_record_stops_it():
         files = {gta("20261130131254"): 655.8}
         src = stick(tmp, files)
         root = t / "gta"
-        dry = import_ps5.run(src, root=root, probe=lengths(files), free=lambda r: 0, dry_run=True, log=quiet)
+        dry = import_ps5.run(src, root=root, **FAST, probe=lengths(files), free=lambda r: 0, dry_run=True, log=quiet)
         dry_clean = not (root / "input").exists() and not (root / "import_record.json").exists()
         root.mkdir(parents=True, exist_ok=True)
         (root / "import_record.json").write_text("{not json", encoding="utf-8")
         try:
-            import_ps5.run(src, root=root, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
+            import_ps5.run(src, root=root, **FAST, probe=lengths(files), free=lambda r: 100 * 1024 ** 3, log=quiet)
             damaged = "copied"
         except index.StateError as e:
             damaged = str(e)
@@ -277,7 +285,7 @@ def r2_4_two_videos_with_one_name_are_listed_never_copied_and_never_skipped_for_
         twin.parent.mkdir(parents=True)
         twin.write_bytes(b"z" * 300)
         root = Path(tmp) / "gta"
-        kw = dict(root=root, probe=lengths(table), free=lambda r: 100 * 1024 ** 3, log=quiet)
+        kw = dict(root=root, **FAST, probe=lengths(table), free=lambda r: 100 * 1024 ** 3, log=quiet)
         runs = []
         for _ in range(2):
             try:
@@ -302,6 +310,68 @@ def r2_4_two_videos_with_one_name_are_listed_never_copied_and_never_skipped_for_
           and [line.split(" (")[0] for line in first["recording"]] == [other]
           and second.get("copied_before") == [other] and recopied)
     return ok, (first, second, placed, again)
+
+
+def media(folder, name, seconds=4.0):
+    """A real tiny VP9 .webm with sound, as the PS5 records (made with ffmpeg)."""
+    import subprocess
+    out = Path(folder) / name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=s=160x90:r=30:d={seconds}", "-f",
+                    "lavfi", "-i", f"sine=f=440:d={seconds}", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-g", "30",
+                    "-c:a", "libopus", "-shortest", str(out)], check=True, capture_output=True)
+    return out
+
+
+@check
+def r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed():
+    """R2#5 (Gemini's second review, Nov 30): a file still being copied INTO the stick's folder (Explorer gives it its
+    whole size first and fills it in order) could be copied half empty and recorded as done for good; and one file's
+    OSError ended the whole import. Now a file is copied only when its size and modified time have stayed the same for
+    10 s (one wait for the whole run) and its picture decodes near its end (ffprobe); a file that fails either is listed
+    and left for the next run, never recorded. A copy that fails with an OSError is listed and the import goes on (Ctrl+C
+    still stops it). The production defaults are the real 10 s wait and the real ffprobe read, which tells a whole video
+    from the same video with its end still zeros"""
+    import inspect
+    import time
+    growing, half, breaks, fine = (gta("20261130131254"), gta("20261130132425"), gta("20261130133000"),
+                                   gta("20261130134500"))
+    table = {growing: 655.8, half: 112.7, breaks: 310.5, fine: 400.2}
+    with tempfile.TemporaryDirectory() as tmp:
+        src = stick(tmp, list(table))
+        clips = Path(src) / "CREATE" / "Video Clips" / "Grand Theft Auto VI"
+        root = Path(tmp) / "gta"
+        waits = []
+
+        def wait(seconds):                 # the copy into the stick's folder goes on during the wait
+            waits.append(seconds)
+            with open(clips / growing, "ab") as f:
+                f.write(b"more")
+
+        def copy(a, b):
+            if Path(a).name == breaks:
+                raise OSError("the stick was pulled out")
+            shutil.copyfile(a, b)
+        tail = lambda path, d: "its picture stops at 50.1 s of 112.7 s" if Path(path).name == half else None
+        s = import_ps5.run(src, root=root, probe=lengths(table), tail=tail, sleep=wait, copy=copy,
+                           free=lambda r: 100 * 1024 ** 3, log=quiet)
+        rec = [e["name"] for e in import_ps5.read_record(root / "import_record.json")["files"]]
+        again = import_ps5.run(src, root=root, probe=lengths(table), tail=lambda p, d: None, sleep=lambda x: None,
+                               free=lambda r: 100 * 1024 ** 3, log=quiet)
+        whole = media(Path(tmp) / "real", "whole.webm")
+        size = whole.stat().st_size
+        filling = Path(tmp) / "real" / "filling.webm"
+        filling.write_bytes(whole.read_bytes()[:size * 2 // 5] + bytes(size - size * 2 // 5))
+        d = import_ps5.probe(whole)
+        real = (import_ps5.tail_read(whole, d), import_ps5.tail_read(filling, d))
+    defaults = inspect.signature(import_ps5.run).parameters
+    return (rec == [fine] and [line.split(" (")[0] for line in s["recording"]] == [fine] and waits == [10.0]
+            and any(growing in x for x in s["still_writing"]) and any(half in x and "50.1" in x for x in s["unreadable"])
+            and any(breaks in x and "pulled out" in x for x in s["failed"])
+            and sorted(line.split(" (")[0] for line in again["recording"]) == sorted([growing, half, breaks])
+            and real[0] is None and isinstance(real[1], str)
+            and defaults["sleep"].default is time.sleep and defaults["tail"].default is import_ps5.tail_read
+            and import_ps5.SETTLE_S == 10.0), (s, rec, waits, again, real)
 
 
 def main():

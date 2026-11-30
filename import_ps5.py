@@ -36,6 +36,7 @@ import shutil
 import string
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -77,6 +78,47 @@ def probe(path):
         return float(done.stdout.strip())
     except ValueError:
         raise ValueError(f"ffprobe can't read its length ({done.stderr.strip()[:200] or 'no answer'})") from None
+
+
+SETTLE_S = 10.0           # a file is copied only when its size and modified time stayed the same this long (R2#5)
+TAIL_S = 3.0              # ...and its picture decodes in its last this many seconds,
+TAIL_END_S = 1.5          # up to this close to its end
+TAIL_TIMEOUT_S = 300.0    # ffprobe gives up after this (a 2-minute VP9 file reads in 0.2 s)
+
+
+def tail_read(path, duration):
+    """None when the file's picture decodes in its last TAIL_S seconds, to within TAIL_END_S of its end; else why not
+    (R2#5, Nov 30). Explorer gives a file its whole size when a copy starts and fills it in order, so a file still being
+    copied (or copied half) has its length in its header and only zeros at its end: its size alone can't tell."""
+    import json
+    at = max(0.0, float(duration) - TAIL_S)
+    try:
+        done = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-read_intervals", f"{at:.3f}%",
+                               "-show_entries", "frame=best_effort_timestamp_time:format=start_time", "-of", "json",
+                               str(path)], capture_output=True, text=True, timeout=TAIL_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return f"ffprobe couldn't read its last {TAIL_S:g} s in {TAIL_TIMEOUT_S:g} s"
+    try:
+        got = json.loads(done.stdout or "{}")
+    except ValueError:
+        got = {}
+    times = []
+    for frame in got.get("frames") or []:
+        try:
+            times.append(float(frame.get("best_effort_timestamp_time")))
+        except (TypeError, ValueError):
+            pass
+    try:
+        start = float((got.get("format") or {}).get("start_time") or 0.0)
+    except ValueError:
+        start = 0.0
+    end = start + float(duration)
+    if not times:
+        return (f"no picture decodes in its last {TAIL_S:g} s ({done.stderr.strip()[:120] or 'nothing read'}): still "
+                "being copied, or copied half?")
+    if max(times) < end - TAIL_END_S:
+        return f"its picture stops at {max(times) - start:.1f} s of {duration:.1f} s: still being copied, or copied half?"
+    return None
 
 
 def drive_roots():
@@ -191,8 +233,14 @@ def copy_whole(src, dest, copy=shutil.copyfile):
     return dest
 
 
-def run(src, root=ROOT, record_path=None, dry_run=False, probe=probe, free=None, copy=shutil.copyfile, log=print):
-    """Copy what is new under src to root's marked, input and import-unsure folders. Returns the summary dict."""
+def run(src, root=ROOT, record_path=None, dry_run=False, probe=probe, free=None, copy=shutil.copyfile, log=print,
+        tail=tail_read, sleep=time.sleep, settle_s=SETTLE_S):
+    """Copy what is new under src to root's marked, input and import-unsure folders. Returns the summary dict.
+
+    A new file is copied only when its size and modified time stayed the same for settle_s (one wait for the whole run)
+    and tail() reads its picture near its end (R2#5, Nov 30: a file still being copied into the stick's folder could be
+    copied half empty and recorded as done). One that fails either is listed and left for the next run. One file's
+    OSError (a failed copy, a file that vanished) is listed and the import goes on; Ctrl+C still stops it."""
     src, root = Path(src), Path(root)
     if not src.is_dir():
         raise ImportStop(f"{src} is not a folder")
@@ -205,8 +253,8 @@ def run(src, root=ROOT, record_path=None, dry_run=False, probe=probe, free=None,
     done_names = {e.get("name") for e in rec["files"] if e.get("size") is None}
     videos, pictures, others = scan(src)
     summary = {"clip": [], "recording": [], "unsure": [], "copied_before": [], "already_there": [], "unreadable": [],
-               "not_ps5": [], "duplicates": [], "screenshots": len(pictures), "other_files": len(others), "bytes": 0,
-               "dry_run": dry_run}
+               "not_ps5": [], "duplicates": [], "still_writing": [], "failed": [], "screenshots": len(pictures),
+               "other_files": len(others), "bytes": 0, "dry_run": dry_run}
     # Two videos with one name in different folders can't both go where they go (R2#4: the second copy stopped the
     # whole import with FileExistsError, and the record then skipped it for good): neither is copied, both are listed,
     # every run, until one is moved off the stick or copied by hand
@@ -219,24 +267,49 @@ def run(src, root=ROOT, record_path=None, dry_run=False, probe=probe, free=None,
         summary["duplicates"].append(f"{n}: {len(by_name[n])} files have this name (in " + ", ".join(
             str(p.parent) for p in by_name[n]) + "), so neither is copied: copy the one you want by hand, or move the "
             "other off the stick, and run again")
-    new = []
+    failed = lambda name, e: summary["failed"].append(f"{name}: {type(e).__name__}: {e}")
+    waiting = []                                         # [(file, (size, modified time))]: new, not looked at yet
     for v in videos:
         if v.name.endswith(TEMP_SUFFIX) or v.name in twins:
             continue
-        if (v.name, v.stat().st_size) in done or v.name in done_names:
+        try:
+            st = v.stat()
+        except OSError as e:
+            failed(v.name, e)
+            continue
+        if (v.name, st.st_size) in done or v.name in done_names:
             summary["copied_before"].append(v.name)
             continue
         there = next((d / v.name for d in dests.values() if (d / v.name).exists()), None)
         if there is not None:
             summary["already_there"].append(f"{v.name} (in {there.parent})")
             continue
+        waiting.append((v, (st.st_size, st.st_mtime_ns)))
+    if waiting:                                          # one wait for them all, not one each
+        log(f"  {len(waiting)} new file(s): waiting {settle_s:g} s to see that none is still being written ...")
+        sleep(settle_s)
+    new = []
+    for v, before in waiting:
+        try:
+            st = v.stat()
+        except OSError as e:
+            failed(v.name, e)
+            continue
+        if (st.st_size, st.st_mtime_ns) != before:
+            summary["still_writing"].append(f"{v.name}: it changed in the last {settle_s:g} s, so it is still being "
+                                            "written there: not copied; run again when that copy has finished")
+            continue
         end = stamp_of(v.name)
         try:
             duration = probe(v)
+            why = tail(v, duration)
         except (ValueError, OSError) as e:
             summary["unreadable"].append(f"{v.name}: {e}")
             continue
-        item = {"name": v.name, "path": v, "size": v.stat().st_size, "duration": duration}
+        if why:
+            summary["unreadable"].append(f"{v.name}: {why}")
+            continue
+        item = {"name": v.name, "path": v, "size": st.st_size, "duration": duration}
         if end is None:
             summary["not_ps5"].append(v.name)
             item.update(kind="unsure", why="its name has no PS5 time (..._YYYYMMDDHHMMSS), so it can't be placed")
@@ -269,11 +342,21 @@ def run(src, root=ROOT, record_path=None, dry_run=False, probe=probe, free=None,
         if not dry_run:
             dest.parent.mkdir(parents=True, exist_ok=True)
             log(f"  copying {f['name']} to {dest.parent} ...")
-            copy_whole(f["path"], dest, copy)
+            try:
+                copy_whole(f["path"], dest, copy)
+            except OSError as e:                             # listed; the rest go on (R2#5). Ctrl+C is not an OSError
+                summary["failed"].append(f"{f['name']}: the copy failed ({type(e).__name__}: {e}); nothing is left "
+                                         "under its name, and the next run tries it again")
+                continue
             rec["files"].append({"name": f["name"], "size": f["size"], "duration_s": round(f["duration"], 3),
                                  "kind": f["kind"], "why": f["why"], "to": str(dest), "from": str(f["path"]),
                                  "copied": datetime.now().isoformat(timespec="seconds")})
-            index.write_json(record_path, rec)              # after each file: a stop half way loses nothing
+            try:
+                index.write_json(record_path, rec)          # after each file: a stop half way loses nothing
+            except OSError as e:
+                raise ImportStop(f"{f['name']} was copied to {dest.parent}, but {record_path.name} can't be written "
+                                 f"({type(e).__name__}: {e}), so nothing more is copied; the record as it was is still "
+                                 "whole") from None
         summary["bytes"] += f["size"]
         summary[f["kind"]].append(line)
     return summary
@@ -298,6 +381,11 @@ def report(s, root=ROOT, log=print):
         f"{len(s['not_ps5'])} without a PS5 name")
     for x in s["already_there"] + s["unreadable"]:
         log(f"  - {x}")
+    for key, title in (("still_writing", "Not copied yet, still being written"), ("failed", "Failed, tried again next run")):
+        if s.get(key):
+            log(f"{title} ({len(s[key])}):")
+            for x in s[key]:
+                log(f"  - {x}")
     if s.get("duplicates"):
         log(f"Not copied, two files with one name ({len(s['duplicates'])}):")
         for x in s["duplicates"]:
