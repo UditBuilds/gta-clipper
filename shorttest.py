@@ -1993,6 +1993,25 @@ def r2_8_only_a_file_in_input_is_a_recording_and_a_cut_must_name_one_plainly():
             and all(got[k][0] is None and got[k][1] is None and "_sources.json" in str(got[k][2]) for k in refused)), got
 
 
+@check
+def r2_13_the_closing_shot_knows_one_recording_spelled_two_ways():
+    """R2#13 (Gemini's second review, Nov 30): closing_shot compared the last shot's file with the payoff's without the
+    root the script's paths start from, so the same recording spelled "input/..." in one shot and as a whole path in
+    the other was two files: no closing shot was added, and the Short failed later (the last shot repeats the flash).
+    check_script now passes the root through, and the closing shot is added"""
+    with tempfile.TemporaryDirectory() as tmp:
+        whole = str(Path(tmp) / "gta" / GAME)                 # gameplay_run's root is <tmp>\\gta
+        gym = payoff_script()
+        gym["lines"][-1]["beats"] = [{"beat": "full", "file": whole, "at": "0:14.5", "focus": 0.88}]
+        visuals = payoff_visuals()[:4] + [
+            {"line": 7, "source": f"{whole}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 2.0, "start_s": 33.0},
+            {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.5, "start_s": 35.0,
+             "fill": "play"}]
+        run = gameplay_run(Path(tmp), script=gym, visuals=visuals, log_extra={"word_times": WORDS})
+    last = run["rendered"][0]["lines"][-1]["beats"][-1] if run["rendered"] else {}
+    return run["ready"] and last.get("follows") is True and last.get("at") == "16.500", (run["error"], run["why"], last)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

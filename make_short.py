@@ -208,17 +208,19 @@ def payoff_plan(script):
             "closing_s": float(closing_s), "beat": beat}
 
 
-def closing_shot(script, plan):
+def closing_shot(script, plan, root=None):
     """The closing shot the tool adds when the script ends on the payoff (D2, the owner, Nov 30), or None. The script ends
     on the payoff when its last shot is the marked payoff, or footage of the same file that starts inside the payoff:
     from the payoff shot's own "at" to the end of the flash's seconds (the gym's last shot, 18:28.6, is the notice
     itself). The closing shot is plan["closing_s"] (1.0-2.0 s) of the same recording, running on from where that last
     shot stops ("follows") and never before the flash's seconds end, so the loop runs from it into the flash. Its seconds
-    are checked after the render like every other shot's (closing_problems, gameplay_checks)."""
+    are checked after the render like every other shot's (closing_problems, gameplay_checks). root: where the script's
+    paths start, so one recording spelled two ways is one file (R2#13, Nov 30: "input/..." and its whole path were two,
+    and no closing shot was added)."""
     lines = script.get("lines") if isinstance(script.get("lines"), list) else []
     beats = beats_of(lines[-1]) if lines else []
     last = beats[-1] if beats and isinstance(beats[-1], dict) else None
-    if last is None or footage_path(last.get("file")) != footage_path(plan["file"]):
+    if last is None or footage_path(last.get("file"), root) != footage_path(plan["file"], root):
         return None
     at = seconds_at(last.get("at")) if last.get("at") is not None else None
     if last is not plan["beat"] and not (at is not None and plan["beat_at_s"] - 0.05 <= at < plan["at_s"] + plan["flash_s"]):
@@ -367,7 +369,7 @@ def squeezed_by_flash(run_log):
             "line fewer shots" for v in own if isinstance(v.get("seconds"), (int, float)) and v["seconds"] < SQUEEZED_S]
 
 
-def check_script(script, facts, tags, recent=None, allow_weak=False, today=None, allow_stale=False):
+def check_script(script, facts, tags, recent=None, allow_weak=False, today=None, allow_stale=False, root=None):
     """Every check that needs no render. Returns a dict: problems, warnings, claims, picks, resolved (the script
     explainer.py gets: its own settings and nothing else, every query now a file), stale (the time-sensitive facts it
     uses that were checked more than 3 days before today: a problem, or only a warning with allow_stale)."""
@@ -410,7 +412,7 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
         if isinstance(first.get(key), list):
             first[key] = [dict(payoff["flash"])] + list(first[key])
             resolved["loop_ending"] = False
-            closing = closing_shot(script, payoff)       # the script ends on the payoff: the tool closes it (D2)
+            closing = closing_shot(script, payoff, root)  # the script ends on the payoff: the tool closes it (D2)
             tail = lines[-1] if isinstance(lines[-1], dict) else {}
             tail_key = "beats" if "beats" in tail else "visuals"
             if closing and isinstance(tail.get(tail_key), list):
@@ -916,7 +918,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         today = today or date.today().isoformat()
         name = f"{folder_date or today}-{slug_of(str(script.get('title', '')))}"
         result = check_script(script, facts, tags, picker.recent_files(picker.load_used(used_log), name), allow_weak,
-                              today, allow_stale)
+                              today, allow_stale, root)
     except (facts_file.FactsError, tag_media.TagError, picker.PickError) as e:
         raise ShortError(str(e)) from None
     if not tags:
