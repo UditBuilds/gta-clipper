@@ -58,7 +58,7 @@ SUITES = [
     suite("banktest", ".venv", 73),
     suite("memetest", ".venv", 61),
     suite("indextest", ".venv", 50),
-    suite("shorttest", ".venv", 55),
+    suite("shorttest", ".venv", 56),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings

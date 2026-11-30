@@ -1499,6 +1499,26 @@ def a_payoff_first_render_that_does_not_open_on_the_payoff_is_not_ready():
 
 
 @check
+def the_flash_can_frame_the_result_and_the_last_shot_never_repeats_it():
+    """Nov 30: the result can sit at the side of the frame (the gym's "+11%" notice is at the right): "payoff_focus" frames
+    the flash there. And the loop must never run payoff into payoff: a Short whose last shot shows any of the flash's
+    seconds of the same footage is NOT READY (the gym's posted last shot, 18:28.6, is the notice itself)"""
+    framed = payoff_script(dict(PAYOFF_BEAT, payoff_focus=0.88))
+    repeat = payoff_visuals()
+    repeat[-1] = dict(repeat[-1], seconds=1.5)
+    repeat.append({"line": 7, "source": f"{GAME}@0:15.0", "source_start_s": 15.0, "seconds": 1.5, "start_s": 34.5})
+    with tempfile.TemporaryDirectory() as tmp:
+        run = gameplay_run(Path(tmp) / "framed", script=framed, visuals=payoff_visuals(), log_extra={"word_times": WORDS})
+        looped = gameplay_run(Path(tmp) / "looped", script=payoff_script(), visuals=repeat,
+                              log_extra={"word_times": WORDS})
+        bad = short_run(Path(tmp) / "bad", payoff_script(dict(PAYOFF_BEAT, payoff_focus="middle-ish")))
+    first = run["rendered"][0]["lines"][0]["beats"][0] if run["rendered"] else {}
+    return (run["ready"] and first.get("focus") == 0.88 and '"payoff' not in json.dumps(run["rendered"][0])
+            and not looped["ready"] and "last shot" in looped["why"] and "0:15" in looped["why"]
+            and bad["error"] and "payoff_focus" in bad["error"]), (first, looped["why"], bad["error"])
+
+
+@check
 def the_opening_flash_is_checked_like_every_other_second_of_footage():
     """Nov 30: the flash at 0:00 is the owner's footage like any shot: posted footage in it, or blood in it (the Short's
     first 7 s), makes the Short NOT READY; nothing about payoff first skips a check"""
