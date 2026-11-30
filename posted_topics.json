@@ -38,6 +38,7 @@
   {"name": "red pickup traffic crash", "type": "crash", "posted": "2026-11-26", "added": "2026-11-26T22:01:45", "rules": [{"term": ["crash"], "words": ["red", "pickup", "traffic"]}, {"all_words": ["red", "pickup", "traffic"]}]},
   {"name": "Rob a GTA 6 Pawn Shop With ZERO Stars", "type": "robbery", "posted": "2026-11-28", "added": "2026-11-28T22:46:26", "rules": [{"all_words": ["pawn", "shop"]}]},
   {"name": "Jason did not wait for the bridge", "type": "meme", "posted": "2026-11-30", "added": "2026-11-29T15:35:11", "rules": [{"all_words": ["jason", "wait", "bridge"]}]},
-  {"name": "You Can ACTUALLY Work Out in GTA 6", "type": "discovery", "posted": "2026-11-30", "added": "2026-11-30T17:48:50", "rules": [{"all_words": ["gym"]}]}
+  {"name": "You Can ACTUALLY Work Out in GTA 6", "type": "discovery", "posted": "2026-11-30", "added": "2026-11-30T17:48:50", "rules": [{"all_words": ["gym"]}]},
+  {"name": "He picked the wrong lady to bother", "type": "meme", "posted": "2026-11-30", "added": "2026-11-30T23:08:47", "rules": [{"all_words": ["lady"]}]}
  ]
 }
