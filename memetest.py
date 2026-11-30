@@ -1367,6 +1367,49 @@ def r2_11_a_file_that_cant_be_read_says_which_folder_it_is_in_and_what_to_do():
 
 
 @check
+def r2_12_an_index_that_cant_be_read_is_an_error_never_not_indexed():
+    """R2#12 (Gemini's second review, Nov 30): marked mode's index_of and meme_short's source_and_index read index.json
+    with index.read_json, which gives None for a file that is there but can't be read, so a damaged index was taken as
+    "not indexed" and its cutscene, menu and phone labels were never checked (only the safety question and a NOT INDEXED
+    flag); load_index crashed with a bare JSON error. Now an index that isn't there is "not indexed", and one that is there
+    and can't be read is index.StateError (make_short.read_index): marked mode lists that moment as failed with the reason
+    and never renders it"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    stem = "Grand Theft Auto VI_20261130010000"
+    lib = tmp / "library"
+    (lib / stem).mkdir(parents=True)
+    (lib / stem / "index.json").write_text('{"video": {"path": "x', encoding="utf-8")
+    paths = marked_paths(tmp)
+    (paths.clips / f"{stem}.webm").write_bytes(b"x")
+    got = {}
+    real_lib = index.LIBRARY
+    index.LIBRARY = lib
+    try:
+        for case, call in (("source_and_index", lambda: meme_short.source_and_index(stem, lib=lib, folders=[paths.clips])),
+                           ("load_index", lambda: meme_short.load_index(stem)),
+                           ("index_of", lambda: meme_marked.Tools(log=lambda *a: None).index_of(paths.clips / f"{stem}.webm"))):
+            try:
+                out = call()
+                got[case] = f"read as {type(out).__name__}"
+            except index.StateError as e:
+                got[case] = f"StateError: {e}"
+            except Exception as e:
+                got[case] = f"{type(e).__name__}: {e}"
+
+        class Indexed(Stand):
+            def index_of(self, path):
+                return meme_marked.Tools.index_of(self, path)
+        tools = Indexed({f"{stem}.webm": 60.0}, {f"{stem}.webm": 50.0})
+        quiet_run(paths, datetime(2026, 11, 30, 9, 0), tools)
+    finally:
+        index.LIBRARY = real_lib
+    made = meme_marked.read_record(paths.record)["items"]
+    return (all(v.startswith("StateError") and "can't be read" in v for v in got.values()) and tools.renders == []
+            and len(made) == 1 and made[0]["status"] == "failed" and "can't be read" in made[0].get("reason", "")), (
+        got, tools.renders, made)
+
+
+@check
 def gr2_a_mark_can_name_its_own_day_and_the_waiting_text_says_how():
     """GR#2 (Gemini, Nov 30), partly: "00:40" as the first line under a date line can be that day or the next (G#6: the
     owner writes the evening's date when starting), and with only one of them copied it waits, until a later recording

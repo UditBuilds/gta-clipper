@@ -638,9 +638,11 @@ class Tools:
 
     def index_of(self, path):
         """The library's index of this file when there is one for it; else a bare one (not indexed: the safety
-        question alone checks it)."""
+        question alone checks it). One that is there and can't be read is an index.StateError, never "not indexed"
+        (R2#12, Nov 30: its cutscene, menu and phone labels went unchecked); the run lists that moment as failed."""
+        import make_short
         stem = Path(path).stem
-        idx = index.read_json(index.LIBRARY / stem / "index.json")
+        idx = make_short.read_index(index.LIBRARY / stem / "index.json")
         if idx and Path(idx.get("video", {}).get("path", "")).resolve() == Path(path).resolve():
             return idx
         return {"video": {"stem": stem, "path": str(path)}, "profile": {"name": "gta6" if "VI_" in stem else "gta5"},
