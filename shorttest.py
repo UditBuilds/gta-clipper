@@ -1703,6 +1703,21 @@ def gr6_the_last_shot_check_matches_whole_paths_and_both_halves_of_a_compare():
 
 
 @check
+def a_compares_bottom_card_counts_as_on_screen():
+    """Found re-rendering the cops Short for GR#11 (Nov 30): a compare's bottom picture was looked for at the top card's
+    start, so it "never got on screen" and the Short was NOT READY (hud_2icons.mp4, in the first cops review render
+    too). With each card's start in the log ("halves", GR#6), both cards count"""
+    pick = {"line": 3, "shot": 3, "file": None, "path": "shorts/_samples/x/bottom.mp4", "at": "1.0"}
+    top = {"line": 3, "shot": 3, "file": None, "path": "shorts/_samples/x/top.mp4", "at": "3.0"}
+    halves = [{"source": "shorts/_samples/x/top.mp4@3.0", "start_s": 3.0},
+              {"source": "shorts/_samples/x/bottom.mp4@1.0", "start_s": 1.0}]
+    visual = {"line": 3, "source": "compare: top.mp4 / bottom.mp4", "source_start_s": 3.0, "seconds": 2.0, "halves": halves}
+    wrong = dict(visual, halves=[halves[0], dict(halves[1], start_s=4.0)])
+    return (make_short.pick_visuals(pick, [visual]) == [visual] and make_short.pick_visuals(top, [visual]) == [visual]
+            and make_short.pick_visuals(pick, [wrong]) == []), (make_short.pick_visuals(pick, [visual]),)
+
+
+@check
 def gr7_a_hook_line_with_no_shots_is_a_script_problem_not_a_crash():
     """GR#7 (Gemini, Nov 30): with a payoff marked, the flash goes first in line 1's shots; a line 1 with no "beats" (or
     "beats": null) crashed check_script with a KeyError or TypeError instead of saying what is wrong. It is now a problem

@@ -32,15 +32,59 @@ The menu names below were written from memory, not checked on a console: each st
 1. Right after the funny moment, press the **Create** button, choose **Save recent gameplay**, then **Save short video clip** and
    **the last 30 seconds** (1 minute is fine too). **(check on your PS5)** The clip ends just after the moment; the tool looks for
    the moment in the clip's last 25 s.
-2. After playing: open the **Media Gallery**, select the saved clips, **... > Copy to USB drive**. **(check on your PS5)**
-3. On the laptop, copy **only those clips** into `C:\AI\gta\marked\`. Full recordings sit in the same folder on the stick
-   (`PS5\CREATE\Video Clips\<game>` **(check on your PS5)**) with the same kind of name, so the easy way is a stick with only
-   the saved clips on it (select just them in step 2), then:
+2. After playing: open the **Media Gallery**, select the saved clips and recordings, **... > Copy to USB drive**. **(check
+   on your PS5)**
+3. On the laptop, plug in the stick and run **one command**: it copies what is new, each file where it goes.
    ```powershell
-   Copy-Item "E:\PS5\CREATE\Video Clips\*\*.webm" C:\AI\gta\marked\     # E: = the stick, with only the saved clips on it
+   .\.venv\Scripts\python.exe import_ps5.py                          # finds the stick: the drive with a PS5 folder
+   .\.venv\Scripts\python.exe import_ps5.py --from C:\AI\gta\usb-drop # or a folder you copied the PS5 folder into
+   .\.venv\Scripts\python.exe import_ps5.py --dry-run                # only says what it would copy where
    ```
-   Full recordings still go to `C:\AI\gta\input` as before. A full recording put in `marked` would give a junk Short of its last
-   25 s: move it to `input`.
+   A full recording put in `marked` would give a junk Short of its last 25 s, so anything it can't tell goes to
+   `C:\AI\gta\import-unsure\` and is listed; nothing reads that folder until you move each file to `marked` or `input`.
+
+### The import (`import_ps5.py`, Nov 30)
+
+- **Where each file goes:**
+  - saved clips to `C:\AI\gta\marked`;
+  - recordings to `C:\AI\gta\input`;
+  - anything it can't tell to `C:\AI\gta\import-unsure`, listed with the reason, never guessed.
+- **It only reads the stick** (or `--from`): it never deletes, renames or changes a file there. A check takes every
+  file's name, size, time and SHA-256 before and after.
+- **Copied once:** what it copied is kept in `C:\AI\gta\import_record.json`, written whole or not at all. A file copied
+  before is skipped, even after you moved it on. A damaged record stops it before anything is copied.
+- **Never half a file:** each file is copied as `<name>.importing` and renamed when the copy is whole (its size matches).
+  Marked mode, bank.py, index.py and /launch read `.webm`, `.mp4`, `.mkv` and `.mov` only, so they never see a copy in
+  progress.
+- **Never written over:** a file already in `input`, `marked` or `import-unsure` is skipped.
+- **Space first:** it checks there is room for everything, plus 2 GB, before copying anything.
+- Screenshots and other files are skipped and counted. The summary lists clips, recordings, unsure, skipped and GB.
+
+**How it tells a saved clip from a recording.** Measured on the 11 files of Nov 30 (`C:\AI\gta\usb-drop`) and the 33
+already in `input`:
+
+- The 11 lasted 1:33.7, 1:52.7, 2:04.9, 3:00.0, 4:59.6, 8:09.7, 8:42.8, 10:55.8, 15:00.0 (twice) and 30:00.0.
+- None lies inside another's time, or inside a recording in `input`: none was saved while recording.
+- Five sit within 0.35 s of 3, 5, 15, 15 and 30 minutes: the lengths "Save recent gameplay" saves. A recording that
+  stopped at a length limit would look the same.
+- None of the 33 recordings in `input` (0:40-29:14) is within 0.35 s of those lengths. The one 15 s file there (the
+  14.9 s `.mp4` of Nov 19) fits a "Save short video clip".
+
+So:
+
+1. a file whose time lies inside a longer file's time is a **clip** (saved while recording);
+2. a file 15, 30 or 60 s long (within 0.5 s) is a **clip**;
+3. a file that holds another file's time is a **recording**;
+4. a file 3, 5, 15, 30 or 60 min long is **unsure**: a saved clip, or a recording at its limit (3 min is in the list
+   because a 3:00.0 file came off the stick; it is not checked against the PS5's menu);
+5. any other file up to 61 s is **unsure** (a short recording, or a clip of a part-full buffer);
+6. any other file is a **recording**.
+
+On Nov 30 that made 6 recordings, 5 unsure and no clips. The names are the time each file was saved (its end), clips
+too, as far as these files can show. Read as start times, `_125610` (15:00) would hold `_130044`, but their frames at
+the same moment differ (dusk on a city street, and night with a "Turn Right" prompt). Read as end times, no two of the
+11 overlap. No saved clip inside a recording came off the stick yet, so that case is checked only on made-up files
+(`importtest.py`).
 
 ### Way 2: write the time in `C:\AI\gta\marks.txt` (when you are recording anyway)
 

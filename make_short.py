@@ -496,7 +496,11 @@ def pick_visuals(pick, visuals):
     at = seconds_at(pick.get("at"))
     if at is None:
         return mine
+    # A compare's cards each have their own start (log.json's "halves", Nov 30): its bottom card was read by the top
+    # card's start, so it never "got on screen" (the cops Short's hud_2icons.mp4)
     return [v for v in mine if isinstance(v.get("source_start_s"), (int, float)) and abs(v["source_start_s"] - at) < 0.05
+            or any(name in str(h.get("source", "")) and isinstance(h.get("start_s"), (int, float))
+                   and abs(h["start_s"] - at) < 0.05 for h in v.get("halves") or [])
             or name not in str(v.get("source", ""))]
 
 
