@@ -171,7 +171,7 @@ meme rule 2 measured: the picture change of the busiest 0.2 s of second 1, again
 The real pairs' numbers come from run.ps1.
 
 **The gym, re-rendered with D2 (Nov 30, after the gym Short's footage was locked as posted):**
-`C:\AI\gtaeview6-11-30\payoff-first\gym-after-d2`, from `examples/payoff-first/gym-after.json` unchanged.
+`C:\AI\gta\review\2026-11-30\payoff-first\gym-after-d2`, from `examples/payoff-first/gym-after.json` unchanged.
 
 - **The closing shot:** the tool added 1.5 s of `_123932` at 1110.633-1112.133 s. That runs on from the last shot
   (18:28.6 = 1108.6 s, up 2.033 s) and starts after the flash's seconds (1108.6-1110.6). On the frames, the camera pans
