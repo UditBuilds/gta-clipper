@@ -35,6 +35,7 @@ Needs .venv-tts (it renders with explainer.py); the checks themselves are standa
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -634,32 +635,48 @@ def first_stretches(run_log, files, first_s=FIRST_S):
 
 
 CUT_SOURCES = "_sources.json"             # beside clips cut from a recording: {"<file>": {"recording", "from_s"}}
-STAMPED = re.compile(r"_\d{14}$")         # a PS5 file name: ..._YYYYMMDDHHMMSS
 
 
 def footage_origin(f, root=GTA_ROOT):
     """Which recording a footage file's seconds are, and from where (GR#11, Nov 30): (stem, from_s, None) for a recording
-    itself (from_s 0: a PS5 file, ..._YYYYMMDDHHMMSS, or anything in input\\) or for a cut listed in the _sources.json
-    beside it; (None, None, why) for a cut that isn't listed. Until Nov 30 a cut (shorts\\_samples\\heat-zoom\\
-    hud_stars_go.mp4) was checked under its own name, which no lock names, so posted footage in it passed."""
-    p = Path(f)
-    norm = str(f).replace("\\", "/").lower()
-    if STAMPED.search(p.stem) or norm.startswith("input/") or "/input/" in norm:
+    itself (from_s 0) or for a cut listed in the _sources.json beside it; (None, None, why) for anything else. Until Nov
+    30 a cut (shorts\\_samples\\heat-zoom\\hud_stars_go.mp4) was checked under its own name, which no lock names, so
+    posted footage in it passed.
+
+    A recording is a file directly in root's input folder, whatever the spelling (R2#8, Nov 30: any name ending in
+    _<14 digits>, a saved clip in marked\\ too, or any folder called "input" was taken as a whole recording from 0 s).
+    In _sources.json, "recording" is the recording's file name in input (a ".webm" or other video ending is taken off; a
+    folder or ".." is refused) and "from_s" a real second from 0 up; anything else is not a place (R2#8: written with
+    ".webm", a folder, a negative or NaN second, every lock check missed it)."""
+    p = Path(str(f))
+    full = p if p.is_absolute() else Path(root) / p
+    same = lambda a, b: os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
+    if same(full.parent, Path(root) / "input"):
         return p.stem, 0.0, None
-    side = (p.parent if p.is_absolute() else Path(root) / p.parent) / CUT_SOURCES
-    how = (f"add it to {side} as {{\"{p.name}\": {{\"recording\": \"<the recording's file name, no .webm>\", \"from_s\": "
-           "<the recording's second where the cut starts>}}")
+    side = full.parent / CUT_SOURCES
+    how = (f"add it to {side} as {{\"{p.name}\": {{\"recording\": \"<the recording's file name in input, no folder>\", "
+           "\"from_s\": <the recording's second where the cut starts>}}")
     try:
         listed = json.loads(side.read_text(encoding="utf-8")).get(p.name)
     except FileNotFoundError:
         listed = None
     except (OSError, ValueError, AttributeError) as e:
         return None, None, f"{f}: {side} can't be read ({type(e).__name__}), so which recording it was cut from isn't known"
-    if (isinstance(listed, dict) and isinstance(listed.get("recording"), str) and listed["recording"].strip()
-            and isinstance(listed.get("from_s"), (int, float)) and not isinstance(listed["from_s"], bool)):
-        return listed["recording"].strip(), float(listed["from_s"]), None
-    return None, None, (f"{f} is a cut of one of your recordings, and which one isn't written down, so the footage locks "
-                        f"(posted or rejected), the index and the bank's never-shown list can't be checked on it: {how}")
+    if listed is None:
+        return None, None, (f"{f} is not one of your recordings in {Path(root) / 'input'}, and which recording it was cut "
+                            f"from isn't written down, so the footage locks (posted or rejected), the index and the "
+                            f"bank's never-shown list can't be checked on it: {how}")
+    rec = listed.get("recording") if isinstance(listed, dict) else None
+    from_s = listed.get("from_s") if isinstance(listed, dict) else None
+    name = rec.strip() if isinstance(rec, str) else ""
+    if Path(name).suffix.lower() in VIDEO_EXTS:
+        name = name[:-len(Path(name).suffix)]
+    if (not name or any(c in name for c in "/\\:") or name.strip(".") == ""
+            or isinstance(from_s, bool) or not isinstance(from_s, (int, float)) or not math.isfinite(from_s)
+            or from_s < 0):
+        return None, None, (f"{f}: {side} lists it as {json.dumps(listed)}, which isn't a place in a recording, so its "
+                            f"footage locks can't be checked: {how}, a second from 0 up")
+    return name, float(from_s), None
 
 
 def read_index(path):

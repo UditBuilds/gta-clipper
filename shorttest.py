@@ -1945,6 +1945,38 @@ def r2_3_the_closing_shot_never_takes_the_last_lines_own_shots_off_screen():
         bad["why"], good["why"], closing)
 
 
+@check
+def r2_8_only_a_file_in_input_is_a_recording_and_a_cut_must_name_one_plainly():
+    """R2#8 (Gemini's second review, Nov 30): footage_origin failed open. Any file whose name ends in _<14 digits> (a saved
+    clip in marked\\, a cut someone named that way), or any file in a folder called "input" anywhere, was taken as a whole
+    recording from 0.0 s, so a clip's seconds were checked as the recording's first seconds. And _sources.json's
+    "recording" was used as written: with ".webm" or a folder in it, or a negative or NaN "from_s", every lock check
+    missed. Now only a file directly in root's input folder is a recording (any spelling of that folder); "recording" is
+    a file name in input (".webm" and the like are taken off; a folder or ".." is refused) and "from_s" a real second
+    from 0 up. Anything else is NOT READY, as a cut that isn't listed"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "gta"
+        side = root / "shorts" / "_samples" / "x"
+        side.mkdir(parents=True)
+        (side / "_sources.json").write_text(json.dumps({
+            "ext.mp4": {"recording": f"{GAME_STEM}.webm", "from_s": 5.0},
+            "path.mp4": {"recording": f"input/{GAME_STEM}", "from_s": 5.0},
+            "back.mp4": {"recording": f"..\\{GAME_STEM}", "from_s": 5.0},
+            "neg.mp4": {"recording": GAME_STEM, "from_s": -2.0},
+            "nan.mp4": {"recording": GAME_STEM, "from_s": float("nan")},
+            "good.mp4": {"recording": GAME_STEM, "from_s": 5.0}}), encoding="utf-8")
+        origin = lambda f: make_short.footage_origin(f, root)
+        got = {"input": origin(f"input/{GAME_STEM}.mp4"), "input, whole path": origin(str(root / "input" / f"{GAME_STEM}.mp4")),
+               "Input": origin(f"Input\\{GAME_STEM}.mp4"), "a stamped clip in marked": origin(f"marked/{GAME_STEM}.mp4"),
+               "another input folder": origin("shorts/old/input/clip.mp4"),
+               **{k: origin(f"shorts/_samples/x/{k}.mp4") for k in ("ext", "path", "back", "neg", "nan", "good")}}
+    plain = (GAME_STEM, 0.0, None)
+    refused = ("a stamped clip in marked", "another input folder", "path", "back", "neg", "nan")
+    return (got["input"] == got["input, whole path"] == got["Input"] == plain
+            and got["ext"] == got["good"] == (GAME_STEM, 5.0, None)
+            and all(got[k][0] is None and got[k][1] is None and "_sources.json" in str(got[k][2]) for k in refused)), got
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
