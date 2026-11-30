@@ -267,15 +267,22 @@ def footage_path(text, root=None):
     return os.path.normcase(os.path.normpath(str(path)))
 
 
-def shown_pieces(visual, root=None):
-    """[(path, start_s)] of the footage one log entry put on screen: its own, each card of a compare (log.json's
-    "halves", GR#6), or the footage blurred behind a text card."""
+def shown_sources(visual):
+    """[(name, start_s)] of the footage one log entry put on screen, each name as the log spells it (its "@<at>" left
+    off): its own, each card of a compare (log.json's "halves", GR#6), or the footage blurred behind a text card. The
+    names keep their spelling, so a lock's stem is never taken from footage_path's lower-cased one (R2#1)."""
     if visual.get("halves"):
-        return [(footage_path(h.get("source"), root), h.get("start_s")) for h in visual["halves"]]
-    own = footage_path(visual.get("source"), root)
-    if own is None and visual.get("behind"):
-        return [(footage_path(visual["behind"], root), visual.get("source_start_s"))]
+        return [(str(h.get("source") or "").split("@")[0].strip(), h.get("start_s")) for h in visual["halves"]]
+    own = str(visual.get("source") or "").split("@")[0].strip()
+    if Path(own).suffix.lower() not in VIDEO_EXTS and visual.get("behind"):
+        return [(str(visual["behind"]).split("@")[0].strip(), visual.get("source_start_s"))]
     return [(own, visual.get("source_start_s"))]
+
+
+def shown_pieces(visual, root=None):
+    """[(path, start_s)] of the footage one log entry put on screen (shown_sources), each path normalised by
+    footage_path: for matching only."""
+    return [(footage_path(name, root), a) for name, a in shown_sources(visual)]
 
 
 def opening_problems(run_log, plan, root=None):

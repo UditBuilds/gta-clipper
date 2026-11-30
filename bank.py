@@ -1241,25 +1241,45 @@ def type_of_short(folder, entry):
     return launch.plain_type(launch.moment_type(pick)) if pick else None
 
 
-def narrated_entry(folder):
+def narrated_entry(folder, root=None):
     """A Short make_short.py (or footage_short.py) made, which has no render.json: {"title", "shown"} from its own log.json,
-    where every video piece it showed is listed (source file, source_start_s, seconds; the loop tail too), and so is the
-    footage blurred behind a text card (kind "card", "behind": "<recording>@<t>", its own source_start_s; G#3c, Nov 29:
-    it was left out). Pictures are not footage, and neither is Rockstar's media (a rockstar/....mp4 loop was locked as if
-    it were a recording). None when the folder has no such log (Nov 28: the robbery Short could not be marked posted)."""
+    every piece of the owner's footage it put on screen in its recording's seconds, as make_short.py recorded them at
+    the render (R2#1, Nov 30): a video shot (the loop tail too), each card of a compare ("halves"), the footage blurred
+    behind a text card ("behind"; G#3c, Nov 29), and a cut of a recording as that recording, shifted by the
+    _sources.json beside it (make_short.footage_origin; root is where the script's paths start, C:\\AI\\gta). Until R2#1
+    a cut was locked under its own name at its own seconds, which no lock names, and a compare's cards not at all.
+    Pictures are not footage, and neither is Rockstar's media. A piece that can't be placed (a cut _sources.json doesn't
+    list, a compare from before its cards were named, a video with no seconds) is a BankError: nothing is locked from a
+    guess. None when the folder has no such log (Nov 28: the robbery Short could not be marked posted)."""
+    import make_short                   # imports what this module does; not at the top
+    root = Path(root or make_short.GTA_ROOT)
     log_ = index.read_json(Path(folder) / "log.json") or {}
-    shown = []
+    shown, unknown = [], []
+    gameplay = lambda name: (Path(name).suffix.lower() in VIDEO_SUFFIXES and not name.replace("\\", "/").lower()
+                             .startswith("rockstar/") and "/rockstar/" not in name.replace("\\", "/").lower())
     for v in log_.get("visuals") or []:
-        if not isinstance(v, dict) or v.get("source_start_s") is None or not v.get("seconds"):
+        seconds = v.get("seconds") if isinstance(v, dict) else None
+        if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds <= 0:
             continue
-        src = v.get("source") if v.get("kind") == "video" else v.get("behind")
-        name = str(src or "").split("@")[0].strip()
-        plain = name.replace("\\", "/").lower()
-        if (not name or Path(name).suffix.lower() not in VIDEO_SUFFIXES
-                or plain.startswith("rockstar/") or "/rockstar/" in plain):
+        if v.get("kind") == "compare" and not v.get("halves"):
+            names = [n.strip() for n in str(v.get("source", "")).replace("compare:", "", 1).split(" / ")]
+            if any(gameplay(n) for n in names):
+                unknown.append(f"line {v.get('line')}: a compare of {' and '.join(names)} from before Nov 30, whose log "
+                               "doesn't say which seconds of each card got on screen")
             continue
-        a = float(v["source_start_s"])
-        shown.append([Path(name).stem, a, round(a + float(v["seconds"]), 3)])
+        for name, a in make_short.shown_sources(v):
+            if not name or not gameplay(name):
+                continue
+            stem, shift, why = make_short.footage_origin(name, root)
+            if why:
+                unknown.append(why)
+            elif not isinstance(a, (int, float)) or isinstance(a, bool):
+                unknown.append(f"line {v.get('line')}: {name}: its log doesn't say which seconds of it got on screen")
+            else:                        # make_short.gameplay_checks' own sums, so the spans are the ones it recorded
+                shown.append([stem, round(a + shift, 3), round(round(a + seconds, 3) + shift, 3)])
+    if unknown:
+        raise BankError(f"{folder}: what it showed can't all be locked, so nothing was changed: " + "; ".join(
+            dict.fromkeys(unknown)))
     return {"title": log_.get("title"), "shown": shown} if shown else None
 
 
@@ -1305,7 +1325,7 @@ def own_entry(shorts_dir, folder):
 
 
 def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shorts_dir=None, bank_dir=None,
-                posted_file=None, log=log_line):
+                posted_file=None, log=log_line, root=None):
     """The owner posted a Short of this moment (a bank id, or a finished Short's folder): its footage is locked
     (_used_footage.json, status "posted") and its topic is added to posted_topics.json, as the M24 entry was by hand.
     By id: when /launch made a Short of the moment, all that Short showed is locked (a Short shows more than the moment:
@@ -1334,7 +1354,7 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         log_ = index.read_json(folder.parent / launch.RENDER_LOG) or {}
         e = next((x for x in log_.get("shorts", []) if x.get("folder") and Path(x["folder"]).name == folder.name), None)
         if e is None:
-            e = narrated_entry(folder) or meme_entry(folder)
+            e = narrated_entry(folder, root) or meme_entry(folder)
         if e is None or not e.get("shown"):
             raise BankError(f"no moment in the bank has the id {what!r}, and it is not a finished Short's folder")
         entry_name, old = own_entry(shorts_dir, folder)

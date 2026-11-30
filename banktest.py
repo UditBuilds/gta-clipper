@@ -871,6 +871,66 @@ def a_narrated_short_locks_the_gameplay_behind_its_cards_and_never_rockstar_loop
 
 
 @check
+def r2_1_posting_a_narrated_short_locks_every_piece_it_showed_as_its_recording():
+    """R2#1 (Gemini's second review, Nov 30): posting a make_short.py Short replaced its "rendered" entry (make_short saved
+    every piece in its recording's seconds, a cut's shifted by _sources.json) with what narrated_entry read from log.json:
+    a cut under its own stem at its own seconds ("cut" 1.6-4.033, which no lock names) and nothing of a compare's two
+    cards. So the posted footage stayed free. Every piece on screen is now locked as the recording it is from: a cut
+    through make_short.footage_origin, each card of a compare ("halves"), the footage behind a text card; never Rockstar's
+    media. A piece that can't be placed (a cut _sources.json doesn't list, a compare from before its cards were named)
+    stops the posting before anything is written"""
+    rec = "Grand Theft Auto VI_20261101120000"
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        cuts = Path(tmp) / "gta" / "shorts" / "_samples" / "heat"
+        cuts.mkdir(parents=True)
+        (cuts / "_sources.json").write_text(json.dumps({"cut.mp4": {"recording": rec, "from_s": 390.0}}), encoding="utf-8")
+        cut, other = str(cuts / "cut.mp4"), str(cuts / "not_listed.mp4")
+        visuals = [
+            {"line": 1, "kind": "video", "source": f"input/{rec}.webm@0:10.0, focus 0.5", "source_start_s": 10.0,
+             "seconds": 1.6},
+            {"line": 2, "kind": "video", "source": f"{cut}@1.6", "source_start_s": 1.6, "seconds": 2.433},
+            {"line": 3, "kind": "compare", "source": "compare: GTAV.jpg / cut.mp4", "source_start_s": None,
+             "seconds": 2.0, "halves": [{"source": "rockstar/x/GTAV.jpg", "start_s": None},
+                                        {"source": f"{cut}@4.0", "start_s": 4.0}]},
+            {"line": 4, "kind": "compare", "source": f"compare: {rec}.webm / cut.mp4", "source_start_s": 20.0,
+             "seconds": 1.5, "halves": [{"source": f"input/{rec}.webm@20.0", "start_s": 20.0},
+                                        {"source": f"{cut}@0.5", "start_s": 0.5}]},
+            {"line": 5, "kind": "card", "source": "card:STARS", "behind": f"{cut}@6.0", "source_start_s": 6.0,
+             "seconds": 1.0},
+            {"line": 6, "kind": "video", "source": "rockstar/GTAVI_Trailers/t.mp4@1.0", "source_start_s": 1.0,
+             "seconds": 2.0}]
+        expect = sorted([[rec, 10.0, 11.6], [rec, 391.6, 394.033], [rec, 394.0, 396.0], [rec, 20.0, 21.5],
+                         [rec, 390.5, 392.0], [rec, 396.0, 397.0]])
+        folder = shorts / "2026-11-30-a-cops-short"
+        folder.mkdir(parents=True)
+        (folder / "log.json").write_text(json.dumps({"title": "A cops Short", "visuals": visuals}), encoding="utf-8")
+        footage_short.save_used(shorts, folder.name, expect, "rendered")      # what make_short recorded at its render
+        bank.mark_posted(str(folder), kind="discovery", **kw)
+        posted = next(e for e in footage_short.load_used(shorts)["shorts"] if e["name"] == folder.name)
+        refused = {}
+        for case, bad in (("unlisted cut", {"line": 7, "kind": "video", "source": f"{other}@1.0", "source_start_s": 1.0,
+                                            "seconds": 1.0}),
+                          ("old compare", {"line": 7, "kind": "compare", "source": "compare: GTAV.jpg / cut.mp4",
+                                           "source_start_s": None, "seconds": 1.0})):
+            late = shorts / f"2026-11-30-{case.replace(' ', '-')}"
+            late.mkdir()
+            (late / "log.json").write_text(json.dumps({"title": f"A Short {case}", "visuals": visuals[:1] + [bad]}),
+                                           encoding="utf-8")
+            files = [shorts / footage_short.USED_FOOTAGE, Path(kw["posted_file"])]
+            before = [f.read_bytes() for f in files]
+            try:
+                bank.mark_posted(str(late), kind="discovery", **kw)
+                refused[case] = "posted"
+            except bank.BankError as e:
+                refused[case] = str(e)
+            refused[case + " untouched"] = [f.read_bytes() for f in files] == before
+    return (posted["status"] == "posted" and sorted(posted["spans"]) == expect
+            and "_sources.json" in refused["unlisted cut"] and "compare" in refused["old compare"]
+            and refused["unlisted cut untouched"] and refused["old compare untouched"]), (posted, refused)
+
+
+@check
 def posting_a_folder_turns_its_own_entry_posted_and_adds_no_second_key():
     """G#3c: footage_short.py and make_short.py record a READY Short as "rendered" under its folder's name, but posting the
     folder wrote a new "<folder>@shorts" entry, so the same Short had two keys. Posting now turns its own entry (the bare
