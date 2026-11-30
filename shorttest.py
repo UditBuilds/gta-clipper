@@ -1287,7 +1287,8 @@ def gameplay_run(tmp, segments=None, used=None, never=(), checker=None, hear=Non
                 "start_s": 34.5}]
     checker = checker if checker is not None else GameChecker()
     run = short_run(tmp, script, visuals=visuals,
-                    checker=(lambda game: checker) if isinstance(checker, GameChecker) else checker,
+                    checker=(None if checker == "default" else (lambda game: checker) if isinstance(checker, GameChecker)
+                             else checker),
                     hear=hear or (lambda path: {"words": 40, "early": [], "later": []}), library_dir=lib, bank_file=bank,
                     **more)
     run["used"] = json.loads((tmp / "shorts" / "_used_footage.json").read_text(encoding="utf-8")) \
@@ -1516,6 +1517,53 @@ def the_flash_can_frame_the_result_and_the_last_shot_never_repeats_it():
     return (run["ready"] and first.get("focus") == 0.88 and '"payoff' not in json.dumps(run["rendered"][0])
             and not looped["ready"] and "last shot" in looped["why"] and "0:15" in looped["why"]
             and bad["error"] and "payoff_focus" in bad["error"]), (first, looped["why"], bad["error"])
+
+
+@check
+def a_review_render_keeps_its_safety_answers_in_its_own_folder():
+    """Nov 30 (found before the PR): the safety question caches its new answers where it is told, and make_short's own
+    default is the library's cache (C:\\AI\\gta\\library\\_cache). A review render must write nothing outside its
+    folder, so its answers are cached in <folder>\\_safety_cache; a real render keeps the library's cache"""
+    import safety
+    made = []
+
+    class Spy(GameChecker):
+        def __init__(self, game, cache_dir, log=print, **kw):
+            super().__init__()
+            made.append(Path(cache_dir))
+    real = safety.Checker
+    safety.Checker = Spy
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            review = gameplay_run(t / "review", script=payoff_script(), visuals=payoff_visuals(),
+                                  log_extra={"word_times": WORDS}, checker="default", review_dir=t / "rv" / "x-after",
+                                  review_root=t / "rv", measure=False)
+            plain = gameplay_run(t / "plain", script=payoff_script(), visuals=payoff_visuals(),
+                                 log_extra={"word_times": WORDS}, checker="default")
+            folder = (t / "rv" / "x-after").resolve()
+            text = (folder / "NOT-POSTABLE.txt").read_text(encoding="utf-8")
+    finally:
+        safety.Checker = real
+    return (review["ready"] and plain["ready"] and len(made) == 2 and made[0] == folder / "_safety_cache"
+            and made[1] == t / "plain" / "library" / "_cache" and "_safety_cache" in text), (made, review["lines"][-1:])
+
+
+@check
+def a_hook_line_squeezed_by_the_flash_is_warned_about_not_stopped():
+    """Nov 30: the flash takes 2 s of the hook line, so a short hook line with two shots of its own leaves each under
+    1 s (the gym: about 0.6 s, too short to read its card). That is a visible WARNING and a log.json note, not NOT READY:
+    the author's fix is fewer shots in line 1"""
+    squeezed = payoff_visuals()
+    squeezed[1] = dict(squeezed[1], seconds=0.6)
+    with tempfile.TemporaryDirectory() as tmp:
+        run = gameplay_run(Path(tmp) / "squeezed", script=payoff_script(), visuals=squeezed, log_extra={"word_times": WORDS})
+        note = json.loads((run["out"] / "log.json").read_text(encoding="utf-8")).get("payoff_first", {})
+        fine = gameplay_run(Path(tmp) / "fine", script=payoff_script(), visuals=payoff_visuals(),
+                            log_extra={"word_times": WORDS})
+    warned = [line for line in run["lines"] if line.startswith("WARNING: payoff first") and "0.6 s" in line]
+    return (run["ready"] and warned and note.get("squeezed") and fine["ready"]
+            and not any("payoff first: line 1" in line for line in fine["lines"])), (warned, note, run["lines"][-2:])
 
 
 @check
