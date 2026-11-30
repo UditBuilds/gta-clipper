@@ -1,0 +1,208 @@
+{
+  "topic": "GTA 6 gyms are a real workout loop (the owner's gym session in _123932 as proof)",
+  "topic_score": {
+    "score": 4,
+    "why": "every player walks past a gym; the footage shows the rep counter, the controls and the Strength Workout +11% notice"
+  },
+  "title": "You Can ACTUALLY Work Out in GTA 6",
+  "description": "My own GTA 6 gym session: bench, dumbbells and squats. The game counts the reps, and after the squats it shows Strength Workout +11%.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.2,
+  "music": "auto",
+  "sfx": true,
+  "caption_style": "v4",
+  "lines": [
+    {
+      "say": "GTA 6 gyms actually work, and every rep counts.",
+      "facts": [
+        "own-gym-rep-counter"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128123932.webm",
+          "at": "17:12.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "card",
+          "file": "shorts/drafts-2026-11-29/_inserts/reps-2.png",
+          "card_aspect": "16:9"
+        }
+      ],
+      "green": [
+        "EVERY REP"
+      ],
+      "red": []
+    },
+    {
+      "say": "Lie down on the bench and squeeze both triggers to push the bar up.",
+      "facts": [
+        "own-gym-rep-counter"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128123932.webm",
+          "at": "17:16.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "card",
+          "file": "shorts/drafts-2026-11-29/_inserts/lift.png",
+          "card_aspect": "16:9"
+        }
+      ],
+      "green": [
+        "BOTH TRIGGERS"
+      ],
+      "red": []
+    },
+    {
+      "say": "The prompt flips to lower, and the counter ticks up on every rep.",
+      "facts": [
+        "own-gym-rep-counter"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128123932.webm",
+          "at": "17:33.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "card",
+          "file": "shorts/drafts-2026-11-29/_inserts/reps-7.png",
+          "card_aspect": "16:9"
+        }
+      ],
+      "green": [
+        "COUNTER"
+      ],
+      "red": []
+    },
+    {
+      "say": "Grab the dumbbells, and the game counts each arm on its own, left and right.",
+      "facts": [
+        "own-gym-dumbbells-each-arm"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128123932.webm",
+          "at": "18:56.5",
+          "focus": 0.47
+        },
+        {
+          "beat": "card",
+          "file": "shorts/drafts-2026-11-29/_inserts/arms-5.png",
+          "card_aspect": "16:9"
+        }
+      ],
+      "green": [
+        "EACH ARM"
+      ],
+      "red": []
+    },
+    {
+      "say": "Some gear even shows a lock, like these kettlebell swings over here.",
+      "facts": [
+        "own-gym-kettlebell-lock"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128123932.webm",
+          "at": "16:50.5",
+          "focus": 0.46
+        },
+        {
+          "beat": "card",
+          "file": "shorts/drafts-2026-11-29/_inserts/lock.png",
+          "card_aspect": "16:9"
+        }
+      ],
+      "green": [],
+      "red": [
+        "LOCK"
+      ]
+    },
+    {
+      "say": "Next come squats, bar on your back. Keep going until you hit all eight reps.",
+      "facts": [
+        "own-gym-strength-workout-11"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128123932.webm",
+          "at": "18:04.0",
+          "focus": 0.45
+        },
+        {
+          "beat": "card",
+          "file": "shorts/drafts-2026-11-29/_inserts/squats-8.png",
+          "card_aspect": "16:9"
+        }
+      ],
+      "green": [
+        "SQUATS"
+      ],
+      "red": []
+    },
+    {
+      "say": "Finish the set, and the game shows Strength Workout, +11%.",
+      "facts": [
+        "own-gym-strength-workout-11"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128123932.webm",
+          "at": "18:26.0",
+          "focus": 0.45,
+          "payoff": true,
+          "payoff_at": "18:28.6",
+          "payoff_focus": 0.88
+        },
+        {
+          "beat": "card",
+          "file": "shorts/drafts-2026-11-29/_inserts/notice.png",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "STRENGTH +11%",
+            "style": "number",
+            "pos": "top"
+          },
+          "weight": 1.8
+        }
+      ],
+      "green": [
+        "+11%"
+      ],
+      "red": []
+    },
+    {
+      "say": "Not bad for one set. So yes, you can really train in GTA 6.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128123932.webm",
+          "at": "18:28.6",
+          "focus": 0.88
+        }
+      ],
+      "green": [
+        "REALLY TRAIN"
+      ],
+      "red": []
+    }
+  ]
+}

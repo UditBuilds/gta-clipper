@@ -44,7 +44,8 @@ flowchart LR
 - **(b) Info Short** (`make_short.py`): a script where every line names the `facts.json` facts it states; only facts I
   confirmed may be stated, and a fact that can change goes stale after 3 days. The pictures are Rockstar's, picked by what
   they show, or my own footage at named seconds, checked against the index like any other footage. Kokoro reads it,
-  with word captions.
+  with word captions. When the script marks the shot of the result (`"payoff": true`), the Short opens on 2 s of it at
+  0:00, with the hook spoken over it ([docs/payoff-first.md](docs/payoff-first.md)).
 - **The gates** stop a Short; they don't just warn. A child together with guns, a body or blood, or a body together
   with blood, is never shown (`safety.never_shown`). There is no blood in the first 7 s. faster-whisper listens to the
   finished Short: in an info Short, swearing in the first 7 s fails it; a meme Short keeps the game's own swearing and

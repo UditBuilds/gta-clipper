@@ -1280,6 +1280,38 @@ is that kind of Short, as a separate mode: /launch and the narrated Shorts don't
 
 The rules with their functions, the Nov 27 candidates and the samples are in [docs/meme-shorts.md](meme-shorts.md).
 
+## Marked-mode fixes and payoff-first info Shorts (Nov 30)
+
+Gemini's whole-repo review of Nov 29 made two claims this session handled. Each was checked in the code first; each fix
+came after a check that failed on the code before it.
+
+- **Marked mode G#6 (dates): confirmed.** A time after midnight under the evening's date line was read as the date
+  line's own day. So "00:40" under "2026-11-29" was cut from the night before whenever that night's recording was in
+  `input`, silently.
+  - Now a time from 00:00 to 05:59 can be either day; after an afternoon or evening line in the same block, it is the
+    next day.
+  - A date line written above a waiting mark is used by the next run (before, the first guess was kept for good).
+- **G#7 (am/pm): partly.** The parsing was right ("1:15 pm", "1:15pm", "13:15", "12:05 am" and "12:30 pm" all read
+  correctly). The bug was the bare time: "1:15" was cut from whichever reading had a recording first, even when both
+  had one. Now a mark is placed only when exactly one reading has a recording and no other reading is after the newest
+  recording. Two with a recording is "unsure", listed for the owner; one with another still to come waits.
+- **G#8 (failed clips): confirmed.**
+  - An unreadable saved clip or input recording ended the whole run (a KeyError).
+  - Any render error outside a few kinds ended it too, leaving `short.mp4`.
+  - A run stopped mid-render made the moment again in a new folder.
+  - A clip copied again (a new size) was made twice.
+  - A half-copied clip was cut from whatever part was there.
+  - Now each is listed and retried, the folder is in the record before the render, clips are keyed by name, and a decode
+    that stops short of its window is refused.
+- **Payoff first (claim b: confirmed on the posted files).** The gym, robbery and cops Shorts show their payoff 23.8-30.4
+  s in, and their first second is alive only by the voice. `make_short.py` now opens a Short whose payoff shot is marked
+  on 2 s of it, with the hook spoken over it. There is no loop ending, and the last shot can't repeat the payoff.
+  - A script with no payoff keeps the old opening and says so: twice in the output, and in log.json.
+  - `--review` renders write only inside `C:\AI\gta\review` and record nothing.
+  - The before/after re-renders of posted Shorts were not made: their footage is in `C:\AI\gta\input`, which this session
+    was told not to read. `C:\AI\gta\review\2026-11-30\payoff-first\run.ps1` makes them.
+  - Details and numbers: [docs/payoff-first.md](payoff-first.md). The marks.txt rules: [docs/meme-shorts.md](meme-shorts.md).
+
 ## Tests (PR 31, Nov 23)
 
 ```powershell

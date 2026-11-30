@@ -1,0 +1,255 @@
+{
+  "topic": "GTA 6 heat: the icons under the wanted stars, and how a respray, a new look and a new outfit clear them (Step 0 sample, the owner's launch-night footage as proof)",
+  "topic_score": {
+    "score": 4,
+    "why": "Every player gets wanted in the first hour, and the icons under the stars are new in GTA 6; the owner's footage shows each one disappear."
+  },
+  "title": "How to make GTA 6 cops FORGET you",
+  "description": "In GTA 6, small icons under the stars reportedly show what police know about you. In my game a respray, losing the cap and a new outfit cleared them, the stars turned hollow, and then they disappeared.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.0,
+  "music": "auto",
+  "sfx": true,
+  "open_card": "CAN COPS|FORGET YOU?",
+  "end_pill": "@NeonGetawayYT • Subscribe",
+  "lines": [
+    {
+      "say": "Can you make the cops in GTA 6 forget you?",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "C:/AI/gta/input/Grand Theft Auto VI_20261119014828.webm",
+          "at": "1.5",
+          "focus": 0.5
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Look closer: small icons under the stars reportedly show what police know about you.",
+      "facts": [
+        "wanted-heat-icons"
+      ],
+      "beats": [
+        {
+          "beat": "card",
+          "file": "shorts/_samples/heat-zoom/hud_3icons_early.mp4",
+          "at": "1.0",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "What police know",
+            "style": "info"
+          }
+        },
+        {
+          "beat": "card",
+          "file": "shorts/_samples/heat-zoom/tip_description.mp4",
+          "at": "1.0",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "Game tip",
+            "style": "grey"
+          }
+        }
+      ],
+      "green": [
+        "WHAT POLICE KNOW"
+      ],
+      "red": []
+    },
+    {
+      "say": "My game says a Pay 'n' Spray stops cops recognizing your car. After a respray, the car icon is gone.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "card",
+          "file": "shorts/_samples/heat-zoom/tip_respray.mp4",
+          "at": "0.5",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "Game tip",
+            "style": "grey"
+          }
+        },
+        {
+          "beat": "full",
+          "file": "C:/AI/gta/input/Grand Theft Auto VI_20261119014828.webm",
+          "at": "124.0",
+          "focus": 0.6
+        },
+        {
+          "beat": "compare",
+          "top": {
+            "file": "shorts/_samples/heat-zoom/hud_3icons.mp4",
+            "at": "3.0",
+            "label": "Before"
+          },
+          "bottom": {
+            "file": "shorts/_samples/heat-zoom/hud_2icons.mp4",
+            "at": "1.0",
+            "label": "After respray"
+          }
+        }
+      ],
+      "green": [
+        "CAR ICON"
+      ],
+      "red": []
+    },
+    {
+      "say": "Lose the cap, and the face icon goes too. A new look makes you harder to recognize.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "C:/AI/gta/input/Grand Theft Auto VI_20261119014828.webm",
+          "at": "265.5",
+          "focus": 0.6
+        },
+        {
+          "beat": "full",
+          "file": "C:/AI/gta/input/Grand Theft Auto VI_20261119014828.webm",
+          "at": "281.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "card",
+          "file": "shorts/_samples/heat-zoom/hud_1icon.mp4",
+          "at": "1.0",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "Face icon gone",
+            "style": "info"
+          }
+        },
+        {
+          "beat": "card",
+          "file": "shorts/_samples/heat-zoom/tip_accessories.mp4",
+          "at": "1.0",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "Game tip",
+            "style": "grey"
+          }
+        }
+      ],
+      "green": [
+        "FACE ICON"
+      ],
+      "red": []
+    },
+    {
+      "say": "Then a new outfit, and the last icon is gone.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "C:/AI/gta/input/Grand Theft Auto VI_20261119014828.webm",
+          "at": "348.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "card",
+          "file": "shorts/_samples/heat-zoom/hud_0icons.mp4",
+          "at": "1.0",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "No icons left",
+            "style": "info"
+          }
+        }
+      ],
+      "green": [
+        "LAST ICON"
+      ],
+      "red": []
+    },
+    {
+      "say": "With recognition cleared, the stars turn hollow, and a hollow star reportedly means a crime was reported but police have no description of you.",
+      "facts": [
+        "wanted-hollow-star"
+      ],
+      "beats": [
+        {
+          "beat": "card",
+          "file": "shorts/_samples/heat-zoom/tip_cant_id.mp4",
+          "at": "1.0",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "Game tip",
+            "style": "grey"
+          }
+        },
+        {
+          "beat": "card",
+          "file": "shorts/_samples/heat-zoom/hud_hollow.mp4",
+          "at": "0.5",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "Hollow stars",
+            "style": "info"
+          },
+          "weight": 1.5
+        },
+        {
+          "beat": "full",
+          "file": "C:/AI/gta/input/Grand Theft Auto VI_20261119014828.webm",
+          "at": "352.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "C:/AI/gta/input/Grand Theft Auto VI_20261119014828.webm",
+          "at": "358.0",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "HOLLOW"
+      ],
+      "red": []
+    },
+    {
+      "say": "Then the heat clears, and the stars disappear.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "card",
+          "file": "shorts/_samples/heat-zoom/hud_stars_go.mp4",
+          "at": "1.6",
+          "card_aspect": "16:9",
+          "label": {
+            "text": "Heat cleared",
+            "style": "info"
+          }
+        }
+      ],
+      "green": [
+        "DISAPPEAR"
+      ],
+      "red": []
+    },
+    {
+      "say": "So next time you're wanted, before you run, ask yourself",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "C:/AI/gta/input/Grand Theft Auto VI_20261119014828.webm",
+          "at": "145.0",
+          "focus": 0.5
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "topic": "How to rob a GTA 6 pawn shop with zero stars (the owner's two robberies of Nov 28 as proof)",
+  "topic_score": {
+    "score": 4,
+    "why": "robberies are a new GTA 6 activity every player will try; the footage shows each step and the HUD shows no wanted stars"
+  },
+  "title": "Rob a GTA 6 Pawn Shop With ZERO Stars",
+  "description": "My own GTA 6 pawn shop robberies, start to finish. No wanted stars showed up either time.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.2,
+  "music": "auto",
+  "sfx": true,
+  "caption_style": "v4",
+  "lines": [
+    {
+      "say": "You can rob a GTA 6 pawn shop and get zero wanted stars. Here's how I did it.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "0:08.5",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "0:25.5",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "ZERO WANTED STARS"
+      ],
+      "red": []
+    },
+    {
+      "say": "Skip the front door. Go round the back and pick the lock on the shutter.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "0:46.5",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "0:53.0",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "PICK THE LOCK"
+      ],
+      "red": []
+    },
+    {
+      "say": "Wear a mask. Anyone in the back room gets taken down.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128131054.webm",
+          "at": "0:38.5",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "1:16.5",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "MASK"
+      ],
+      "red": []
+    },
+    {
+      "say": "Then find the panel by the stairs and disarm the security system first.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "card",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "1:40.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "1:44.5",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "SECURITY SYSTEM"
+      ],
+      "red": []
+    },
+    {
+      "say": "See that red camera icon? Find the monitor and destroy the footage.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "card",
+          "file": "input/Grand Theft Auto VI_20261128131054.webm",
+          "at": "0:41.5",
+          "focus": 0.5
+        },
+        {
+          "beat": "card",
+          "file": "input/Grand Theft Auto VI_20261128131054.webm",
+          "at": "0:49.0",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "DESTROY THE FOOTAGE"
+      ],
+      "red": []
+    },
+    {
+      "say": "Now grab everything. The safe, the jewelry cabinets, the glass cases.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128131054.webm",
+          "at": "1:04.0",
+          "focus": 0.5,
+          "weight": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "2:24.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128131054.webm",
+          "at": "1:54.0",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "EVERYTHING"
+      ],
+      "red": []
+    },
+    {
+      "say": "Walk straight out the front door like nothing happened.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "2:54.5",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128131054.webm",
+          "at": "2:12.5",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "FRONT DOOR"
+      ],
+      "red": []
+    },
+    {
+      "say": "I robbed both shops. Not one wanted star showed up, either time.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "card",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "3:06.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261128131054.webm",
+          "at": "2:16.0",
+          "focus": 0.5,
+          "payoff": true
+        }
+      ],
+      "green": [
+        "NOT ONE"
+      ],
+      "red": []
+    },
+    {
+      "say": "And the loot paid out right at the smoke shop, a few minutes later.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "card",
+          "file": "input/Grand Theft Auto VI_20261128132609.webm",
+          "at": "4:58.5",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "PAID OUT"
+      ],
+      "red": []
+    }
+  ]
+}
