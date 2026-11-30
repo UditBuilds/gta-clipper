@@ -2012,6 +2012,34 @@ def r2_13_the_closing_shot_knows_one_recording_spelled_two_ways():
     return run["ready"] and last.get("follows") is True and last.get("at") == "16.500", (run["error"], run["why"], last)
 
 
+@check
+def r2_16_the_first_7_s_and_the_opening_numbers_see_every_piece_of_footage():
+    """R2#16 (Gemini's second review, Nov 30): the first-7-s blood/swearing check (first_stretches) and opening_numbers
+    found a recording in the log by a piece of its name in "source" alone: footage blurred behind a text card or on a
+    compare's card in the first 7 s was never asked about (blood there was only a flag, and the Short READY), and a file
+    whose name merely ends the same counted as the payoff. Both now read every piece (shown_pieces: halves and behind)
+    and match whole paths"""
+    behind = {"line": 1, "source": "card:19 NOV", "behind": f"{GAME}@0:15.0", "source_start_s": 15.0, "seconds": 2.0,
+              "start_s": 1.6}
+    card = {"line": 1, "source": f"compare: {Path(GATOR).name} / {Path(GAME).name}", "kind": "compare",
+            "source_start_s": None, "seconds": 2.0, "start_s": 1.6,
+            "halves": [{"source": f"rockstar/{GATOR}", "start_s": None}, {"source": f"{GAME}@0:15.0", "start_s": 15.0}]}
+    rest = [{"line": 2, "source": f"rockstar/{DEER}", "behind": None, "seconds": 2.0, "start_s": 3.6},
+            {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+    first = {"line": 1, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.6, "start_s": 0.0}
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for case, piece in (("behind a card", behind), ("a compare's card", card)):
+            runs[case] = gameplay_run(Path(tmp) / case.replace(" ", "_").replace("'", ""), visuals=[first, piece, *rest],
+                                      checker=GameChecker({15.5: {"blood_or_gore": True}}))
+    lookalike = {"line": 1, "source": f"input/x{Path(GAME).name}@14.0", "source_start_s": 14.0, "seconds": 2.0,
+                 "start_s": 1.0}
+    on_card = dict(card, start_s=3.0, halves=[card["halves"][0], {"source": f"{GAME}@14.0", "start_s": 14.0}])
+    numbers = make_short.opening_numbers(Path("-"), {"visuals": [lookalike, on_card]}, GAME, 14.5)
+    return (all(not r["ready"] and "first 7 s" in r["why"] for r in runs.values())
+            and numbers["payoff_on_screen_s"] == 3.5), ({k: r["why"] for k, r in runs.items()}, numbers)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

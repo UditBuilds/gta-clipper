@@ -621,18 +621,27 @@ def gameplay_files(script):
     return sorted(found)
 
 
-def first_stretches(run_log, files, first_s=FIRST_S):
-    """[(file, from_s, to_s)]: the stretches of the recordings on screen in the Short's first first_s seconds."""
+def first_stretches(run_log, files, first_s=FIRST_S, root=None):
+    """[(file, from_s, to_s)]: the stretches of the recordings on screen in the Short's first first_s seconds, every
+    piece (shown_sources: footage behind a text card and each card of a compare too) matched by its whole path, the
+    file as files spell it (R2#16, Nov 30: a piece of the name in "source" alone, so footage behind a card or on a
+    compare's card in the first 7 s was never asked about)."""
+    want = {}
+    for f in files:
+        want.setdefault(footage_path(f, root), f)
     out = []
     for v in run_log.get("visuals") or []:
-        f = next((f for f in files if f in str(v.get("source", ""))), None)
-        at, start, seconds = v.get("start_s"), v.get("source_start_s"), v.get("seconds")
-        if f is None or start is None or not isinstance(seconds, (int, float)):
+        at, seconds = v.get("start_s"), v.get("seconds")
+        if not isinstance(seconds, (int, float)) or isinstance(seconds, bool):
             continue
         if not isinstance(at, (int, float)):
             at = 0.0                     # where in the Short isn't known: counted as the first seconds
-        if at < first_s:
-            out.append((f, float(start), round(float(start) + min(float(seconds), first_s - at), 3)))
+        if at >= first_s:
+            continue
+        for name, start in shown_sources(v):
+            f = want.get(footage_path(name, root))
+            if f is not None and isinstance(start, (int, float)) and not isinstance(start, bool):
+                out.append((f, float(start), round(float(start) + min(float(seconds), first_s - at), 3)))
     return out
 
 
@@ -727,7 +736,7 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     taken = ([tuple(s) for e in used["shorts"] if footage_short.locked(e) and e.get("name") != name
               for s in e.get("spans", [])] + footage_short.rejected_spans(used))
     never = (index.read_record(bank_file or BANK_FILE, "moments") or {}).get("never_used", [])
-    first = first_stretches(run_log, files)
+    first = first_stretches(run_log, files, root=root)
     checkers, work, moved = {}, Path(short).parent / "safety", {}   # moved: file -> (recording stem, from_s) or None
     for f in sorted({s["video"] for s in shown}):
         spans = [s for s in shown if s["video"] == f]
@@ -867,7 +876,7 @@ def review_folder(path, review_root=REVIEW_ROOT):
     return folder
 
 
-def opening_numbers(short, run_log, payoff_file=None, payoff_at_s=None):
+def opening_numbers(short, run_log, payoff_file=None, payoff_at_s=None, root=None):
     """How a rendered Short opens, for the before/after comparison: its first shot and how long it is up, the first
     spoken word, when the payoff (payoff_file at payoff_at_s) is first on screen, when the picture first moves as much
     as half its busy level (meme rule 2's measure over the whole Short), and rule 2 measured on its first second."""
@@ -878,12 +887,15 @@ def opening_numbers(short, run_log, payoff_file=None, payoff_at_s=None):
            "first_word_s": words[0].get("start_s") if words else None, "payoff_on_screen_s": None,
            "loop_ending": any(v.get("loop_tail") for v in run_log.get("visuals") or [])}
     if payoff_file and payoff_at_s is not None:
-        name = Path(payoff_file).name
+        # Every piece, matched by its whole path (R2#16, Nov 30: a piece of the name in "source" alone, so a compare's
+        # card was missed and a file whose name ends the same counted)
+        payoff = footage_path(payoff_file, root)
         for v in sorted(visuals, key=lambda v: v.get("start_s") or 0.0):
-            a, seconds = v.get("source_start_s"), v.get("seconds")
-            if (name in str(v.get("source", "")) and isinstance(a, (int, float)) and isinstance(seconds, (int, float))
-                    and a - 0.05 <= payoff_at_s < a + seconds):
-                out["payoff_on_screen_s"] = round(float(v.get("start_s") or 0.0) + payoff_at_s - a, 2)
+            seconds = v.get("seconds")
+            hit = next((a for path, a in shown_pieces(v, root) if path == payoff and isinstance(a, (int, float))
+                        and isinstance(seconds, (int, float)) and a - 0.05 <= payoff_at_s < a + seconds), None)
+            if hit is not None:
+                out["payoff_on_screen_s"] = round(float(v.get("start_s") or 0.0) + payoff_at_s - hit, 2)
                 break
     if Path(short).is_file():
         import meme_short                 # its measures need ffmpeg; the checks above don't
@@ -1034,7 +1046,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             footage_short.save_used(shorts_dir, name, game_spans, "rendered")
     if review:
         numbers = opening_numbers(out / "short.mp4" if measure else out / "-", run_log,
-                                  payoff.get("file"), payoff.get("at_s"))
+                                  payoff.get("file"), payoff.get("at_s"), root)
         numbers.update({"payoff_first": run_log["payoff_first"], "ready": ready, "not_ready": not_ready})
         index.write_text(out / "opening.json", json.dumps(numbers, indent=1, ensure_ascii=False, default=str))
     log(f"Folder: {out}")
