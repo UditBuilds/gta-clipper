@@ -1017,6 +1017,21 @@ def gr10_the_final_mux_never_leaves_half_a_short_mp4():
             and "final_mux(" in source and 'run_dir / "short.mp4"], cwd=work' not in source), got
 
 
+@check
+def gr6_the_log_names_both_cards_of_a_compare_and_their_seconds():
+    """GR#6 (Gemini, Nov 30): log.json named a compare as "compare: a.mp4 / b.mp4" with only the top card's start, so
+    make_short couldn't tell which seconds of the bottom card got on screen. Each card's source and start are now in the
+    log ("halves"); other shots have none"""
+    import inspect
+    assets()
+    visual = ex.parse_compare({"top": {"file": "a.mp4", "at": "0:01"}, "bottom": {"file": "b.mp4", "at": "2.5"}}, ROOT)
+    got = ex.halves_of(visual)
+    plain = ex.halves_of(ex.parse_visual("b.mp4@1.5", ROOT))
+    return (got == [{"source": visual["top"]["source"], "start_s": 1.0},
+                    {"source": visual["bottom"]["source"], "start_s": 2.5}]
+            and plain is None and '"halves": halves_of(' in inspect.getsource(ex.render)), (got, plain)
+
+
 # --- Two real renders ---
 
 @functools.cache

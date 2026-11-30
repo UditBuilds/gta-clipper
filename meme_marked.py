@@ -322,8 +322,13 @@ def times_for(mark, saved_at, rec, now=None):
     the record as seen_at (when marks.txt was saved then, or the run's time if that is earlier), so saving marks.txt
     again later doesn't move an undated mark to another day. Its date line, am/pm and the lines above it are read again
     every run: until Nov 30 the times themselves were kept, so a mark the owner dated afterwards (a date line written
-    above it, as picks.md tells them to) waited for good (G#6). A made mark is never read again (todo)."""
+    above it, as picks.md tells them to) waited for good (G#6). A made mark is never read again (todo).
+
+    seen_at holds for undated marks only (GR#4, Nov 30): a dated mark says its own day, and is read against when
+    marks.txt was last saved. Until then a mark dated after it was first seen stayed "later than marks.txt was saved"
+    for good (its day's time was after the first sight)."""
     e = entry(rec, mark["key"]) or {}
+    latest = min(saved_at, now) if now else saved_at
     if e.get("seen_at"):
         seen = datetime.fromisoformat(e["seen_at"])
     elif e.get("times") and not mark["date"]:        # recorded before Nov 30: its latest time gives the same readings
@@ -331,8 +336,8 @@ def times_for(mark, saved_at, rec, now=None):
     elif e.get("last_try"):
         seen = datetime.fromisoformat(e["last_try"])
     else:
-        seen = min(saved_at, now) if now else saved_at
-    got = candidates(mark, seen)
+        seen = latest
+    got = candidates(mark, latest if mark["date"] else seen)
     set_entry(rec, mark["key"], seen_at=seen.isoformat(timespec="seconds"), times=[t.isoformat() for t in got])
     return got
 
@@ -741,6 +746,7 @@ def run(paths, now, tools, log=print):
 
     # The marks
     unreadable = []
+    after_clip = []                                 # [(key, source, clip)]: marks on a saved clip's moment (GR#13)
     if Path(paths.marks).is_file():
         saved_at = datetime.fromtimestamp(Path(paths.marks).stat().st_mtime)
         marks, unreadable = parse_marks(Path(paths.marks).read_text(encoding="utf-8-sig", errors="replace"))
@@ -761,9 +767,8 @@ def run(paths, now, tools, log=print):
                 continue
             c0, c1 = clock_window(at["clock"], m["precision"])
             same = next((c for c in clips if c["clock"] and c["clock"][0] < c1 and c0 < c["clock"][1]), None)
-            if same:
-                done(m["key"], "same", source=source, reason=f"the same moment as your saved clip {same['name']} (made "
-                     "from the clip)")
+            if same:                                  # "same" only once the clip is made, after the renders (GR#13)
+                after_clip.append((m["key"], source, same))
                 continue
             r = at["recording"]
             items.append({"key": m["key"], "kind": "mark", "source": source, "path": r["path"],
@@ -871,6 +876,16 @@ def run(paths, now, tools, log=print):
              to_s=spec["to_s"], punchline_s=spec["punchline_s"], heard=[ln["text"] for ln in spec["heard"]],
              seconds=(got.get("measured") or {}).get("duration_s"), **base)
         log(f"  READY {got['short']}")
+
+    # A mark on a saved clip's moment is that clip's Short only once the clip is made: before (GR#13, Nov 30) it was
+    # "same", done for good, even when the clip couldn't be read or failed its cut, so that moment was never made
+    for key, source, c in after_clip:
+        e = entry(rec, c["key"]) or {}
+        if e.get("status") == "rendered":
+            done(key, "same", source=source, reason=f"the same moment as your saved clip {c['name']} (made from the clip)")
+        else:
+            done(key, "waiting", source=source, reason=f"the same moment as your saved clip {c['name']}, which isn't made "
+                 f"yet ({e.get('reason') or 'not tried yet'}): it is made from the clip, so this line waits for it")
 
     counts["unreadable_files"] = len(broken)
     page = write_picks(day_dir, rec, unreadable, now, paths, broken)

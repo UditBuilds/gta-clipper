@@ -827,6 +827,29 @@ def a_meme_folder_is_marked_posted_by_its_meme_json():
 
 
 @check
+def gr12_a_review_render_is_never_marked_posted():
+    """GR#12 (Gemini, Nov 30): `bank.py posted <folder>` took any finished Short's folder, a review render's too
+    (make_short.py --review: NOT-POSTABLE.txt, made only to be compared). Posting one would lock footage and add a topic
+    for a Short that was never uploaded. A folder with NOT-POSTABLE.txt is refused, and nothing is written"""
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        folder = Path(tmp) / "review" / "2026-11-30" / "payoff-first" / "gym-after"
+        folder.mkdir(parents=True)
+        (folder / "log.json").write_text(json.dumps({"title": "A gym Short", "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 8.0, "seconds": 2.0}]}), encoding="utf-8")
+        (folder / "NOT-POSTABLE.txt").write_text("NOT POSTABLE: a review render", encoding="utf-8")
+        topics_before = Path(kw["posted_file"]).read_bytes()
+        refused = None
+        try:
+            bank.mark_posted(str(folder), kind="discovery", **kw)
+        except bank.BankError as e:
+            refused = str(e)
+        untouched = (not (shorts / footage_short.USED_FOOTAGE).exists()
+                     and Path(kw["posted_file"]).read_bytes() == topics_before)
+    return refused is not None and "NOT-POSTABLE" in refused and untouched, (refused, untouched)
+
+
+@check
 def a_narrated_short_locks_the_gameplay_behind_its_cards_and_never_rockstar_loops():
     """G#3c: narrated_entry kept only "video" pieces, so the owner's footage blurred behind a text card (kind "card",
     behind "<recording>@<t>", its own source_start_s) was never locked when the Short was posted; and a Rockstar video

@@ -1334,6 +1334,53 @@ def gr2_a_mark_can_name_its_own_day_and_the_waiting_text_says_how():
 
 
 @check
+def gr4_a_mark_dated_after_it_was_first_seen_is_read_against_the_newest_save():
+    """GR#4 (Gemini, Nov 30): what a mark is read against was fixed the first time it was seen (seen_at), for dated marks
+    too. An undated "16:20:10 heist" seen at 09:00 (read as yesterday's 16:20, no recording: waiting), then dated by the
+    owner at 18:00 ("2026-11-28" above it, as picks.md says) was still read against 09:00: today's 16:20 was "later than
+    marks.txt was saved", so it stayed unsure for good. seen_at now holds only for undated marks; a dated one is read
+    against when marks.txt was last saved"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    paths = marked_paths(tmp)
+    rec = gta("20261128170000")                                  # 2026-11-28 16:00-17:00, copied in the evening
+    tools = Stand({rec: 3600.0}, {rec: 1210.0})                  # the moment at 16:20:10
+    write_marks(paths, "16:20:10 heist\n", datetime(2026, 11, 28, 9, 0))
+    quiet_run(paths, datetime(2026, 11, 28, 9, 0), tools)
+    first = status_of(paths, "16:20:10 heist")
+    (paths.input / rec).write_bytes(b"x")
+    write_marks(paths, "2026-11-28\n16:20:10 heist\n", datetime(2026, 11, 28, 18, 0))
+    got = quiet_run(paths, datetime(2026, 11, 28, 18, 0), tools)
+    return (first == "waiting" and got["rendered"] == 1 and status_of(paths, "16:20:10 heist") == "rendered"
+            and [r[0] for r in tools.renders] == [rec]), (first, got, picks_page(paths, "2026-11-28")[-500:])
+
+
+@check
+def gr13_only_a_made_clip_makes_a_mark_the_same_moment():
+    """GR#13 (Gemini, Nov 30): a mark on the same moment as a saved clip was recorded "same" (done for good) whatever
+    became of the clip: one that couldn't be read, or that failed its cut, then never made that moment at all. Now only a
+    clip made into a Short makes the mark "same" (decided after the renders, so a clip made in the same run counts);
+    while the clip isn't made, the mark waits for it, and says so"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 28, 14, 0)
+    clip, rec = gta("20261128120000"), gta("20261128115500")     # the clip 11:59:00-12:00:00; the recording to 11:55
+    rec2 = gta("20261128120500")                                 # 11:55:00-12:05:00, covers the clip's moment
+    got = {}
+    for case in ("unreadable", "dead", "made"):
+        paths = marked_paths(tmp / case)
+        (paths.clips / clip).write_bytes(b"x")
+        (paths.input / rec2).write_bytes(b"x")
+        write_marks(paths, "2026-11-28\n11:59:52 same as clip\n", now)
+        tools = Fragile({clip: 60.0, rec2: 600.0}, {clip: 50.0, rec2: 290.0},
+                        unreadable={clip} if case == "unreadable" else (), dead={clip} if case == "dead" else ())
+        quiet_run(paths, now, tools)
+        got[case] = (status_of(paths, "11:59:52 same as clip"), [r[0] for r in tools.renders],
+                     picks_page(paths, "2026-11-28"))
+    return (got["unreadable"][0] == "waiting" and rec2 not in got["unreadable"][1] and clip in got["unreadable"][2]
+            and got["dead"][0] == "waiting" and rec2 not in got["dead"][1]
+            and got["made"][0] == "same" and got["made"][1] == [clip]), {k: v[:2] for k, v in got.items()}
+
+
+@check
 def gr10_picks_md_is_never_left_half_written():
     """GR#10 (Gemini, Nov 30): picks.md was written in place, so a run that broke off while writing it (a full disk, the
     window closed) left half a list. It is written whole beside it and swapped in: a write that breaks off half way leaves

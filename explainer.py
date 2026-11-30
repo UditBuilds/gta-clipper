@@ -200,7 +200,8 @@ MARK_SIZE, MARK_EARLIEST_S = 92, 0.3
 BEATS = ("full", "lockon", "card", "compare", "snippet", "count", "banner")
 BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds"},
              "lockon": {"file", "at", "weight", "box", "label"},
-             "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound"},
+             "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound",
+                      "seconds"},
              "compare": {"top", "bottom", "weight"},
              "snippet": {"text", "highlight", "weight", "bg", "label"},
              "count": {"card", "weight", "bg", "label"},
@@ -2671,6 +2672,17 @@ def fill_mode(visual, start, frames):
     return "hold"
 
 
+def halves_of(visual):
+    """A compare's two cards as log.json names them (GR#6, Nov 30): [{"source", "start_s"}], top then bottom, start_s
+    None for a still; None for any other shot. Before, the log named a compare by its files' names and the top card's
+    start only, so which seconds of the bottom card got on screen couldn't be told."""
+    if visual["kind"] != "compare":
+        return None
+    return [{"source": visual[side]["source"],
+             "start_s": round(float(visual[side]["start"]), 3) if visual[side]["kind"] == "video" else None}
+            for side in ("top", "bottom")]
+
+
 def moving_picture(visual):
     """The video whose frames a shot shows or blurs: its own, a text card's bg or a compare's top one. None if it is
     a still."""
@@ -3274,6 +3286,7 @@ def render(script_path, root, out_root, run_dir=None):
                                   "box_at_end": [round(n) for n in lock_rect(s["visual"]["lock"],
                                                                              lock_zoom(s["visual"]["lock"], s["frames"] - 1, s["frames"]))]}
                                  if s["visual"].get("lock") else None),
+                        "halves": halves_of(s["visual"]),
                         "compare": ({"top": list(s["visual"]["top"]["frame"]["outer"]),
                                      "bottom": list(s["visual"]["bottom"]["frame"]["outer"]),
                                      "seam_y": s["visual"]["seam_y"],

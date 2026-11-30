@@ -13,6 +13,7 @@ Usage:  python shorttest.py
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1674,6 +1675,132 @@ def gr10_log_json_opening_json_and_the_compare_are_never_left_half_written():
             except (OSError, ValueError) as e:
                 readable[name] = f"{type(e).__name__}"
     return not errors and all(v is True for v in readable.values()), (errors, readable)
+
+
+@check
+def gr6_the_last_shot_check_matches_whole_paths_and_both_halves_of_a_compare():
+    """GR#6 (Gemini, Nov 30): the check that the last shot doesn't show the flash's seconds again matched the payoff's
+    file name as a piece of the log's text (another recording whose name ends the same matched), and for a compare it
+    read only the top card's start (the bottom card showing the payoff passed). It now compares whole paths, and a
+    compare's two cards each"""
+    other = f"input/Grand Theft Auto {GAME_STEM}.mp4"         # its name ends with the payoff's file name
+    lookalike = payoff_visuals()
+    lookalike[-1] = dict(lookalike[-1], seconds=1.5)
+    lookalike.append({"line": 7, "source": f"{other}@0:15.0", "source_start_s": 15.0, "seconds": 1.5, "start_s": 34.5})
+    compare = payoff_visuals()
+    compare[-1] = dict(compare[-1], seconds=1.5)
+    compare.append({"line": 7, "source": f"compare: {GATOR.split('/')[-1]} / {Path(GAME).name}", "kind": "compare",
+                    "source_start_s": None, "seconds": 1.5, "start_s": 34.5,
+                    "halves": [{"source": f"rockstar/{GATOR}", "start_s": None},
+                               {"source": f"{GAME}@0:15.0", "start_s": 15.0}]})
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / "look" / "gta" / other).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(gameplay_video(t / "seed"), t / "look" / "gta" / other)
+        look = gameplay_run(t / "look", script=payoff_script(), visuals=lookalike, log_extra={"word_times": WORDS})
+        comp = gameplay_run(t / "comp", script=payoff_script(), visuals=compare, log_extra={"word_times": WORDS})
+    return (not any("last shot" in r for r in look["why"].split("; ")) and not comp["ready"]
+            and "last shot" in comp["why"]), (look["why"], comp["why"])
+
+
+@check
+def gr7_a_hook_line_with_no_shots_is_a_script_problem_not_a_crash():
+    """GR#7 (Gemini, Nov 30): with a payoff marked, the flash goes first in line 1's shots; a line 1 with no "beats" (or
+    "beats": null) crashed check_script with a KeyError or TypeError instead of saying what is wrong. It is now a problem
+    with the script, before anything renders"""
+    gone, null = payoff_script(), payoff_script()
+    del gone["lines"][0]["beats"]
+    null["lines"][0]["beats"] = None
+    got = {}
+    for case, script in (("no beats", gone), ("null", null)):
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                run = short_run(Path(tmp), script)
+                got[case] = run["error"] or "RENDERED"
+            except Exception as e:                  # a crash, not a ShortError
+                got[case] = f"CRASH {type(e).__name__}: {e}"
+    return all(v.startswith("the script needs fixing") and "line 1" in v for v in got.values()), got
+
+
+def gameplay_video(tmp):
+    """The tiny made-up recording gameplay_run uses, made in tmp."""
+    video = Path(tmp) / "v.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    if not video.is_file():
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x36:d=20:r=5", "-c:v", "libx264",
+                        "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)], check=True)
+    return video
+
+
+@check
+def gr11_a_cut_of_a_recording_is_checked_as_that_recording():
+    """GR#11 (Gemini, Nov 30): a clip cut from a recording (shorts/_samples/heat-zoom/hud_stars_go.mp4) was lock-checked
+    under its own name, which no lock ever names, so posted footage in it passed; and its safety question was asked about
+    "GTA V" (its name has no "VI_"). A cut is now checked as the recording it was cut from, at those seconds, from the
+    _sources.json beside it ({"<file>": {"recording": "<stem>", "from_s": <second>}}); a cut with no such line is NOT
+    READY (its locks can't be checked). And a payoff that is a 16:9 card flashes as that card, not cropped to the middle
+    of the frame (the cops Short's stars sit at the right and were cut off)"""
+    cut = "shorts/_samples/heat/cut.mp4"
+    asked = []
+
+    def ask(game):
+        asked.append(game)
+        return GameChecker()
+    visuals = [{"line": 1, "source": f"{cut}@1.0", "source_start_s": 1.0, "seconds": 1.6, "start_s": 0.0},
+               {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 1.6},
+               {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+    script = short_script()
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": cut, "at": "1.0"}
+    used = {"shorts": [{"name": "old", "spans": [[GAME_STEM, 6.5, 7.0]], "status": "posted"}]}
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        for case in ("mapped", "unmapped"):
+            (t / case / "gta" / cut).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(gameplay_video(t / "seed"), t / case / "gta" / cut)
+            if case == "mapped":
+                (t / case / "gta" / cut).with_name("_sources.json").write_text(
+                    json.dumps({"cut.mp4": {"recording": GAME_STEM, "from_s": 5.0}}), encoding="utf-8")
+            runs[case] = gameplay_run(t / case, script=script, visuals=visuals, used=used, checker=ask)
+        card_payoff = payoff_script({"beat": "card", "file": GAME, "at": "0:12.0", "payoff_at": "0:14.5",
+                                     "card_aspect": "16:9", "payoff": True})
+        flash_run = gameplay_run(t / "flash", script=card_payoff, visuals=payoff_visuals(),
+                                 log_extra={"word_times": WORDS})
+    flash = flash_run["rendered"][0]["lines"][0]["beats"][0] if flash_run["rendered"] else {}
+    mapped, unmapped = runs["mapped"], runs["unmapped"]
+    return (not mapped["ready"] and "posted or rejected" in mapped["why"] and "0:06" in mapped["why"]
+            and [GAME_STEM, 6.0, 7.6] not in ((mapped["used"] or {}).get("shorts") or [{}])[0].get("spans", [])
+            and not unmapped["ready"] and "_sources.json" in unmapped["why"]
+            and asked and set(asked) == {"GTA 6"}
+            and flash.get("beat") == "card" and flash.get("card_aspect") == "16:9" and flash.get("seconds") == 2.0), (
+        mapped["why"], unmapped["why"], asked, flash)
+
+
+@check
+def gr12_compare_writes_only_inside_the_review_folder():
+    """GR#12 (Gemini, Nov 30): `make_short.py --compare BEFORE AFTER` took any two folders and wrote its text next to the
+    second, so it could write anywhere. Both must now be inside C:\\AI\\gta\\review (as --review's folder must), read with
+    their real paths (".." doesn't get out)"""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        root = t / "review"
+        for folder in (root / "x-before", root / "x-after", t / "elsewhere-after"):
+            folder.mkdir(parents=True)
+            (folder / "log.json").write_text(json.dumps({"visuals": payoff_visuals(), "word_times": WORDS}), encoding="utf-8")
+            (folder / "opening.json").write_text(json.dumps({"payoff_first": {"file": GAME, "at_s": 14.5}}),
+                                                 encoding="utf-8")
+        got = {}
+        for case, (a, b) in {"inside": (root / "x-before", root / "x-after"),
+                             "outside": (root / "x-before", t / "elsewhere-after"),
+                             "dotdot": (root / "x-before", root / ".." / "elsewhere-after")}.items():
+            try:
+                make_short.compare_openings(a, b, review_root=root)
+                got[case] = "written"
+            except make_short.ShortError as e:
+                got[case] = str(e)
+        stray = (t / "elsewhere-opening-compare.txt").exists()
+    return (got["inside"] == "written" and "only inside" in got["outside"] and "only inside" in got["dotdot"]
+            and not stray), got
 
 
 def main():

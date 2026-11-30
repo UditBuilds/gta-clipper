@@ -87,7 +87,10 @@ One line a moment: the clock time (IST, as the PS5 or your phone shows it) and a
   recordings is 0 s or more (`_134026` ends on the pause menu and `_135610` starts on the same menu 5 s later). The `.mp4`'s own
   creation time (19:20:08 UTC) is the 00:50:08 in its name, so the names are IST. Recording seconds = the mark - (name time - length).
 - A line it can't read, a time no recording covers yet (copy the recording and run again), an unsure time (above) and a time that
-  is the same moment as a saved clip are **listed with the reason**, never skipped silently.
+  is the same moment as a saved clip are **listed with the reason**, never skipped silently. A time on a saved clip's moment is
+  "the same" only once that clip is made into a Short (GR#13, Nov 30); while the clip can't be read or fails, the line waits for it.
+- A dated line is read against the latest save of marks.txt; only an undated line keeps the day it was first read with (GR#4,
+  Nov 30: a line dated after it was first seen stayed "later than marks.txt was saved" for good).
 - **A file that can't be read** (since Nov 30, G#8): a saved clip or a recording that ffprobe can't read (still being copied, or
   broken), or whose picture or sound stops more than 1 s before the part it needs (half copied), is listed in picks.md with the
   reason and tried again by the next run. The run goes on with everything else (until Nov 30 one such file ended the whole run, or
