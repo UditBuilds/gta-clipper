@@ -223,6 +223,18 @@ def opening_problems(run_log, plan):
     return out
 
 
+SQUEEZED_S = 1.0                          # a hook-line shot shorter than this after the flash is warned about
+
+
+def squeezed_by_flash(run_log):
+    """Warnings (not NOT READY) for line 1's own shots that the opening flash left under SQUEEZED_S (the gym's hook line
+    is 3.25 s: after a 2 s flash its bench shot and its card get about 0.6 s each, too short to read a card)."""
+    visuals = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+    own = [v for v in visuals[1:] if v.get("line") == 1]
+    return [f"payoff first: line 1's {v.get('source')} is up only {v['seconds']:.1f} s after the flash; give the hook "
+            "line fewer shots" for v in own if isinstance(v.get("seconds"), (int, float)) and v["seconds"] < SQUEEZED_S]
+
+
 def check_script(script, facts, tags, recent=None, allow_weak=False, today=None, allow_stale=False):
     """Every check that needs no render. Returns a dict: problems, warnings, claims, picks, resolved (the script
     explainer.py gets: its own settings and nothing else, every query now a file), stale (the time-sensitive facts it
@@ -615,8 +627,9 @@ NOT_POSTABLE = """NOT POSTABLE: a review render (make_short.py --review), made t
 It ran every check a real render runs (the facts, the pictures, the pacing, and on the owner's footage the index, the
 footage locks, the safety question and Whisper), and its verdict is in the last line it printed and in safety.txt. A
 re-render of a posted Short shows posted footage, so it is NOT READY for that reason alone.
-It wrote nothing outside this folder: no footage lock, no _used_footage.json, no _used_media.json, no posted_topics.json
-and nothing in the bank.
+It recorded nothing: no footage lock, no _used_footage.json, no _used_media.json, no posted_topics.json and nothing in
+the bank. Its safety answers are cached in _safety_cache here, not in the library's cache. Outside this folder it
+wrote only temporary files (deleted when it ended) and heavy.py's lock.
 """
 
 
@@ -731,6 +744,9 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     # How it opens, in log.json for every Short (Nov 30): payoff first, or the old opening and why (never silently)
     run_log["payoff_first"] = ({k: payoff[k] for k in ("used", "why", "line", "shot", "file", "at", "at_s", "flash_s")}
                                if payoff["used"] else {"used": False, "why": payoff["why"]})
+    squeezed = squeezed_by_flash(run_log) if payoff["used"] else []
+    if squeezed:
+        run_log["payoff_first"]["squeezed"] = squeezed
     (out / "log.json").write_text(json.dumps(run_log, indent=2, ensure_ascii=False), encoding="utf-8")
     pacing = run_log["pacing"]
     notes = [w for w in run_log.get("warnings", [])]
@@ -763,6 +779,10 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         build_picks_sheet(result["picks"], tags, out / "picks.jpg", root)
     files = gameplay_files(result["resolved"])
     game_spans = []
+    if review and checker is None:       # a review render's safety answers stay in its folder, not the library's cache
+        def checker(game):
+            import safety
+            return safety.Checker(game, out / "_safety_cache", log=log)
     if files:                            # the owner's own recordings: checked, then recorded (never locked) when READY
         bad, game_flags, game_spans = gameplay_checks(run_log, files, out / "short.mp4", root, shorts_dir, name, checker,
                                                       hear, library_dir, bank_file, log)
@@ -791,6 +811,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         log(f"  {out / item}")
     if not payoff["used"]:
         log(f"WARNING: {NO_PAYOFF}")
+    for warning in squeezed:
+        log(f"WARNING: {warning}")
     log(("REVIEW ONLY (NOT-POSTABLE.txt): nothing recorded. " if review else "")
         + ("READY: look at picks.jpg and claims.txt, then upload short.mp4 yourself. Title: title.txt word for word, "
            "no hashtags added; the description and hashtags: upload.txt." if ready else
