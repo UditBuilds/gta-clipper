@@ -121,8 +121,13 @@ def a_clip_is_inside_a_recording_or_a_short_saved_length():
 def it_never_changes_the_stick_and_copies_each_file_once():
     """Nothing on the stick (or the --from folder) is deleted, renamed, changed or added: every file's name, size, time
     and SHA-256 are the same after two runs. The second run copies nothing (the record says what was copied, written
-    whole); a file copied before is skipped even after it was moved out of the folder it went to"""
+    whole); a file copied before is skipped even after it was moved out of the folder it went to. R2#10 (Nov 30): the
+    "written whole" part looked for import_record.json.tmp (the temp file is import_record.tmp) after the temp folder was
+    gone, so it couldn't fail; now no temp file is left after a run, and a third run whose record write breaks half way
+    stops with the error and leaves the record of the first two whole"""
+    import pathlib
     files = {gta("20261130131254"): 655.8, gta("20261130130500"): 45.0}
+    third = gta("20261130140000")
     with tempfile.TemporaryDirectory() as tmp:
         src = stick(tmp, files, extra=["CREATE/Screenshots/x/shot.jpg"])
         before = snapshot(src)
@@ -134,9 +139,29 @@ def it_never_changes_the_stick_and_copies_each_file_once():
         rec = json.loads((root / "import_record.json").read_text(encoding="utf-8"))
         copied = (root / "input" / gta("20261130131254")).read_bytes() == (Path(src) / "CREATE" / "Video Clips" /
                                                                           "Grand Theft Auto VI" / gta("20261130131254")).read_bytes()
+        temps = sorted(p.name for p in root.glob("*.tmp"))
+        (Path(src) / "CREATE" / "Video Clips" / "Grand Theft Auto VI" / third).write_bytes(b"y" * 120)
+        real_write = pathlib.Path.write_text
+
+        def half(self, text, *args, **kwargs):
+            if self.name in ("import_record.json", "import_record.tmp"):
+                real_write(self, text[:len(text) // 2], *args, **kwargs)
+                raise OSError("the disk is full")
+            return real_write(self, text, *args, **kwargs)
+        pathlib.Path.write_text = half
+        try:
+            import_ps5.run(src, root=root, probe=lengths({**files, third: 29.9}), free=lambda r: 100 * 1024 ** 3,
+                           log=quiet)
+            broke = "no error"
+        except (OSError, import_ps5.ImportStop) as e:
+            broke = str(e)
+        finally:
+            pathlib.Path.write_text = real_write
+        kept = [e["name"] for e in import_ps5.read_record(root / "import_record.json")["files"]]
     return (before == after and len(first["clip"]) == 1 and len(first["recording"]) == 1 and second["clip"] == []
             and second["recording"] == [] and len(second["copied_before"]) == 2 and len(rec["files"]) == 2 and copied
-            and not (root / "import_record.json.tmp").exists()), (first, second, rec)
+            and temps == [] and "the disk is full" in broke and sorted(kept) == sorted(files)), (
+        first, second, rec, temps, broke, kept)
 
 
 @check

@@ -1420,7 +1420,9 @@ def gr13_only_a_made_clip_makes_a_mark_the_same_moment():
 def gr10_picks_md_is_never_left_half_written():
     """GR#10 (Gemini, Nov 30): picks.md was written in place, so a run that broke off while writing it (a full disk, the
     window closed) left half a list. It is written whole beside it and swapped in: a write that breaks off half way leaves
-    the last whole picks.md"""
+    the last whole picks.md. R2#10 (Nov 30): the break below matched only "picks.md", and the fix writes "picks.md.tmp"
+    first, so it never happened and this check couldn't fail; it now breaks the write whatever name it goes to, and the
+    run must have stopped with it"""
     import pathlib
     tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
     now = datetime(2026, 11, 30, 9, 0)
@@ -1433,7 +1435,7 @@ def gr10_picks_md_is_never_left_half_written():
     real_write = pathlib.Path.write_text
 
     def half(self, text, *args, **kwargs):
-        if self.name == "picks.md":
+        if self.name in ("picks.md", "picks.md.tmp"):
             real_write(self, text[:len(text) // 2], *args, **kwargs)
             raise OSError("the disk is full")
         return real_write(self, text, *args, **kwargs)
@@ -1461,8 +1463,8 @@ def gr10_picks_md_is_never_left_half_written():
         pathlib.Path.write_text = real_write
         os.replace = real_replace
     complete = (lambda page: page.rstrip().endswith("`).") and "## Made (1)" in page)
-    return complete(whole) and complete(after_half) and complete(after_refused), (broke, after_half[-200:],
-                                                                                   after_refused[-200:])
+    return (broke == "the disk is full" and complete(whole) and complete(after_half) and complete(after_refused)), (
+        broke, after_half[-200:], after_refused[-200:])
 
 
 @check
