@@ -71,7 +71,7 @@ MIN_TOPIC_SCORE = 3
 # flash, never from the payoff into the payoff.
 PAYOFF_FLASH_S, PAYOFF_FLASH_RANGE = 2.0, (1.5, 2.5)
 HOOK_VOICE_BY_S = 0.3                     # the hook's first word, at the latest, in a payoff-first Short
-BEAT_OWN_KEYS = ("payoff", "payoff_at")   # make_short.py's own beat settings, taken out before explainer.py reads it
+BEAT_OWN_KEYS = ("payoff", "payoff_at", "payoff_focus")   # make_short.py's own beat settings, out before explainer.py
 NO_PAYOFF = ("NO PAYOFF BEAT: no shot is marked \"payoff\": true, so this Short keeps the old opening (line 1's own "
              "shots) and does not open on the action. Mark the shot that shows the result to open on it")
 FONT = "C\\:/Windows/Fonts/arial.ttf"     # escaped for an ffmpeg filter
@@ -146,8 +146,8 @@ def payoff_plan(script):
     marked = [(n, i, b) for n, i, b in shots if "payoff" in b]
     problems = [f"line {n + 1}, shot {i + 1}: payoff is true (this shot shows the result) or left out"
                 for n, i, b in marked if b["payoff"] is not True]
-    problems += [f"line {n + 1}, shot {i + 1}: payoff_at goes with \"payoff\": true" for n, i, b in shots
-                 if "payoff_at" in b and b.get("payoff") is not True]
+    problems += [f"line {n + 1}, shot {i + 1}: {k} goes with \"payoff\": true" for n, i, b in shots
+                 for k in ("payoff_at", "payoff_focus") if k in b and b.get("payoff") is not True]
     marked = [(n, i, b) for n, i, b in marked if b["payoff"] is True]
     flash_s = script.get("payoff_flash_s", PAYOFF_FLASH_S)
     if (isinstance(flash_s, bool) or not isinstance(flash_s, (int, float))
@@ -178,11 +178,14 @@ def payoff_plan(script):
     if at_s is None:
         problems.append(f"{where}: the payoff needs its time in the footage, \"at\" (or \"payoff_at\" when the result "
                         "shows later in the shot), such as \"18:26.5\"")
+    focus = beat.get("payoff_focus", beat.get("focus"))   # where the result is across the frame (a notice at the side)
+    if "payoff_focus" in beat and (isinstance(focus, bool) or not isinstance(focus, (int, float)) or not 0 <= focus <= 1):
+        problems.append(f"{where}: payoff_focus is where the result is across the frame, 0 (left edge) to 1 (right edge)")
     if problems:
         return {"used": False, "why": "the payoff marking breaks a rule", "problems": problems}
     flash = {"beat": "full", "file": file, "at": str(at), "seconds": float(flash_s)}
-    if "focus" in beat:
-        flash["focus"] = beat["focus"]
+    if focus is not None:
+        flash["focus"] = focus
     if beat.get("sound") is True:
         flash["sound"] = True
     return {"used": True, "why": f"{where} shows the result: {Path(file).name} at {at}", "problems": [],
@@ -210,6 +213,13 @@ def opening_problems(run_log, plan):
                    f"{words[0].get('start_s') if words else 'no word'} s; it must start by {HOOK_VOICE_BY_S:g} s")
     if any(v.get("loop_tail") for v in visuals):
         out.append("payoff first: the Short has a loop ending, which repeats the opening payoff at the end")
+    own = [v for v in visuals if not v.get("loop_tail")]
+    last = own[-1] if len(own) > 1 else {}
+    a, seconds = last.get("source_start_s"), last.get("seconds")
+    if (name in str(last.get("source", "")) and isinstance(a, (int, float)) and isinstance(seconds, (int, float))
+            and a < plan["at_s"] + plan["flash_s"] and plan["at_s"] < a + seconds):
+        out.append(f"payoff first: the last shot ({last.get('source')}, {a:.1f}-{a + seconds:.1f} s) shows the opening "
+                   "payoff's seconds again, so on the loop the payoff runs straight into the payoff: end on another shot")
     return out
 
 
