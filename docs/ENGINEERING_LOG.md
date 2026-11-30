@@ -1312,6 +1312,26 @@ came after a check that failed on the code before it.
     was told not to read. `C:\AI\gta\review\2026-11-30\payoff-first\run.ps1` makes them.
   - Details and numbers: [docs/payoff-first.md](payoff-first.md). The marks.txt rules: [docs/meme-shorts.md](meme-shorts.md).
 
+## A review of the review: Gemini on PR 45, the owner's D1/D2, the PS5 import (Nov 30, evening)
+
+- **Gemini's read-only review of PR 45** said "not safe to merge". Of the 12 claims the owner picked, 11 were confirmed
+  and fixed, each after a check that failed on the old code. GR#2 was taken only partly: the fix it proposed would have
+  brought back the morning's G#6 bug (a mark cut from the night before), so a date on the line itself pins the day
+  instead, and the owner decides. Details: [docs/fixes-2026-11-30.md](fixes-2026-11-30.md).
+- **Two of its findings were the kind that only show on real data:**
+  - a clip cut from a recording was lock-checked under its own name, so posted footage in it passed;
+  - the cops Short's opening flash cropped a 16:9 close-up to the middle, so the result (its stars, at the right) was
+    off screen.
+  - Re-rendering the cops Short confirmed both fixes and found a third false NOT READY: a compare's bottom card was
+    read at the top card's start.
+- **D1:** "hooks never reveal the result" now holds for meme and stunt Shorts only.
+- **D2:** a payoff-first Short that ends on the payoff gets its closing shot from the tool, running on from the last
+  shot. On the gym the 3.5 s last shot became 2.0 s plus a 1.5 s closing shot.
+- **`import_ps5.py`:** sorts the PS5 stick's files by a rule read off the real files. None of the 11 lay inside another,
+  and 5 were exactly 3, 5, 15, 15 and 30 minutes long, a length no recording in `input` had. Those go to an unsure
+  folder for the owner, never guessed.
+- **The gym Short** was posted but in neither record. It is now locked, through `bank.py posted`.
+
 ## Tests (PR 31, Nov 23)
 
 ```powershell
