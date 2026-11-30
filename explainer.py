@@ -198,10 +198,11 @@ MARK_SIZE, MARK_EARLIEST_S = 92, 0.3
 # one is drawn as before. "full": the whole screen, zooming slowly at its focus. "card": the framed card above (or a
 # text card). "count": a text card whose number counts up. The four below have their own settings.
 BEATS = ("full", "lockon", "card", "compare", "snippet", "count", "banner")
-BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds", "follows"},
+BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds", "follows",
+                      "min_seconds"},
              "lockon": {"file", "at", "weight", "box", "label"},
              "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound",
-                      "seconds", "follows"},
+                      "seconds", "follows", "min_seconds"},
              "compare": {"top", "bottom", "weight"},
              "snippet": {"text", "highlight", "weight", "bg", "label"},
              "count": {"card", "weight", "bg", "label"},
@@ -261,7 +262,7 @@ FOCUS_NAMES = {"left": 1 / 6, "center": 0.5, "centre": 0.5, "right": 5 / 6}
 FOCUS_Y_NAMES = {"top": 1 / 6, "middle": 0.5, "center": 0.5, "centre": 0.5, "bottom": 5 / 6}
 PAN_DIRECTIONS = {"right": (0.0, 1.0), "left": (1.0, 0.0)}   # right: from the left edge to the right edge
 SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_aspect", "label", "marks", "bg", "beat",
-             "sound", "seconds", "follows"}
+             "sound", "seconds", "follows", "min_seconds"}
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
                "caption_style", "grade", "end_pill", "game_volume", "loop_ending"}
@@ -703,6 +704,15 @@ def parse_shot_object(raw, root):
             raise ScriptError(f"{name}: seconds is how long the shot stays up whatever its line's length, a number above "
                               f"0 and up to {MAX_FIXED_S:g}")
         extra["seconds"] = float(fixed)
+    if "min_seconds" in raw:
+        # How far a shot with "seconds" may give back time so its line's other shots each get MIN_SHOWN_FRAMES (R2#3,
+        # Nov 30: make_short.py's closing shot after a payoff took a short last line's time, and its other shots got none)
+        low = raw["min_seconds"]
+        if ("seconds" not in extra or isinstance(low, bool) or not isinstance(low, (int, float))
+                or not 0 < low <= extra["seconds"]):
+            raise ScriptError(f"{name}: min_seconds goes with seconds: how short the shot may get so its line's other "
+                              "shots get on screen, above 0 and up to its seconds")
+        extra["min_seconds"] = float(low)
     if "follows" in raw:
         # A video that runs on from where the shot before it (the same file) stops, and not before its own "at" (Nov 30,
         # D2: make_short.py's closing shot after a payoff, whose start is only known once the voice is timed)
@@ -2456,7 +2466,8 @@ def plan_slots(lines, line_starts, total_frames, loop=True):
     from absolute times, so rounding never adds up to a drift. The loop ending takes the last frames of the voice's own
     time: adding them after it would make the video longer than the voice. loop=False (a script's "loop_ending": false,
     Nov 30) leaves it out. A visual with "seconds" (Nov 30) gets exactly that many frames, never more than its line has;
-    the line's other visuals share what is left by their weights.
+    the line's other visuals share what is left by their weights. One with "min_seconds" too (R2#3) gives back frames,
+    down to that, until the others have MIN_SHOWN_FRAMES each.
 
     No visual is dropped for it. A shot the loop ending would cover, or leave with under MIN_SHOWN_FRAMES, starts
     earlier instead, so it gets that much; the shot before it ends there, and if that one is left too short it moves
@@ -2470,6 +2481,15 @@ def plan_slots(lines, line_starts, total_frames, loop=True):
         weights = [v.get("weight", 1.0) for v in line["visuals"]]
         if any(v.get("seconds") for v in line["visuals"]):
             fixed = [min(round(v["seconds"] * FPS), b - a) if v.get("seconds") else None for v in line["visuals"]]
+            # A fixed shot with "min_seconds" gives frames back, down to that, until the line's other shots have
+            # MIN_SHOWN_FRAMES each (R2#3); without it nothing changes
+            short = (sum(MIN_SHOWN_FRAMES for f in fixed if f is None)
+                     - ((b - a) - sum(f for f in fixed if f is not None)))
+            for k, v in enumerate(line["visuals"]):
+                if short > 0 and fixed[k] is not None and v.get("min_seconds"):
+                    give = max(0, min(short, fixed[k] - round(v["min_seconds"] * FPS)))
+                    fixed[k] -= give
+                    short -= give
             room = max(0, (b - a) - sum(f for f in fixed if f is not None))
             free = sum(w for w, f in zip(weights, fixed) if f is None)
             edge, share, used = a, 0.0, 0

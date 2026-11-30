@@ -987,8 +987,8 @@ def picks_sheet_shows_each_named_shot_at_its_own_time():
         {"beat": "full", "file": "input/rec.webm", "at": "0:01.0"}, {"beat": "full", "file": "input/rec.webm", "at": "0:25.0"}]}])
     _, picks, _, _ = picker.resolve_script(script, {})
     ats = [p.get("at") for p in picks]
-    visuals = [{"source": "input/rec.webm@0:01.0, focus 0.5", "source_start_s": 1.0, "seconds": 1.2},
-               {"source": "input/rec.webm@0:25.0, focus 0.5", "source_start_s": 25.0, "seconds": 2.3}]
+    visuals = [{"line": 1, "source": "input/rec.webm@0:01.0, focus 0.5", "source_start_s": 1.0, "seconds": 1.2},
+               {"line": 1, "source": "input/rec.webm@0:25.0, focus 0.5", "source_start_s": 25.0, "seconds": 2.3}]
     own = [[v["seconds"] for v in make_short.pick_visuals(p, visuals)] for p in picks]
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -1169,21 +1169,23 @@ def every_picture_on_the_picks_sheet_must_get_on_screen():
     of a NOT READY Short is logged as used; and when every picture has its time the Short is READY, each picture's
     seconds are known for picks.jpg, and all of them are logged as used"""
     with tempfile.TemporaryDirectory() as tmp:
-        missing = [{"source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.6},
-                   {"source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0}]
+        missing = [{"line": 1, "source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.6},
+                   {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0}]
         run = short_run(tmp, short_script(), visuals=missing)
         why = [line for line in run["lines"] if line.startswith("NOT READY")]
-        only_in_the_ending = [{"source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0},
-                              {"source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0},
-                              {"source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.5, "loop_tail": True}]
+        only_in_the_ending = [{"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0},
+                              {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0},
+                              {"line": 7, "source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.5,
+                               "loop_tail": True}]
         ending = short_run(tmp, short_script(title="GTA 6 launch day is CLOSER than you think"),
                            visuals=only_in_the_ending)
         ending_why = [line for line in ending["lines"] if line.startswith("NOT READY")]
         sheet_made = (run["out"] / "picks.jpg").is_file()
         nothing_logged = picker.load_used(run["shorts"] / "_used_media.json") == []
     with tempfile.TemporaryDirectory() as tmp:
-        every = missing + [{"source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0},
-                           {"source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.5, "loop_tail": True}]
+        every = missing + [{"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0},
+                           {"line": 7, "source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.5,
+                            "loop_tail": True}]
         good = short_run(tmp, short_script(), visuals=every)
         used = picker.load_used(good["shorts"] / "_used_media.json")
         text = make_short.pick_row_text({"line": 7, "shot": 1, "picked": False, "say": "So.", "file": GATOR,
@@ -1374,9 +1376,9 @@ def make_short_takes_the_heavy_lock_and_leaves_shorts_without_gameplay_alone():
     tail = text[text.index('if __name__ == "__main__":'):]
     asked = []
     with tempfile.TemporaryDirectory() as tmp:
-        every = [{"source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.6},
-                 {"source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0},
-                 {"source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0}]
+        every = [{"line": 1, "source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.6},
+                 {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0},
+                 {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0}]
         run = short_run(tmp, short_script(), visuals=every, checker=lambda game: asked.append(game),
                         hear=lambda p: asked.append(p))
         none_written = not (Path(tmp) / "shorts" / "_used_footage.json").exists()
@@ -1904,7 +1906,8 @@ def d2_a_script_that_ends_on_the_payoff_gets_its_closing_shot_from_the_tool():
                 runs[case]["note"] = json.loads((runs[case]["out"] / "log.json").read_text(encoding="utf-8")).get(
                     "payoff_first", {})
     last = lambda run: run["rendered"][0]["lines"][-1]["beats"] if run["rendered"] else []
-    closing = {"beat": "full", "file": GAME, "at": "16.500", "follows": True, "seconds": 1.5}
+    closing = {"beat": "full", "file": GAME, "at": "16.500", "follows": True, "seconds": 1.5,
+               "min_seconds": 1.0}                    # R2#3: it may give back time down to 1.0 s
     return (runs["marked"]["ready"] and last(runs["marked"])[-1] == closing
             and runs["gym"]["ready"] and last(runs["gym"])[-1] == dict(closing, focus=0.88)
             and runs["gym"]["note"].get("closing", {}).get("shown_from_s") == 16.5
@@ -1913,6 +1916,33 @@ def d2_a_script_that_ends_on_the_payoff_gets_its_closing_shot_from_the_tool():
             and not runs["ran out"]["ready"] and "no closing shot" in runs["ran out"]["why"]
             and runs["plain"]["ready"] and len(last(runs["plain"])) == 1 and "closing" not in runs["plain"]["note"]), (
         {k: (r["ready"], r["error"], r["why"], last(r)[-1:]) for k, r in runs.items()})
+
+
+@check
+def r2_3_the_closing_shot_never_takes_the_last_lines_own_shots_off_screen():
+    """R2#3 (Gemini's second review, Nov 30): D2's closing shot is a fixed 1.5 s, and explainer.py gives a fixed shot its
+    frames first, so a short last line left its own shots none and they were dropped: here the shot of the result (0:14.5,
+    the gym's notice) never got on screen at the end. It still said READY: the pick check took the opening flash (line 1,
+    the same file from the same second) as that shot. A pick is now only its own line's shots (a picture blurred behind
+    another line's card still counts), every shot of the last line must get on screen, and the closing shot may give
+    back time down to 1.0 s ("min_seconds") so they do"""
+    gym = payoff_script()
+    gym["lines"][-1]["beats"] = [{"beat": "full", "file": GAME, "at": "0:14.5", "focus": 0.88}]
+    starved = payoff_visuals()[:4] + [
+        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.5, "start_s": 33.0,
+         "fill": "play"}]
+    fits = payoff_visuals()[:4] + [
+        {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 0.5, "start_s": 33.0},
+        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.0, "start_s": 33.5,
+         "fill": "play"}]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        bad = gameplay_run(t / "starved", script=gym, visuals=starved, log_extra={"word_times": WORDS})
+        good = gameplay_run(t / "fits", script=gym, visuals=fits, log_extra={"word_times": WORDS})
+    closing = good["rendered"][0]["lines"][-1]["beats"][-1] if good["rendered"] else {}
+    return (not bad["ready"] and "never gets on screen" in bad["why"] and "last line" in bad["why"]
+            and good["ready"] and closing.get("seconds") == 1.5 and closing.get("min_seconds") == 1.0), (
+        bad["why"], good["why"], closing)
 
 
 def main():

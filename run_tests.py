@@ -58,7 +58,7 @@ SUITES = [
     suite("banktest", ".venv", 75),
     suite("memetest", ".venv", 67),
     suite("indextest", ".venv", 50),
-    suite("shorttest", ".venv", 68),
+    suite("shorttest", ".venv", 69),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 6),
@@ -68,7 +68,7 @@ SUITES = [
     suite("topictest", ".venv-tts", 21),
     suite("storytest", ".venv-tts", 7),
     suite("editortest", ".venv-tts", 82),
-    suite("explainertest", ".venv-tts", 98),
+    suite("explainertest", ".venv-tts", 99),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
 MINIMUM = {"quick": 641, "ci": 623}      # fewer checks than this in all, and the run fails (the real counts after

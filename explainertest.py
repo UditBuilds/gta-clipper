@@ -1018,6 +1018,36 @@ def gr10_the_final_mux_never_leaves_half_a_short_mp4():
 
 
 @check
+def r2_3_a_fixed_shot_with_min_seconds_gives_its_lines_other_shots_time():
+    """R2#3 (Gemini's second review, Nov 30): make_short.py's closing shot is a fixed 1.5 s, and a fixed shot gets its
+    frames first, so a short last line left its other shots little or none (they were dropped). With "min_seconds" it
+    gives frames back, down to that, until the line's other shots have MIN_SHOWN_FRAMES (1.0 s) each: a 2.0 s line gives
+    the shot 30 frames and the closing shot 30; a 1.2 s line stops the closing shot at 30 and leaves the shot 6; a long
+    line gives nothing back; without min_seconds nothing changes. load_script takes it only with seconds, up to them"""
+    assets()
+    close = lambda **f: dict(visual("close"), seconds=1.5, **f)
+    spans = lambda slots: [(s["visual"]["source"], s["start"], s["end"]) for s in slots]
+    line = lambda n, **f: spans(ex.plan_slots([{"visuals": [visual("pay"), close(**f)]}], [0.0], n, loop=False))
+    read = lambda **f: ex.load_script(write_script("minfixed.json", title="T", lines=[{"say": "Hi there.", "visuals": [
+        {"beat": "full", "file": "plain_a.mp4", "at": "1.0", **f}]}]), ROOT)
+    taken = read(seconds=1.5, min_seconds=1.0)["lines"][0]["visuals"][0].get("min_seconds")
+    refused = []
+    for bad in ({"min_seconds": 1.0}, {"seconds": 1.5, "min_seconds": 2.0}, {"seconds": 1.5, "min_seconds": 0},
+                {"seconds": 1.5, "min_seconds": True}):
+        try:
+            read(**bad)
+            refused.append(False)
+        except ex.ScriptError as e:
+            refused.append("min_seconds goes with seconds" in str(e))
+    got = {"2.0 s": line(60, min_seconds=1.0), "1.2 s": line(36, min_seconds=1.0), "4.0 s": line(120, min_seconds=1.0),
+           "2.0 s without": line(60)}
+    return (got["2.0 s"] == [("pay", 0, 30), ("close", 30, 60)] and got["1.2 s"] == [("pay", 0, 6), ("close", 6, 36)]
+            and got["4.0 s"] == [("pay", 0, 75), ("close", 75, 120)]
+            and got["2.0 s without"] == [("pay", 0, 15), ("close", 15, 60)]
+            and taken == 1.0 and refused == [True] * 4), (got, taken, refused)
+
+
+@check
 def d2_a_video_that_follows_runs_on_from_the_shot_before_it():
     """D2 (the owner, Nov 30): make_short.py's closing shot after a payoff must start where the payoff's shot stops, which
     is only known once the voice is timed. A video with "follows": true starts where the shot before it (the same file)

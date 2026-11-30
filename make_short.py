@@ -222,8 +222,10 @@ def closing_shot(script, plan):
     at = seconds_at(last.get("at")) if last.get("at") is not None else None
     if last is not plan["beat"] and not (at is not None and plan["beat_at_s"] - 0.05 <= at < plan["at_s"] + plan["flash_s"]):
         return None
+    # min_seconds (R2#3): it gives back time down to 1.0 s when the last line's own shots would otherwise get too little
     shot = {"beat": "card" if last.get("beat") == "card" else "full", "file": plan["file"],
-            "at": f"{plan['at_s'] + plan['flash_s']:.3f}", "follows": True, "seconds": plan["closing_s"]}
+            "at": f"{plan['at_s'] + plan['flash_s']:.3f}", "follows": True, "seconds": plan["closing_s"],
+            "min_seconds": CLOSING_RANGE[0]}
     for key in ("focus", "card_aspect"):
         if key in last and (key != "card_aspect" or shot["beat"] == "card"):
             shot[key] = last[key]
@@ -253,6 +255,22 @@ def closing_problems(run_log, plan, root=None):
                    f"no {CLOSING_RANGE[0]:g}-{CLOSING_RANGE[1]:g} s of it follows the payoff (end the script on another "
                    "shot)")
     return out
+
+
+def last_line_problems(run_log, resolved):
+    """NOT READY when the closing shot the tool added (D2) left any of the last line's own shots off screen (R2#3, Nov
+    30). explainer.py gives a fixed shot its frames first; the closing shot gives back time down to CLOSING_RANGE[0]
+    ("min_seconds") so the others get MIN_SHOWN_FRAMES (1.0 s) each, and a last line shorter than that still drops a
+    shot: a payoff shot that never shows at the end, while the Short said READY."""
+    lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
+    want = len(beats_of(lines[-1])) if lines else 0
+    shown = [v for v in run_log.get("visuals") or [] if v.get("line") == len(lines) and not v.get("loop_tail")]
+    if len(shown) >= want:
+        return []
+    line_s = sum(v["seconds"] for v in shown if isinstance(v.get("seconds"), (int, float)))
+    return [f"payoff first: the last line has {want - 1} shot(s) of its own and the closing shot the tool added, and "
+            f"{len(shown)} of the {want} got on screen: the last line is up {line_s:.1f} s and the closing shot needs "
+            f"{CLOSING_RANGE[0]:g} s of it. Give the last line more words or fewer shots"]
 
 
 def footage_path(text, root=None):
@@ -499,7 +517,11 @@ def pick_visuals(pick, visuals):
     """The pieces of the render (log.json's visuals, loop tail left out) that are this pick's picture. A shot that names
     its time ("at") is only the pieces cut from there (Nov 29: two shots of one recording each counted both)."""
     name = Path(pick.get("path") or pick.get("file") or "?").name
-    mine = [v for v in visuals if name in f"{v.get('source', '')} {v.get('behind') or ''}"]
+    # Its own shots are only in its own line (R2#3, Nov 30: the payoff flash, line 1's first shot, is the payoff shot's
+    # file from the same second, and it stood in for a payoff shot that never got on screen at the end). A picture
+    # blurred behind a text card may be behind another line's card (explainer.py picks a nearby picture for it).
+    mine = [v for v in visuals if name in str(v.get("source", "")) and v.get("line") == pick.get("line")
+            or name in str(v.get("behind") or "")]
     at = seconds_at(pick.get("at"))
     if at is None:
         return mine
@@ -949,7 +971,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     if payoff["used"]:
         not_ready += opening_problems(run_log, payoff, root) + hook_line_problems(run_log, result["resolved"], payoff)
         if payoff.get("closing"):
-            not_ready += closing_problems(run_log, payoff, root)
+            not_ready += closing_problems(run_log, payoff, root) + last_line_problems(run_log, result["resolved"])
     # Every picture on picks.jpg must get on screen. explainer.py gives each shot its time even when the loop ending
     # squeezes the last line (plan_slots), so a picture with none is a fault: the sheet marks it, the Short is NOT
     # READY, and the picture doesn't count as used. The loop ending's repeat of the first shot is not counted.
