@@ -1356,6 +1356,10 @@ came after a check that failed on the code before it.
   - a file inside another is a clip only at a saved length, and a "Save recent gameplay" length is always unsure.
   - A lone 15 s or 60 s file is now unsure too, from the owner's note that the PS5 saves 30 s clips. That is a call
     made in this session, written in the doc.
+- **Tests:** 15 new checks, and 3 repaired. On the laptop: `--full` 715/715 PASS (9.6 min), `--quick` 656/656, `--ci`
+  638/638. The cops and gym re-renders (review only) still open on the payoff at 0.0 s (it was at 30.43 s and 23.83 s
+  before). The gym still gets its 1.5 s closing shot, and both are NOT READY for the same posted-footage reasons as
+  before.
 
 ## Tests (PR 31, Nov 23)
 
