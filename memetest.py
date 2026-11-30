@@ -1337,6 +1337,36 @@ def gr3_a_mark_that_may_be_in_a_file_that_cant_be_read_yet_waits_for_it():
 
 
 @check
+def r2_11_a_file_that_cant_be_read_says_which_folder_it_is_in_and_what_to_do():
+    """R2#11 (Gemini's second review, Nov 30): a file that can't be read for good (broken, not still copying) held every
+    mark that may be in it with no way out: the text said it "runs again by itself" (marked mode never does), never said
+    to move or delete the file or which folder it is in, and told the owner to put the day on the line even when the mark
+    could mean only one moment. A saved clip that can't be read wasn't listed under "Files that can't be read" either.
+    Now each says its folder (input or marked) and to move it out or delete it if it is broken; the "write am/pm or the
+    day" advice comes only with a mark that can mean more than one moment; and unreadable clips are listed too"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    rec, clip = gta("20261129140000"), gta("20261129160000")             # 11-29 12:00-14:00; a clip ending 16:00
+    paths = marked_paths(tmp)
+    (paths.input / rec).write_bytes(b"x")
+    (paths.clips / clip).write_bytes(b"x")
+    write_marks(paths, "2026-11-29\n13:15:10 bank job\n", now)           # one reading only: a date line, 24 h time
+    tools = Fragile({rec: 7200.0, clip: 60.0}, {rec: 4510.0, clip: 40.0}, unreadable={rec, clip})
+    quiet_run(paths, now, tools)
+    book = meme_marked.read_record(paths.record)
+    mark = meme_marked.entry(book, "13:15:10 bank job") or {}
+    held = next((e for e in book["items"] if e.get("file") == clip), {})
+    page = picks_page(paths)
+    files = page[page.index("## Files that can't be read"):] if "## Files that can't be read" in page else ""
+    said = mark.get("reason", "")
+    return (mark.get("status") == "waiting" and str(paths.input) in said and "move it out" in said and "delete" in said
+            and "by itself" not in said and "To say which moment" not in said and "on the line" not in said
+            and str(paths.clips) in held.get("reason", "") and "move it out" in held.get("reason", "")
+            and rec in files and clip in files and str(paths.clips) in files and files.count("move it out") >= 2), (
+        said, held.get("reason"), files)
+
+
+@check
 def gr2_a_mark_can_name_its_own_day_and_the_waiting_text_says_how():
     """GR#2 (Gemini, Nov 30), partly: "00:40" as the first line under a date line can be that day or the next (G#6: the
     owner writes the evening's date when starting), and with only one of them copied it waits, until a later recording

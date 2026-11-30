@@ -149,7 +149,10 @@ One line a moment: the clock time (IST, as the PS5 or your phone shows it) and a
   broken), or whose picture or sound stops more than 1 s before the part it needs (half copied), is listed in picks.md with the
   reason and tried again by the next run. The run goes on with everything else (until Nov 30 one such file ended the whole run, or
   a half-copied clip was cut from whatever part was there). A mark in a recording that can't be read waits for it. Such a file's
-  name still says when it ended, so a mark up to 4 hours before that may be in it and waits too (GR#3).
+  name still says when it ended, so a mark up to 4 hours before that may be in it and waits too (GR#3). Since R2#11
+  (Nov 30) picks.md names the folder each such file is in (`input` or `marked`), saved clips too, and says what to do
+  with one that is broken for good: copy it again, or move it out of that folder (or delete it), and run again.
+  Nothing runs by itself.
 
 ### What `meme_short.py marked` does with each new clip or line
 

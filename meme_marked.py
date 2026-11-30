@@ -245,20 +245,25 @@ def place(times, recordings, precision, unreadable=(), how=None):
     later = [t for t in missing if newest is None or t > newest]
 
     def inside(t):
-        """The file that can't be read yet that may hold moment t, or None."""
+        """The file that can't be read yet that may hold moment t ({name, folder, ...}), or None."""
         c0, c1 = clock_window(t, precision)
-        return next((u["name"] for u in unreadable if c0 < u["end"] and u["earliest"] < c1), None)
+        return next((u for u in unreadable if c0 < u["end"] and u["earliest"] < c1), None)
     stuck = [(t, inside(t)) for t in missing if inside(t)]
     if len(found) > 1:
         return {"status": "unsure", "reason": "it can mean " + " or ".join(
             f"{when(t, precision)} (in {h['recording']['name']})" for t, h in found) + ", and each has a recording, so "
             f"it was not made: {how}, and run again"}
     if stuck:
-        return {"status": "waiting", "reason": "it can mean " + " or ".join(
+        # R2#11 (Nov 30): where the file is and what to do when it is broken for good, never "runs again by itself"
+        # (marked mode runs when the owner runs it); "say which moment" only when the mark can mean more than one
+        where = lambda u: f"{u['name']}" + (f" in {u['folder']}" if u.get("folder") else "")
+        return {"status": "waiting", "reason": ("it can mean " if len(times) > 1 else "it is ") + " or ".join(
             [f"{when(t, precision)} (in {h['recording']['name']})" for t, h in found]
-            + [f"{when(t, precision)}, which may be in {name}, a file that can't be read yet (still being copied, or "
-               "broken)" for t, name in stuck]) + ": it waits until that file can be read (let the copy finish, or copy "
-            f"it again), then runs again by itself. To say which moment you mean now, {how}"}
+            + [f"{when(t, precision)}, which may be in {where(u)}, a file that can't be read yet (still being copied, or "
+               "broken)" for t, u in stuck]) + ": it waits for that file. If it is still being copied, let the copy "
+            "finish and run again; if it is broken, move it out of " + " and ".join(dict.fromkeys(
+                str(u.get("folder") or "its folder") for _, u in stuck)) + " (or delete it) and run again"
+            + (f". To say which moment you mean now, {how}" if len(times) > 1 else "")}
     if found and later:
         t, h = found[0]
         return {"status": "waiting", "reason": f"it can mean {when(t, precision)} (in {h['recording']['name']}) or "
@@ -677,15 +682,18 @@ def recordings(paths_list, tools, broken=None):
     return out
 
 
-def unreadable_files(broken, clips=()):
-    """[{name, end, earliest}] of the PS5 files ffprobe can't read yet: broken is [(name, why)] from the input folder,
-    clips the names of saved clips. A file's name says when it ended; when it started isn't known, so it may hold
-    anything up to MAX_FILE_S before that (GR#3)."""
+def unreadable_files(broken, clips=(), input_dir=None, clips_dir=None):
+    """[{name, end, earliest, folder}] of the PS5 files ffprobe can't read yet: broken is [(name, why)] from the input
+    folder (input_dir), clips the saved clips' [(name, why)] or names (clips_dir). A file's name says when it ended; when
+    it started isn't known, so it may hold anything up to MAX_FILE_S before that (GR#3). folder: where it is, so the owner
+    can move a broken one out (R2#11)."""
     out = []
-    for name in [n for n, _ in broken] + list(clips):
+    named = [(n, input_dir) for n, _ in broken] + [(c[0] if isinstance(c, tuple) else c, clips_dir) for c in clips]
+    for name, folder in named:
         end = stamp_of(name)
         if end is not None:
-            out.append({"name": name, "end": end, "earliest": end - timedelta(seconds=MAX_FILE_S)})
+            out.append({"name": name, "end": end, "earliest": end - timedelta(seconds=MAX_FILE_S),
+                        "folder": str(folder) if folder else None})
     return out
 
 
@@ -733,13 +741,14 @@ def run(paths, now, tools, log=print):
         if d is not None and end:
             clip_recs.append({"name": p.name, "path": str(p), "duration": d, "start": span_of(p.name, d)[0], "end": end})
         if d is None:
-            unread_clips.append(p.name)
+            unread_clips.append((p.name, why))
         if key not in todo([key], rec):
             continue
         if d is None:
             done(key, "failed", source=f"your saved clip {p.name}", file=p.name,
-                 reason=f"can't read it ({why}). If it is still being copied, let the copy finish; if not, copy it "
-                        "again. It is tried again by the next run")
+                 reason=f"can't read it ({why}). If it is still being copied, let the copy finish and run again; if it "
+                        f"is broken, copy it again, or move it out of {paths.clips} (or delete it). It is tried again by "
+                        "the next run")
             continue
         items.append({"key": key, "kind": "clip", "source": f"your saved clip {p.name}", "path": str(p), "duration": d,
                       "window": clip_window(d), "note": ""})
@@ -758,7 +767,7 @@ def run(paths, now, tools, log=print):
             times = times_for(m, saved_at, rec, now)
             if recs is None:
                 recs = recordings(videos_in(paths.input), tools, broken) + clip_recs
-                unread = unreadable_files(broken, unread_clips)
+                unread = unreadable_files(broken, unread_clips, paths.input, paths.clips)
             at = place(times, recs, m["precision"], unread, how_to_say(m))
             if at.get("reason"):
                 done(m["key"], at.get("status", "waiting"), source=source, reason=at["reason"] + (
@@ -869,7 +878,7 @@ def run(paths, now, tools, log=print):
             # and picks.md lists what is done and what stopped, before the stop goes on (GR#1, Nov 30)
             unfinished(folder)
             write_record(paths.record, rec)
-            write_picks(day_dir, rec, unreadable, now, paths, broken)
+            write_picks(day_dir, rec, unreadable, now, paths, broken, unread_clips)
             raise
         done(it["key"], "rendered", folder=str(folder), short=got["short"], captions=caps, star=star, title=title,
              seen=spec["what"], notes=spec["notes"], flags=got.get("flags", []), from_s=spec["from_s"],
@@ -887,15 +896,15 @@ def run(paths, now, tools, log=print):
             done(key, "waiting", source=source, reason=f"the same moment as your saved clip {c['name']}, which isn't made "
                  f"yet ({e.get('reason') or 'not tried yet'}): it is made from the clip, so this line waits for it")
 
-    counts["unreadable_files"] = len(broken)
-    page = write_picks(day_dir, rec, unreadable, now, paths, broken)
+    counts["unreadable_files"] = len(broken) + len(unread_clips)
+    page = write_picks(day_dir, rec, unreadable, now, paths, broken, unread_clips)
     counts["page"] = str(page)
     return counts
 
 
 # --- picks.md ---
 
-def write_picks(day_dir, rec, unreadable, now, paths, broken=()):
+def write_picks(day_dir, rec, unreadable, now, paths, broken=(), clips=()):
     day = day_dir.name.replace("marked-", "")
     made = [e for e in rec["items"] if e.get("status") == "rendered" and e.get("day") == day]
     other = [e for e in rec["items"] if e.get("status") != "rendered" and e.get("day") == day]
@@ -935,10 +944,12 @@ def write_picks(day_dir, rec, unreadable, now, paths, broken=()):
             "unsure": "not sure which moment you mean: your call", "same": "already made", "unreadable": "not read"}
     for e in nm:
         out.append(f"- {e['source']}: **{what.get(e['status'], e['status'])}**: {e.get('reason', '')}")
-    if broken:
-        out += ["", f"## Files that can't be read ({len(broken)})", ""]
-        out += [f"- `{name}` in `{paths.input}`: {why}. If it is still being copied, let the copy finish and run again; "
-                "a mark in it waits until then" for name, why in broken]
+    files = [(name, why, paths.input) for name, why in broken] + [(name, why, paths.clips) for name, why in clips]
+    if files:                            # saved clips too (R2#11), and what to do with one that is broken for good
+        out += ["", f"## Files that can't be read ({len(files)})", ""]
+        out += [f"- `{name}` in `{folder}`: {why}. If it is still being copied, let the copy finish and run again; if it "
+                f"is broken, copy it again, or move it out of `{folder}` (or delete it). A mark it may hold waits until "
+                "then" for name, why, folder in files]
     out += ["", "A moment that failed, is waiting or is unsure is tried again by the next run; one that was made is never "
             "made again (the record: `" + str(paths.record) + "`).", ""]
     return index.write_text(day_dir / "picks.md", "\n".join(out))   # whole or not at all (GR#10)
