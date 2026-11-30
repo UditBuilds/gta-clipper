@@ -198,7 +198,7 @@ MARK_SIZE, MARK_EARLIEST_S = 92, 0.3
 # one is drawn as before. "full": the whole screen, zooming slowly at its focus. "card": the framed card above (or a
 # text card). "count": a text card whose number counts up. The four below have their own settings.
 BEATS = ("full", "lockon", "card", "compare", "snippet", "count", "banner")
-BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound"},
+BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds"},
              "lockon": {"file", "at", "weight", "box", "label"},
              "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound"},
              "compare": {"top", "bottom", "weight"},
@@ -248,6 +248,9 @@ LONG_SLOT_S, LONG_HOLD_S = 2.5, 1.0  # warn: the target is a new picture every 1
 LONG_PAN_S = 3.5                     # a pan keeps moving, so it may stay up longer
 FAST_PAN = 1.2                       # screen widths a second; faster than this a pan smears into a whip
 MAX_WEIGHT = 5.0
+# A shot may ask for a fixed time on screen ("seconds", Nov 30): make_short.py's payoff flash at 0:00 is 1.5-2.5 s whatever
+# the hook line's length. The line's other shots share what is left by their weights, as before.
+MAX_FIXED_S = 5.0
 CLEAN_SEAM_DB = 30                   # a clip's last and first frame must be this alike to loop it; else it holds
 
 # Framing. focus is where the subject is across the picture, 0 (left edge) to 1 (right edge); the 9:16 crop centres on it
@@ -257,10 +260,10 @@ FOCUS_NAMES = {"left": 1 / 6, "center": 0.5, "centre": 0.5, "right": 5 / 6}
 FOCUS_Y_NAMES = {"top": 1 / 6, "middle": 0.5, "center": 0.5, "centre": 0.5, "bottom": 5 / 6}
 PAN_DIRECTIONS = {"right": (0.0, 1.0), "left": (1.0, 0.0)}   # right: from the left edge to the right edge
 SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_aspect", "label", "marks", "bg", "beat",
-             "sound"}
+             "sound", "seconds"}
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
-               "caption_style", "grade", "end_pill", "game_volume"}
+               "caption_style", "grade", "end_pill", "game_volume", "loop_ending"}
 OFF_CENTRE = 0.1                     # a subject further than this from the crop's middle gets zooms only, never a drift
 PAN_BLUR = 0.14                      # a pan's motion blur, as a share of its step per frame: a camera's half-open shutter
 
@@ -693,6 +696,12 @@ def parse_shot_object(raw, root):
             raise ScriptError(f"{name}: sound is a video's own sound, and this is an image")
         if raw["sound"]:
             extra["sound"] = True
+    if "seconds" in raw:
+        fixed = raw["seconds"]
+        if isinstance(fixed, bool) or not isinstance(fixed, (int, float)) or not 0 < fixed <= MAX_FIXED_S:
+            raise ScriptError(f"{name}: seconds is how long the shot stays up whatever its line's length, a number above "
+                              f"0 and up to {MAX_FIXED_S:g}")
+        extra["seconds"] = float(fixed)
     source = name
     at = raw.get("at")
     if at is not None:
@@ -816,6 +825,11 @@ def load_script(path, root):
     if not isinstance(grade, bool):
         problems.append("grade is true (a little more contrast and colour, and a soft vignette) or false (none)")
         grade = True
+    loop_ending = script.get("loop_ending", True)
+    if not isinstance(loop_ending, bool):
+        problems.append("loop_ending is true (the last 1.5 s show the first shot again, so the Short loops) or false "
+                        "(the last line keeps its own shots to the end)")
+        loop_ending = True
 
     end_pill = script.get("end_pill")
     if end_pill is not None and (not isinstance(end_pill, str) or not end_pill.strip()
@@ -882,7 +896,7 @@ def load_script(path, root):
             "open_card": open_card.strip().upper() if open_card else None, "music": music,
             "music_volume": float(music_volume), "sfx": sfx, "lines": parsed, "layout": layout,
             "caption_style": caption_style, "grade": grade, "notes": notes, "end_pill": pill,
-            "game_volume": float(game_volume)}
+            "game_volume": float(game_volume), "loop_ending": loop_ending}
 
 
 def place_visuals(lines, caption_style):
@@ -2429,10 +2443,12 @@ def end_pill_events(pill, total_frames):
 
 # --- The timeline ---
 
-def plan_slots(lines, line_starts, total_frames):
+def plan_slots(lines, line_starts, total_frames, loop=True):
     """Every visual's frames, in order. A line's time is shared by its visuals' weights (1 each unless set). Cuts come
     from absolute times, so rounding never adds up to a drift. The loop ending takes the last frames of the voice's own
-    time: adding them after it would make the video longer than the voice.
+    time: adding them after it would make the video longer than the voice. loop=False (a script's "loop_ending": false,
+    Nov 30) leaves it out. A visual with "seconds" (Nov 30) gets exactly that many frames, never more than its line has;
+    the line's other visuals share what is left by their weights.
 
     No visual is dropped for it. A shot the loop ending would cover, or leave with under MIN_SHOWN_FRAMES, starts
     earlier instead, so it gets that much; the shot before it ends there, and if that one is left too short it moves
@@ -2444,6 +2460,23 @@ def plan_slots(lines, line_starts, total_frames):
         a = round(line_starts[n] * FPS)
         b = round(line_starts[n + 1] * FPS) if n + 1 < len(lines) else total_frames
         weights = [v.get("weight", 1.0) for v in line["visuals"]]
+        if any(v.get("seconds") for v in line["visuals"]):
+            fixed = [min(round(v["seconds"] * FPS), b - a) if v.get("seconds") else None for v in line["visuals"]]
+            room = max(0, (b - a) - sum(f for f in fixed if f is not None))
+            free = sum(w for w, f in zip(weights, fixed) if f is None)
+            edge, share, used = a, 0.0, 0
+            for visual, w, f in zip(line["visuals"], weights, fixed):
+                if f is None:
+                    share += w
+                    upto = math.floor(room * share / free + 1e-9)
+                    f, used = upto - used, upto
+                start, end = edge, min(edge + f, b)
+                edge = end
+                if end > start:
+                    slots.append({"line": n, "start": start, "end": end, "visual": visual})
+            if edge < b and slots and slots[-1]["line"] == n:      # only fixed shots, shorter than their line
+                slots[-1]["end"] = b
+            continue
         edges = [0.0]
         for w in weights:
             edges.append(edges[-1] + w)
@@ -2453,7 +2486,7 @@ def plan_slots(lines, line_starts, total_frames):
             if end > start:
                 slots.append({"line": n, "start": start, "end": end, "visual": visual})
     tail = total_frames - LOOP_FRAMES
-    if slots and tail > slots[0]["start"]:
+    if loop and slots and tail > slots[0]["start"]:
         first = slots[0]["visual"]
         need = min(MIN_SHOWN_FRAMES, (tail - slots[0]["start"]) // len(slots))
         limit = tail
@@ -3100,7 +3133,7 @@ def render(script_path, root, out_root, run_dir=None):
         total_frames = round(voice_s * FPS)
         total_s = total_frames / FPS
 
-        slots = plan_slots(script["lines"], line_starts, total_frames)
+        slots = plan_slots(script["lines"], line_starts, total_frames, script["loop_ending"])
         assign_motions(slots, script["slug"])
         assign_backgrounds(slots)
         plan_videos(slots)
@@ -3183,7 +3216,7 @@ def render(script_path, root, out_root, run_dir=None):
         return next(s["visual"]["source"] for s in slots if s["start"] <= frame < s["end"])
     shots = shot_stats(slots)
     log = {"script": str(script_path), "title": script["title"], "voice": script["voice"], "speed": script["speed"],
-           "encoder": encoder, "timing_method": method,
+           "encoder": encoder, "timing_method": method, "loop_ending": script["loop_ending"],
            "durations": {"voice_s": round(voice_s, 3), "video_s": round(video_s, 3), "frames": total_frames,
                          "target_s": [MIN_TOTAL_S, MAX_TOTAL_S],
                          "lines": [{"line": n + 1, "start_s": round(s, 3)} for n, s in enumerate(line_starts)]},
@@ -3253,8 +3286,9 @@ def render(script_path, root, out_root, run_dir=None):
 
     print(f"Run folder: {run_dir}")
     print(f"  Runtime {video_s:.1f} s ({runtime_note(video_s)})")
-    print(f"  Shots: {shots['count']} ({shots['own']} plus the {LOOP_FRAMES / FPS:.1f} s loop ending), "
-          f"average {shots['average_s']:.2f} s, longest {shots['longest_s']:.2f} s")
+    print(f"  Shots: {shots['count']} ({shots['own']}"
+          + (f" plus the {LOOP_FRAMES / FPS:.1f} s loop ending" if script["loop_ending"] else ", no loop ending")
+          + f"), average {shots['average_s']:.2f} s, longest {shots['longest_s']:.2f} s")
     if music:
         print(f"  Music: {music.name} ({music_note}), {log['music']['under_voice_lu']:g} LU under the voice, "
               f"up {GAP_LIFT_DB:g} dB in pauses of {LIFT_GAP_S:g} s or more")
@@ -3300,7 +3334,7 @@ def timing(script_path, root, kokoro=None):
         normalise_voice(work / "raw.wav", work / "voice.wav")
         voice_s = float(probe(work / "voice.wav")["format"]["duration"])
     total_frames = round(voice_s * FPS)
-    slots = plan_slots(script["lines"], line_starts, total_frames)
+    slots = plan_slots(script["lines"], line_starts, total_frames, script["loop_ending"])
     where = {id(v): (n, i) for n, line in enumerate(script["lines"]) for i, v in enumerate(line["visuals"])}
     lines = [[0.0] * len(line["visuals"]) for line in script["lines"]]
     loop_s, first = 0.0, None

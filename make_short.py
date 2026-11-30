@@ -60,8 +60,20 @@ HASHTAGS = (3, 5)
 HASH_MARKS = ("#", "＃", "﹟")   # #, full-width ＃ and small ﹟: none of them ever goes in a title
 WORDS_TARGET = (95, 105)                  # about what fills 34-39 s; outside it warns
 WORDS_LIMIT = (85, 115)                   # unchanged when the bar became 25-39 s (Nov 28); outside it nothing renders
-OWN_KEYS = ("topic", "topic_score", "description", "hashtags")     # settings explainer.py doesn't know
+OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s")   # settings explainer.py doesn't know
 MIN_TOPIC_SCORE = 3
+# Payoff first (Nov 30; the owner's rule after Gemini's review of Nov 29: open on the action). A beat marked "payoff": true
+# is the shot that shows the result the Short promises (the "+11%" notice, the stars gone); "payoff_at" is when in the
+# footage the result is on screen, if later than the beat's "at". The Short opens at 0:00 on PAYOFF_FLASH_S of it, with
+# the hook line spoken over it, then line 1's own shots and the how-to beats in order; the full payoff stays where the
+# script has it, near the end. No loop ending: it would repeat the payoff's lead-in straight after the full payoff, with
+# the flash straight after that on the loop. A closing shot after the payoff is required, so the loop runs from it into the
+# flash, never from the payoff into the payoff.
+PAYOFF_FLASH_S, PAYOFF_FLASH_RANGE = 2.0, (1.5, 2.5)
+HOOK_VOICE_BY_S = 0.3                     # the hook's first word, at the latest, in a payoff-first Short
+BEAT_OWN_KEYS = ("payoff", "payoff_at")   # make_short.py's own beat settings, taken out before explainer.py reads it
+NO_PAYOFF = ("NO PAYOFF BEAT: no shot is marked \"payoff\": true, so this Short keeps the old opening (line 1's own "
+             "shots) and does not open on the action. Mark the shot that shows the result to open on it")
 FONT = "C\\:/Windows/Fonts/arial.ttf"     # escaped for an ffmpeg filter
 ROW_W, ROW_H, THUMB_W, THUMB_H = 1500, 300, 330, 280
 
@@ -120,6 +132,87 @@ def spoken_words(script):
                for token in line["say"].split() if any(c.isalnum() for c in token))
 
 
+def beats_of(line):
+    raws = line.get("beats", line.get("visuals")) if isinstance(line, dict) else None
+    return raws if isinstance(raws, list) else []
+
+
+def payoff_plan(script):
+    """How the Short opens (payoff first, Nov 30): {"used", "why", "problems", and when used: "line", "shot", "file",
+    "at", "at_s", "flash_s", "flash" (the beat put first in line 1)}. Not used when no beat is marked "payoff": true (the
+    old opening, with NO_PAYOFF as a warning) or when the marking breaks a rule (problems, which stop the Short)."""
+    lines = script.get("lines") if isinstance(script.get("lines"), list) else []
+    shots = [(n, i, b) for n, line in enumerate(lines) for i, b in enumerate(beats_of(line)) if isinstance(b, dict)]
+    marked = [(n, i, b) for n, i, b in shots if "payoff" in b]
+    problems = [f"line {n + 1}, shot {i + 1}: payoff is true (this shot shows the result) or left out"
+                for n, i, b in marked if b["payoff"] is not True]
+    problems += [f"line {n + 1}, shot {i + 1}: payoff_at goes with \"payoff\": true" for n, i, b in shots
+                 if "payoff_at" in b and b.get("payoff") is not True]
+    marked = [(n, i, b) for n, i, b in marked if b["payoff"] is True]
+    flash_s = script.get("payoff_flash_s", PAYOFF_FLASH_S)
+    if (isinstance(flash_s, bool) or not isinstance(flash_s, (int, float))
+            or not PAYOFF_FLASH_RANGE[0] <= flash_s <= PAYOFF_FLASH_RANGE[1]):
+        problems.append(f"payoff_flash_s is how long the payoff shows at 0:00, {PAYOFF_FLASH_RANGE[0]:g}-"
+                        f"{PAYOFF_FLASH_RANGE[1]:g} s")
+    if not marked:
+        return {"used": False, "why": NO_PAYOFF, "problems": problems}
+    if len(marked) > 1:
+        problems.append(f"{len(marked)} shots are marked \"payoff\": true ("
+                        + ", ".join(f"line {n + 1} shot {i + 1}" for n, i, _ in marked)
+                        + "); mark only the one that shows the result")
+        return {"used": False, "why": "more than one payoff", "problems": problems}
+    n, i, beat = marked[0]
+    where = f"line {n + 1}, shot {i + 1}"
+    file = beat.get("file")
+    if not isinstance(file, str) or Path(file).suffix.lower() not in VIDEO_EXTS or "card" in beat:
+        problems.append(f"{where}: the payoff must be footage that shows the result (a video \"file\"), not a picture or "
+                        "a text card")
+    if n == 0:
+        problems.append(f"{where}: the payoff is in line 1, the hook; mark the shot of the result in a later line (it "
+                        "opens the Short as a flash and shows in full where it is)")
+    if n == len(lines) - 1 and i == len(beats_of(lines[n])) - 1:
+        problems.append(f"{where}: the payoff is the Short's last shot, so on the loop it would run straight into the "
+                        "same payoff at 0:00; put a closing shot after it")
+    at = beat.get("payoff_at", beat.get("at"))
+    at_s = seconds_at(at) if at is not None else None
+    if at_s is None:
+        problems.append(f"{where}: the payoff needs its time in the footage, \"at\" (or \"payoff_at\" when the result "
+                        "shows later in the shot), such as \"18:26.5\"")
+    if problems:
+        return {"used": False, "why": "the payoff marking breaks a rule", "problems": problems}
+    flash = {"beat": "full", "file": file, "at": str(at), "seconds": float(flash_s)}
+    if "focus" in beat:
+        flash["focus"] = beat["focus"]
+    if beat.get("sound") is True:
+        flash["sound"] = True
+    return {"used": True, "why": f"{where} shows the result: {Path(file).name} at {at}", "problems": [],
+            "line": n + 1, "shot": i + 1, "file": file, "at": str(at), "at_s": at_s, "flash_s": float(flash_s),
+            "flash": flash}
+
+
+def opening_problems(run_log, plan):
+    """What a payoff-first render must show, from its log.json: the payoff flash first, at 0:00, from the payoff's own
+    second and 1.5-2.5 s long, the hook's first word by HOOK_VOICE_BY_S, and no loop ending. A list of NOT READY reasons."""
+    out = []
+    visuals = run_log.get("visuals") if isinstance(run_log.get("visuals"), list) else []
+    first = visuals[0] if visuals else {}
+    name = Path(plan["file"]).name
+    if (name not in str(first.get("source", "")) or not isinstance(first.get("source_start_s"), (int, float))
+            or abs(first["source_start_s"] - plan["at_s"]) > 0.05 or first.get("start_s", 0.0) > 0.01):
+        out.append(f"payoff first: the Short doesn't open on the payoff ({name} at {plan['at']}); its first shot is "
+                   f"{first.get('source', 'nothing')}")
+    elif not PAYOFF_FLASH_RANGE[0] - 0.05 <= float(first.get("seconds") or 0) <= PAYOFF_FLASH_RANGE[1] + 0.05:
+        out.append(f"payoff first: the opening payoff is up {first.get('seconds')} s; it must be "
+                   f"{PAYOFF_FLASH_RANGE[0]:g}-{PAYOFF_FLASH_RANGE[1]:g} s")
+    words = run_log.get("word_times") if isinstance(run_log.get("word_times"), list) else []
+    if not words or not isinstance(words[0].get("start_s"), (int, float)) or words[0]["start_s"] > HOOK_VOICE_BY_S:
+        out.append(f"payoff first: the hook's first word starts at "
+                   f"{words[0].get('start_s') if words else 'no word'} s; it must start by {HOOK_VOICE_BY_S:g} s")
+    if any(v.get("loop_tail") for v in visuals):
+        out.append("payoff first: the Short has a loop ending, which repeats the opening payoff at the end")
+    return out
+
+
 def check_script(script, facts, tags, recent=None, allow_weak=False, today=None, allow_stale=False):
     """Every check that needs no render. Returns a dict: problems, warnings, claims, picks, resolved (the script
     explainer.py gets: its own settings and nothing else, every query now a file), stale (the time-sensitive facts it
@@ -151,8 +244,21 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
     for line in resolved.get("lines") if isinstance(resolved.get("lines"), list) else []:
         if isinstance(line, dict):
             line.pop("facts", None)
-    return {"problems": problems + fact_problems + pick_problems, "warnings": warnings + fact_warnings + pick_warnings,
-            "claims": claims, "picks": picks, "resolved": resolved, "words": words, "stale": stale}
+            for beat in beats_of(line):
+                if isinstance(beat, dict):
+                    for key in BEAT_OWN_KEYS:
+                        beat.pop(key, None)
+    payoff = payoff_plan(script)
+    if payoff["used"]:                   # the payoff flash first in line 1, and no loop ending
+        first = resolved["lines"][0]
+        key = "beats" if "beats" in first else "visuals"
+        first[key] = [dict(payoff["flash"])] + list(first[key])
+        resolved["loop_ending"] = False
+    elif not payoff["problems"]:
+        warnings.append(NO_PAYOFF)
+    return {"problems": problems + fact_problems + pick_problems + payoff["problems"],
+            "warnings": warnings + fact_warnings + pick_warnings, "claims": claims, "picks": picks, "resolved": resolved,
+            "words": words, "stale": stale, "payoff": payoff}
 
 
 def upload_text(script):
@@ -493,14 +599,70 @@ def explainer_problems(resolved, root, log=print):
     return None
 
 
+REVIEW_ROOT = GTA_ROOT / "review"
+NOT_POSTABLE = """NOT POSTABLE: a review render (make_short.py --review), made to be compared, never uploaded.
+
+It ran every check a real render runs (the facts, the pictures, the pacing, and on the owner's footage the index, the
+footage locks, the safety question and Whisper), and its verdict is in the last line it printed and in safety.txt. A
+re-render of a posted Short shows posted footage, so it is NOT READY for that reason alone.
+It wrote nothing outside this folder: no footage lock, no _used_footage.json, no _used_media.json, no posted_topics.json
+and nothing in the bank.
+"""
+
+
+def review_folder(path, review_root=REVIEW_ROOT):
+    """The folder a review render goes to: it must be inside C:\\AI\\gta\\review (review_root), so a review render can
+    never write a Short where real ones go. ShortError otherwise."""
+    folder, top = Path(path).resolve(), Path(review_root).resolve()
+    if folder == top or top not in folder.parents:
+        raise ShortError(f"--review writes only inside {top}: {folder} is not")
+    return folder
+
+
+def opening_numbers(short, run_log, payoff_file=None, payoff_at_s=None):
+    """How a rendered Short opens, for the before/after comparison: its first shot and how long it is up, the first
+    spoken word, when the payoff (payoff_file at payoff_at_s) is first on screen, when the picture first moves as much
+    as half its busy level (meme rule 2's measure over the whole Short), and rule 2 measured on its first second."""
+    visuals = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+    words = run_log.get("word_times") or []
+    out = {"first_shot": visuals[0].get("source") if visuals else None,
+           "first_shot_s": visuals[0].get("seconds") if visuals else None,
+           "first_word_s": words[0].get("start_s") if words else None, "payoff_on_screen_s": None,
+           "loop_ending": any(v.get("loop_tail") for v in run_log.get("visuals") or [])}
+    if payoff_file and payoff_at_s is not None:
+        name = Path(payoff_file).name
+        for v in sorted(visuals, key=lambda v: v.get("start_s") or 0.0):
+            a, seconds = v.get("source_start_s"), v.get("seconds")
+            if (name in str(v.get("source", "")) and isinstance(a, (int, float)) and isinstance(seconds, (int, float))
+                    and a - 0.05 <= payoff_at_s < a + seconds):
+                out["payoff_on_screen_s"] = round(float(v.get("start_s") or 0.0) + payoff_at_s - a, 2)
+                break
+    if Path(short).is_file():
+        import meme_short                 # its measures need ffmpeg; the checks above don't
+        info = meme_short.ex.probe(short)
+        seconds = float(info["format"]["duration"])
+        picture, sound = meme_short.start_series(short, 0.0, seconds)
+        busy = meme_short.percentile(picture, meme_short.START_PCT)
+        moving = next((i for i, v in enumerate(picture) if v >= meme_short.START_PIC_SHARE * busy), None)
+        out["first_motion_s"] = round(moving * meme_short.STEP_S, 1) if moving is not None else None
+        out["first_second"], stop = meme_short.start_verdict(picture, sound)
+        out["first_second_passes"] = not stop
+        out["length_s"] = round(seconds, 2)
+    return out
+
+
 def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORTS_DIR, root=GTA_ROOT, today=None,
                facts=None, tags=None, render=None, log=print, allow_stale=False, folder_date=None, checker=None,
-               hear=None, library_dir=None, bank_file=None):
+               hear=None, library_dir=None, bank_file=None, review_dir=None, review_root=REVIEW_ROOT, measure=True):
     """Check a script and make its Short. Returns (folder or None, ready). ShortError lists what stops it.
     today is the day facts are judged stale against, and the date in the folder's name unless folder_date gives
     another (to render an existing Short's folder again). facts, tags and render are swapped for stand-ins by the
-    tests, and so are checker, hear, library_dir and bank_file (gameplay_checks: the owner's own footage)."""
+    tests, and so are checker, hear, library_dir and bank_file (gameplay_checks: the owner's own footage).
+    review_dir (Nov 30): a review render into that folder, which must be inside review_root (C:\\AI\\gta\\review): every
+    check runs as for a real one, NOT-POSTABLE.txt and opening.json are written, and nothing is ever recorded (no
+    footage lock, no _used_footage.json, no _used_media.json). measure: opening.json measures the finished file."""
     script = read_script(script_path)
+    review = review_folder(review_dir, review_root) if review_dir else None
     try:
         facts = facts if facts is not None else facts_file.load_facts()
         tags = tags if tags is not None else tag_media.load_tags()
@@ -527,11 +689,17 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             raise ShortError(f"explainer.py can't render it: {wrong}")
     log(f"  Checks passed: {result['words']} spoken words, {len({f['id'] for c in result['claims'] for f in c['facts']})} "
         f"facts used, {sum(1 for p in result['picks'] if p['picked'])} pictures picked")
+    payoff = result["payoff"]
+    log(f"  Opening: payoff first, {payoff['flash_s']:g} s of {Path(payoff['file']).name} at {payoff['at']} at 0:00, "
+        "no loop ending" if payoff["used"] else "  Opening: the old one (line 1's own shots); see the NO PAYOFF BEAT "
+                                                "warning above")
     if check_only:
         return None, True
 
-    out = Path(shorts_dir) / name
+    out = review if review else Path(shorts_dir) / name
     out.mkdir(parents=True, exist_ok=True)
+    if review:
+        (out / "NOT-POSTABLE.txt").write_text(NOT_POSTABLE, encoding="utf-8")
     (out / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
     resolved_path = out / "script_resolved.json"
     resolved_path.write_text(json.dumps(result["resolved"], indent=2, ensure_ascii=False), encoding="utf-8")
@@ -550,6 +718,10 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         pacing_lines = render(resolved_path, out)
 
     run_log = json.loads((out / "log.json").read_text(encoding="utf-8"))
+    # How it opens, in log.json for every Short (Nov 30): payoff first, or the old opening and why (never silently)
+    run_log["payoff_first"] = ({k: payoff[k] for k in ("used", "why", "line", "shot", "file", "at", "at_s", "flash_s")}
+                               if payoff["used"] else {"used": False, "why": payoff["why"]})
+    (out / "log.json").write_text(json.dumps(run_log, indent=2, ensure_ascii=False), encoding="utf-8")
     pacing = run_log["pacing"]
     notes = [w for w in run_log.get("warnings", [])]
     (out / "pacing.txt").write_text("\n".join([*pacing_lines(pacing), *(f"  WARNING: {w}" for w in notes)]) + "\n",
@@ -559,6 +731,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         not_ready.append(f"it is {pacing['length_s']:.1f} s long; the target is {pacing['target_s'][0]}-"
                          f"{pacing['target_s'][1]} s (cut or add words, or change the speed, 1.1 at most)")
     not_ready += pacing["warnings"]
+    if payoff["used"]:
+        not_ready += opening_problems(run_log, payoff)
     # Every picture on picks.jpg must get on screen. explainer.py gives each shot its time even when the loop ending
     # squeezes the last line (plan_slots), so a picture with none is a fault: the sheet marks it, the Short is NOT
     # READY, and the picture doesn't count as used. The loop ending's repeat of the first shot is not counted.
@@ -590,26 +764,58 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         for f in game_flags:
             log(f"FLAG: {f}")
     ready = not not_ready
-    if ready:
+    if ready and not review:             # a review render records nothing, READY or not (Nov 30)
         picker.save_used(name, [p["file"] for p in result["picks"] if p.get("file") and p.get("shown") is not False],
                          used_log)
         if game_spans:
             import footage_short         # imports this module: not at the top
             footage_short.save_used(shorts_dir, name, game_spans, "rendered")
+    if review:
+        numbers = opening_numbers(out / "short.mp4" if measure else out / "-", run_log,
+                                  payoff.get("file"), payoff.get("at_s"))
+        numbers.update({"payoff_first": run_log["payoff_first"], "ready": ready, "not_ready": not_ready})
+        (out / "opening.json").write_text(json.dumps(numbers, indent=1, ensure_ascii=False, default=str),
+                                          encoding="utf-8")
     log(f"Folder: {out}")
     for item in ("short.mp4", "script.json", "title.txt", "upload.txt", "claims.txt", "picks.jpg", "pacing.txt"):
         log(f"  {out / item}")
-    log("READY: look at picks.jpg and claims.txt, then upload short.mp4 yourself. Title: title.txt word for word, "
-        "no hashtags added; the description and hashtags: upload.txt." if ready else
-        "NOT READY: " + "; ".join(not_ready))
+    if not payoff["used"]:
+        log(f"WARNING: {NO_PAYOFF}")
+    log(("REVIEW ONLY (NOT-POSTABLE.txt): nothing recorded. " if review else "")
+        + ("READY: look at picks.jpg and claims.txt, then upload short.mp4 yourself. Title: title.txt word for word, "
+           "no hashtags added; the description and hashtags: upload.txt." if ready else
+           "NOT READY: " + "; ".join(not_ready)))
     return out, ready
+
+
+def compare_openings(before, after):
+    """The two review renders' openings side by side (opening.json, and the before's log.json read again with the
+    after's payoff, which the before's script doesn't mark), written to opening-compare.txt next to them."""
+    before, after = Path(before), Path(after)
+    late = json.loads((after / "opening.json").read_text(encoding="utf-8"))
+    mark = late.get("payoff_first") or {}
+    early = opening_numbers(before / "short.mp4", json.loads((before / "log.json").read_text(encoding="utf-8")),
+                            mark.get("file"), mark.get("at_s"))
+    rows = [("payoff on screen at (s)", "payoff_on_screen_s"), ("first visible motion at (s)", "first_motion_s"),
+            ("first spoken word at (s)", "first_word_s"), ("first shot", "first_shot"), ("first shot up (s)", "first_shot_s"),
+            ("loop ending", "loop_ending"), ("length (s)", "length_s"), ("first second passes rule 2", "first_second_passes")]
+    lines = [f"Opening: {before.name} -> {after.name}", f"payoff: {mark.get('file')} at {mark.get('at')}", ""]
+    lines += [f"{label}: {early.get(key)} -> {late.get(key)}" for label, key in rows]
+    first = lambda got: got.get("first_second") or {}
+    for key in ("picture_first_s", "picture_need", "picture_rest_busy", "sound_first_db", "sound_need_db", "alive_by"):
+        lines.append(f"first second {key}: {first(early).get(key)} -> {first(late).get(key)}")
+    lines += ["", f"READY (as a review render): {late.get('ready')}; NOT READY reasons of the after render: "
+              + ("; ".join(late.get("not_ready") or []) or "none")]
+    text = "\n".join(lines) + "\n"
+    (after.parent / f"{after.name.rsplit('-', 1)[0]}-opening-compare.txt").write_text(text, encoding="utf-8")
+    return text
 
 
 def main():
     sys.stdout.reconfigure(errors="replace")
     sys.stderr.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="Check a script and turn it into a finished Short.")
-    parser.add_argument("script", type=Path)
+    parser.add_argument("script", type=Path, nargs="?")
     parser.add_argument("--check", action="store_true", help="only check the script and show its picks; render nothing")
     parser.add_argument("--allow-weak", action="store_true",
                         help="when nothing matches a query well, use the closest picture (it is marked on picks.jpg)")
@@ -619,8 +825,20 @@ def main():
     parser.add_argument("--folder-date", metavar="YYYY-MM-DD",
                         help="the date in the Short's folder name, to render an existing Short's folder again "
                              "(default: today); facts are still judged stale against today")
+    parser.add_argument("--review", metavar="FOLDER",
+                        help="a review render into FOLDER, inside C:\\AI\\gta\\review: every check runs, nothing is "
+                             "recorded (no footage lock, no _used_footage.json), NOT-POSTABLE.txt and opening.json are "
+                             "written")
+    parser.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"),
+                        help="compare two review renders' openings (the script argument is not read); writes "
+                             "opening-compare.txt next to them")
     args = parser.parse_args()
     fastff.use()
+    if args.compare:
+        print(compare_openings(*args.compare))
+        sys.exit(0)
+    if args.script is None:
+        parser.error("give the script (or --compare BEFORE AFTER)")
     if args.folder_date and facts_file.day_of(args.folder_date) is None:
         parser.error("--folder-date must be a day written as YYYY-MM-DD")
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
@@ -629,7 +847,7 @@ def main():
     import index
     try:
         _, ready = make_short(args.script, args.check, args.allow_weak, allow_stale=args.allow_stale,
-                              folder_date=args.folder_date)
+                              folder_date=args.folder_date, review_dir=args.review)
     except (ShortError, index.StateError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(2)
