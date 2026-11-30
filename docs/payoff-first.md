@@ -170,7 +170,24 @@ meme rule 2 measured: the picture change of the busiest 0.2 s of second 1, again
 
 The real pairs' numbers come from run.ps1.
 
-**Expected verdicts of the "after" renders.**
+**The gym, re-rendered with D2 (Nov 30, after the gym Short's footage was locked as posted):**
+`C:\AI\gtaeview6-11-30\payoff-first\gym-after-d2`, from `examples/payoff-first/gym-after.json` unchanged.
+
+- **The closing shot:** the tool added 1.5 s of `_123932` at 1110.633-1112.133 s. That runs on from the last shot
+  (18:28.6 = 1108.6 s, up 2.033 s) and starts after the flash's seconds (1108.6-1110.6). On the frames, the camera pans
+  across the gym after the set. The "+11%" notice is still up at its start and gone by its last frame.
+- **Pacing:** the longest gap is now 2.3 s (it was 3.5 s, over the 3 s limit), and the last shot no longer repeats the
+  flash. 27.4 s long; the payoff on screen at 0.0 s; the first word at 0.029 s; the first second passes rule 2 on
+  picture and sound.
+- **Still NOT READY, for two reasons, neither from D2:**
+  - posted footage (9 shots): the gym Short's footage is locked since step 5;
+  - "not clean footage in the index" (10 shots, the closing one too): the index labels 994.0-1156.5 s of `_123932`, the
+    whole gym session, "cutscene". The first gym-after render had the same reasons.
+  - That label is most likely a false cutscene (the workout view). Only the owner can say. Re-indexing was off-limits,
+    and make_short has no per-script approval for it (meme mode's `approved_side_encounter` is the nearest).
+- The squeezed-hook WARNING stays (bench and `reps-2.png`, 0.6 s each).
+
+**Expected verdicts of the "after" renders** (written before D2: the gym's two expected reasons below are fixed now).
 
 - **gym: NOT READY, for two real reasons.**
   - Its posted last shot (18:28.6, the notice) *is* the payoff, so the loop would run payoff into payoff.
