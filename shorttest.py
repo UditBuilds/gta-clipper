@@ -1790,6 +1790,47 @@ def gr11_a_cut_of_a_recording_is_checked_as_that_recording():
         mapped["why"], unmapped["why"], asked, flash)
 
 
+COMPARE = {"line": 3, "kind": "compare", "source": f"compare: {Path(GATOR).name} / {Path(GAME).name}",
+           "source_start_s": None, "seconds": 2.0, "start_s": 10.0,
+           "halves": [{"source": f"rockstar/{GATOR}", "start_s": None}, {"source": f"{GAME}@0:15.0", "start_s": 15.0}]}
+
+
+def compare_run(tmp, compare=COMPARE, **more):
+    """gameplay_run with line 3's shot a compare: a Rockstar picture on top, the owner's recording at 0:15 below (the
+    recording is line 1's too)."""
+    script = short_script()
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": GAME, "at": "0:10.0"}
+    script["lines"][2]["beats"] = [{"beat": "compare", "top": {"file": "rockstar/" + GATOR},
+                                    "bottom": {"file": GAME, "at": "0:15.0"}}]
+    visuals = [{"line": 1, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.6, "start_s": 0.0},
+               {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 1.6},
+               dict(compare),
+               {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+    return gameplay_run(tmp, script=script, visuals=visuals, **more)
+
+
+@check
+def r2_2_a_compares_cards_are_checked_like_every_other_piece_of_footage():
+    """R2#2 (Gemini's second review, Nov 30): footage_short.shown_spans looked for each file's name in a log entry's
+    "source" and "behind", and a compare's "source" names its files without their folders ("compare: a.jpg / b.mp4"), so
+    its cards were never found. make_short then asked only that each FILE was found somewhere: a recording also shown in
+    another shot passed, the compare's own seconds (posted footage here) were never checked, and the Short was READY.
+    Every piece is now found by its whole path, each card of a compare by "halves"; a piece whose seconds the log doesn't
+    give is NOT READY; a READY Short records the cards' seconds too"""
+    unplaced = dict(COMPARE, halves=[COMPARE["halves"][0], dict(COMPARE["halves"][1], start_s=None)])
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        posted = compare_run(t / "posted", used={"shorts": [{"name": "old", "spans": [[GAME_STEM, 15.5, 16.0]],
+                                                             "status": "posted"}]})
+        blind = compare_run(t / "blind", compare=unplaced)
+        good = compare_run(t / "good")
+    mine = [e for e in (good["used"] or {}).get("shorts", []) if good["out"] and e["name"] == good["out"].name]
+    return (not posted["ready"] and "posted or rejected" in posted["why"] and "0:15" in posted["why"]
+            and not blind["ready"] and "which seconds" in blind["why"]
+            and good["ready"] and mine and [GAME_STEM, 15.0, 17.0] in mine[0]["spans"]), (
+        posted["why"], blind["why"], good["ready"], good["why"], mine)
+
+
 @check
 def gr12_compare_writes_only_inside_the_review_folder():
     """GR#12 (Gemini, Nov 30): `make_short.py --compare BEFORE AFTER` took any two folders and wrote its text next to the

@@ -665,8 +665,17 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     import library
     import safety
     library_dir = Path(library_dir or LIBRARY)
-    shown = footage_short.shown_spans(run_log, files)
-    not_ready, flags = [], []
+    # One spelling per file (R2#2): two spellings of one recording are one file, matched by its whole path
+    spelled = {}
+    for f in files:
+        spelled.setdefault(footage_path(f, root), f)
+    files = list(spelled.values())
+    unplaced = []
+    shown = footage_short.shown_spans(run_log, files, root, unplaced)
+    # Every piece of footage on screen is checked, each card of a compare too, not every file once (R2#2, Nov 30: a
+    # compare's cards were never found, and a recording also shown in another shot passed): a piece the log can't place
+    # is NOT READY
+    not_ready, flags = list(unplaced), []
     for f in files:
         if not any(s["video"] == f for s in shown):
             not_ready.append(f"{f}: the render's log doesn't say which seconds of it got on screen, so they can't be "
