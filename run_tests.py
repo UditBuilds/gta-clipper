@@ -70,7 +70,7 @@ SUITES = [
     suite("explainertest", ".venv-tts", 95),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 605, "ci": 587}      # fewer checks than this in all, and the run fails (the real counts after
+MINIMUM = {"quick": 615, "ci": 597}      # fewer checks than this in all, and the run fails (the real counts after
                                          # the Nov 29 archive: docs/archive.md lists every retired check)
 
 

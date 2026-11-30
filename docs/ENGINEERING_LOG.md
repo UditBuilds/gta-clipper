@@ -1333,6 +1333,7 @@ came after a check that failed on the code before it.
 | the night of Nov 28: `--ci`, on GitHub's Windows machine | not run that night (597 as GitHub ran it on 6a85d70) | 3.9 min |
 | Nov 29, the review fixes (PR 43): `--full` / `--quick` / `--ci` | 723 / 643 / 625 | 10.0 / 3.1 / - min |
 | Nov 29, after the archive (67 checks of archived code retired, docs/archive.md): `--full` / `--quick` / `--ci` | 657 / 599 / 581 | 7.9 / 2.7 / 2.6 min (all three on the laptop) |
+| Nov 30, marked-mode fixes and payoff first (memetest +6, shorttest +9, explainertest +2): `--full` / `--quick` / `--ci` | 674 / 615 / 597 | 8.4 / 2.8 / 2.6 min (all three on the laptop) |
 
 Counts per suite as they were by Nov 27 (PR 39); on Nov 29 hooktest, storytest, spreadtest, topictest and launchtest
 lost the checks of the code archived that day (docs/archive.md); run_tests.py's `SUITES` has the counts now.
