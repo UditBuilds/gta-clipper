@@ -1453,8 +1453,9 @@ def a_script_with_no_payoff_keeps_the_old_opening_and_says_so_loudly():
 @check
 def a_payoff_marking_that_breaks_a_rule_stops_the_short_before_the_render():
     """Nov 30: two payoffs; a payoff that is a picture or a text card (it must be footage of the result); a payoff in line
-    1 (the hook); a payoff as the last shot (the loop would run it into the opening payoff); a flash outside 1.5-2.5 s;
-    payoff_at with no payoff; a payoff with no time: each stops the Short with the reason, nothing rendered"""
+    1 (the hook); a flash outside 1.5-2.5 s; payoff_at with no payoff; a payoff with no time: each stops the Short with
+    the reason, nothing rendered. (A payoff as the last shot was stopped here too until the owner's D2 of Nov 30: the
+    tool now adds the closing shot itself, d2_a_script_that_ends_on_the_payoff_gets_its_closing_shot_from_the_tool.)"""
     def stopped(script):
         with tempfile.TemporaryDirectory() as tmp:
             got = short_run(Path(tmp), script)
@@ -1464,20 +1465,18 @@ def a_payoff_marking_that_breaks_a_rule_stops_the_short_before_the_render():
     in_hook = payoff_script()
     in_hook["lines"][0]["beats"][0] = dict(PAYOFF_BEAT)
     in_hook["lines"][5]["beats"] = [{"beat": "card", "card": "WAIT"}]
-    last = payoff_script()
-    last["lines"][-1]["beats"] = [dict(PAYOFF_BEAT)]
-    last["lines"][5]["beats"] = [{"beat": "card", "card": "WAIT"}]
     stray = payoff_script()
     stray["lines"][4]["beats"] = [{"beat": "full", "file": GAME, "at": "0:05.0", "payoff_at": "0:06.0"}]
     got = {"two": stopped(two), "picture": stopped(payoff_script({"beat": "card", "file": "rockstar/" + GATOR,
                                                                   "payoff": True})),
            "card": stopped(payoff_script({"beat": "card", "card": "WAIT", "payoff": True})),
-           "hook": stopped(in_hook), "last": stopped(last), "long": stopped(payoff_script(payoff_flash_s=3.0)),
+           "hook": stopped(in_hook), "long": stopped(payoff_script(payoff_flash_s=3.0)),
            "stray": stopped(stray), "untimed": stopped(payoff_script({"beat": "full", "file": GAME, "payoff": True})),
-           "not true": stopped(payoff_script(dict(PAYOFF_BEAT, payoff="yes")))}
+           "not true": stopped(payoff_script(dict(PAYOFF_BEAT, payoff="yes"))),
+           "closing": stopped(payoff_script(closing_s=2.5))}
     want = {"two": "2 shots are marked", "picture": "must be footage", "card": "must be footage", "hook": "line 1, the hook",
-            "last": "last shot", "long": "payoff_flash_s", "stray": "payoff_at goes with", "untimed": "needs its time",
-            "not true": "payoff is true"}
+            "long": "payoff_flash_s", "stray": "payoff_at goes with", "untimed": "needs its time",
+            "not true": "payoff is true", "closing": "closing_s"}
     return all(want[k] in got[k] for k in want), got
 
 
@@ -1801,6 +1800,63 @@ def gr12_compare_writes_only_inside_the_review_folder():
         stray = (t / "elsewhere-opening-compare.txt").exists()
     return (got["inside"] == "written" and "only inside" in got["outside"] and "only inside" in got["dotdot"]
             and not stray), got
+
+
+@check
+def d1_an_info_short_may_say_its_result_in_the_hook():
+    """D1 (the owner, Nov 30): an info Short opens on its result (payoff first) and may say it in the hook line: nothing in
+    make_short.py refuses a result word there ("the stars vanish", "+11%"). A guard: make_short never ran the result-word
+    rule, so this passes on the old code too; the rule's own scope is checked in editortest"""
+    script = payoff_script()
+    script["lines"][0]["say"] = "The cops gave up and the stars vanish. Here is how that happens."
+    with tempfile.TemporaryDirectory() as tmp:
+        run = gameplay_run(Path(tmp), script=script, visuals=payoff_visuals(), log_extra={"word_times": WORDS})
+    return run["ready"] and "result" not in run["why"].lower(), (run["error"], run["why"])
+
+
+@check
+def d2_a_script_that_ends_on_the_payoff_gets_its_closing_shot_from_the_tool():
+    """D2 (the owner, Nov 30): with no loop ending, a Short whose last shot is the payoff runs payoff into payoff on the
+    loop, and the script had to add a closing shot itself (a payoff as the last shot was refused; the gym's last shot,
+    18:28.6, is the notice itself and was NOT READY). Now the tool adds it: 1.5 s (closing_s, 1.0-2.0) of the same
+    recording, running on from where the last shot stops and never inside the flash's seconds. It is checked after the
+    render like any shot (locks, index, safety), and it is NOT READY only when there is no such shot: the recording runs
+    out under it. A script that already ends on another shot gets nothing added"""
+    marked = payoff_script()
+    marked["lines"][-1]["beats"] = [dict(PAYOFF_BEAT)]
+    marked["lines"][5]["beats"] = [{"beat": "card", "card": "WAIT"}]
+    gym = payoff_script()
+    gym["lines"][-1]["beats"] = [{"beat": "full", "file": GAME, "at": "0:14.5", "focus": 0.88}]
+    base = payoff_visuals()[:3] + [{"line": 6, "source": "card:WAIT", "behind": None, "seconds": 2.0, "start_s": 28.0}]
+    marked_log = base + [{"line": 7, "source": f"{GAME}@0:12.0", "source_start_s": 12.0, "seconds": 1.5, "start_s": 33.0},
+                         {"line": 7, "source": f"{GAME}@16.500", "source_start_s": 16.5, "seconds": 1.5, "start_s": 34.5,
+                          "fill": "play"}]
+    gym_log = payoff_visuals()[:4] + [
+        {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 2.0, "start_s": 33.0},
+        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.5, "start_s": 35.0,
+         "fill": "play"}]
+    ran_out = [dict(v) for v in gym_log]
+    ran_out[-1].update(source_start_s=19.0, fill="hold")
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        for case, script, visuals in (("marked", marked, marked_log), ("gym", gym, gym_log), ("ran out", gym, ran_out),
+                                      ("plain", payoff_script(), payoff_visuals())):
+            runs[case] = gameplay_run(t / case.replace(" ", "_"), script=script, visuals=visuals,
+                                      log_extra={"word_times": WORDS})
+            if runs[case]["out"]:
+                runs[case]["note"] = json.loads((runs[case]["out"] / "log.json").read_text(encoding="utf-8")).get(
+                    "payoff_first", {})
+    last = lambda run: run["rendered"][0]["lines"][-1]["beats"] if run["rendered"] else []
+    closing = {"beat": "full", "file": GAME, "at": "16.500", "follows": True, "seconds": 1.5}
+    return (runs["marked"]["ready"] and last(runs["marked"])[-1] == closing
+            and runs["gym"]["ready"] and last(runs["gym"])[-1] == dict(closing, focus=0.88)
+            and runs["gym"]["note"].get("closing", {}).get("shown_from_s") == 16.5
+            and [GAME_STEM, 16.5, 18.0] in [e for e in (runs["gym"]["used"] or {}).get("shorts", [])
+                                            if e["name"] == runs["gym"]["out"].name][0]["spans"]
+            and not runs["ran out"]["ready"] and "no closing shot" in runs["ran out"]["why"]
+            and runs["plain"]["ready"] and len(last(runs["plain"])) == 1 and "closing" not in runs["plain"]["note"]), (
+        {k: (r["ready"], r["error"], r["why"], last(r)[-1:]) for k, r in runs.items()})
 
 
 def main():

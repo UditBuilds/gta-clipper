@@ -19,24 +19,34 @@ The beat whose footage shows the result is marked, and nothing else changes:
 
 - `"payoff": true`: this shot shows the result the Short promises (the "+11%" notice, the stars gone, driving off
   with no stars). It must be footage (a video file), not a picture or a text card. Exactly one shot is marked. It
-  can't be in line 1 (the hook), and it can't be the Short's last shot (see the ending).
+  can't be in line 1 (the hook). It may be the Short's last shot: since Nov 30 (D2) the tool then adds the closing
+  shot itself (see the ending).
 - `"payoff_at"`: the second the result is on screen, when that is later than the shot's own `"at"` (the gym: the
   squat ends at 18:26.0, and the notice is up at 18:28.6).
 - `"payoff_focus"`: where the result is across the frame, when it is not where the shot's own `"focus"` points (the
   gym's notice is at the right, 0.88).
 - `"payoff_flash_s"` (on the script): how long the opening shows it, 1.5-2.5 s, 2.0 when left out.
+- `"closing_s"` (on the script): how long the closing shot the tool adds is, 1.0-2.0 s, 1.5 when left out (D2).
+
+**The hook may say the result** (D1, the owner, Nov 30). "Hooks never reveal the result" is a rule for meme and stunt
+Shorts only. An info Short opens on its result and may say it ("the stars vanish", "+11%"). make_short.py never checked
+result words. The only check in code was /launch's `cutplan.hook_text_problems`, and it now skips them for a topic
+Short (`editortest.d1_an_info_short_may_tell_its_result_and_a_stunt_short_still_may_not`).
 
 These are make_short's own settings; explainer.py never sees them.
 
 ## What the Short does
 
 1. **0:00 to 2.0 s: the payoff.** The flash plays the marked footage from `payoff_at` (or `at`), framed on
-   `payoff_focus` (or the shot's `focus`), with its own sound if the shot has `"sound": true`. explainer.py gives it
+   `payoff_focus` (or the shot's `focus`), with its own sound if the shot has `"sound": true`. A payoff shown as a
+   16:9 card flashes as that card, the whole picture framed, unless `payoff_focus` asks for a full-frame crop (GR#11:
+   the cops Short's stars, at the right of its close-up, were cropped off at focus 0.5). explainer.py gives it
    exactly that long (a beat's new `"seconds"`). The hook line is spoken over it. The voice's first word must start
    by 0.3 s: Kokoro's first word is at 0.03-0.06 s in every posted info Short.
 2. **Then line 1's own shots**, in the rest of the hook line's time, and **the how-to beats** in the script's order.
 3. **The full payoff where the script has it**, near the end, from the shot's own `at`, with its line.
-4. **A closing shot, then the loop.** There is no loop ending (`"loop_ending": false`).
+4. **A closing shot, then the loop.** There is no loop ending (`"loop_ending": false`). When the script ends on the
+   payoff, the tool adds the closing shot (D2, below).
 
 **The ending, and why.** explainer.py's loop ending shows the first shot again in the last 1.5 s, so the last frame
 leads into the first. With a payoff at 0:00 the end would run like this:
@@ -48,8 +58,19 @@ leads into the first. With a payoff at 0:00 the end would run like this:
 That is the payoff three times in about 4 s, back to back. So, in payoff-first mode:
 
 - **The loop ending is dropped**: the last line keeps its own shots to the end.
-- **A closing shot after the payoff is required**: on the loop, the closing shot runs into the payoff flash, never the
-  payoff into the payoff.
+- **A closing shot after the payoff**: on the loop, the closing shot runs into the payoff flash, never the payoff into
+  the payoff. Until D2 (the owner, Nov 30) the script had to have one. Now, when the script ends on the payoff, the
+  tool adds it (`closing_shot`):
+  - "Ends on the payoff" means the last shot is the marked payoff, or footage of the same file starting between the
+    payoff shot's own `at` and the end of the flash's seconds. The gym's last shot (18:28.6) is the notice itself.
+  - The closing shot is `closing_s` (1.5 s; 1.0-2.0) of the same recording. It runs on from where that last shot stops
+    (explainer.py's `"follows": true`) and never starts inside the flash's seconds. The log names it
+    (`payoff_first.closing`, with the seconds it showed).
+  - It is checked after the render like every shot: the index, the footage locks, the bank's never-shown list and the
+    safety question (`gameplay_checks`).
+  - NOT READY only when there is no such shot: the recording runs out under it (explainer.py would hold its last
+    frame), or the last line is too short to give it 1.0 s. The reason says so (`closing_problems`).
+  - A script that already ends on another shot gets nothing added.
 - **The last shot may not show any of the flash's seconds again** (same footage, overlapping seconds): that is NOT
   READY.
 - **The pacing stays what the author tuned**: the flash adds one cut and dropping the loop ending removes one.

@@ -1018,6 +1018,38 @@ def gr10_the_final_mux_never_leaves_half_a_short_mp4():
 
 
 @check
+def d2_a_video_that_follows_runs_on_from_the_shot_before_it():
+    """D2 (the owner, Nov 30): make_short.py's closing shot after a payoff must start where the payoff's shot stops, which
+    is only known once the voice is timed. A video with "follows": true starts where the shot before it (the same file)
+    stops, and never before its own "at"; after another file, or with nothing before it, it starts at its "at". Without
+    it nothing changes. load_script takes it on a video and refuses it on a picture or as anything but true"""
+    assets()
+    read = lambda **f: ex.load_script(write_script("follows.json", title="T", lines=[{"say": "Hi there.", "visuals": [
+        {"beat": "full", "file": "plain_a.mp4", "at": "1.0"}, {"beat": "full", "file": "plain_a.mp4", **f}]}]), ROOT)
+    on, gap = read(follows=True), read(follows=True, at="4.0")
+    other = ex.load_script(write_script("follows2.json", title="T", lines=[{"say": "Hi there.", "visuals": [
+        {"beat": "full", "file": "b.mp4", "at": "1.0"}, {"beat": "full", "file": "plain_a.mp4", "follows": True,
+                                                                "at": "0.5"}]}]), ROOT)
+    starts = []
+    for script in (on, gap, other):
+        slots = [{"visual": v, "start": 0, "end": 0, "frames": 45, "line": 0} for v in script["lines"][0]["visuals"]]
+        ex.plan_videos(slots)
+        starts.append([round(s["start_s"], 3) for s in slots])
+    refused = []
+    for bad in ({"follows": "yes"}, {"follows": False}):
+        try:
+            read(**bad)
+        except ex.ScriptError as e:
+            refused.append("follows is true" in str(e))
+    try:
+        ex.load_script(write_script("follows3.json", title="T", lines=[{"say": "Hi there.", "visuals": [
+            {"beat": "full", "file": "shot.png", "follows": True}]}]), ROOT)
+    except ex.ScriptError as e:
+        refused.append("only on a video" in str(e))
+    return starts == [[1.0, 2.5], [1.0, 4.0], [1.0, 0.5]] and refused == [True, True, True], (starts, refused)
+
+
+@check
 def gr6_the_log_names_both_cards_of_a_compare_and_their_seconds():
     """GR#6 (Gemini, Nov 30): log.json named a compare as "compare: a.mp4 / b.mp4" with only the top card's start, so
     make_short couldn't tell which seconds of the bottom card got on screen. Each card's source and start are now in the

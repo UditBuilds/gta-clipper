@@ -61,16 +61,19 @@ HASHTAGS = (3, 5)
 HASH_MARKS = ("#", "＃", "﹟")   # #, full-width ＃ and small ﹟: none of them ever goes in a title
 WORDS_TARGET = (95, 105)                  # about what fills 34-39 s; outside it warns
 WORDS_LIMIT = (85, 115)                   # unchanged when the bar became 25-39 s (Nov 28); outside it nothing renders
-OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s")   # settings explainer.py doesn't know
+OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
+            "closing_s")                  # settings explainer.py doesn't know
 MIN_TOPIC_SCORE = 3
 # Payoff first (Nov 30; the owner's rule after Gemini's review of Nov 29: open on the action). A beat marked "payoff": true
 # is the shot that shows the result the Short promises (the "+11%" notice, the stars gone); "payoff_at" is when in the
 # footage the result is on screen, if later than the beat's "at". The Short opens at 0:00 on PAYOFF_FLASH_S of it, with
 # the hook line spoken over it, then line 1's own shots and the how-to beats in order; the full payoff stays where the
 # script has it, near the end. No loop ending: it would repeat the payoff's lead-in straight after the full payoff, with
-# the flash straight after that on the loop. A closing shot after the payoff is required, so the loop runs from it into the
-# flash, never from the payoff into the payoff.
+# the flash straight after that on the loop. So the loop must run from a closing shot into the flash, never from the
+# payoff into the payoff: when the script ends on the payoff, the tool adds that closing shot itself (D2, the owner, Nov
+# 30; before, the script had to): CLOSING_S of the same recording right after the payoff, after the flash's seconds too.
 PAYOFF_FLASH_S, PAYOFF_FLASH_RANGE = 2.0, (1.5, 2.5)
+CLOSING_S, CLOSING_RANGE = 1.5, (1.0, 2.0)
 HOOK_VOICE_BY_S = 0.3                     # the hook's first word, at the latest, in a payoff-first Short
 BEAT_OWN_KEYS = ("payoff", "payoff_at", "payoff_focus")   # make_short.py's own beat settings, out before explainer.py
 NO_PAYOFF = ("NO PAYOFF BEAT: no shot is marked \"payoff\": true, so this Short keeps the old opening (line 1's own "
@@ -171,9 +174,12 @@ def payoff_plan(script):
     if n == 0:
         problems.append(f"{where}: the payoff is in line 1, the hook; mark the shot of the result in a later line (it "
                         "opens the Short as a flash and shows in full where it is)")
-    if n == len(lines) - 1 and i == len(beats_of(lines[n])) - 1:
-        problems.append(f"{where}: the payoff is the Short's last shot, so on the loop it would run straight into the "
-                        "same payoff at 0:00; put a closing shot after it")
+    # The payoff as the Short's last shot is no longer refused (D2, Nov 30): the tool adds the closing shot itself
+    closing_s = script.get("closing_s", CLOSING_S)
+    if (isinstance(closing_s, bool) or not isinstance(closing_s, (int, float))
+            or not CLOSING_RANGE[0] <= closing_s <= CLOSING_RANGE[1]):
+        problems.append(f"closing_s is how long the closing shot after the payoff is, {CLOSING_RANGE[0]:g}-"
+                        f"{CLOSING_RANGE[1]:g} s")
     at = beat.get("payoff_at", beat.get("at"))
     at_s = seconds_at(at) if at is not None else None
     if at_s is None:
@@ -197,7 +203,56 @@ def payoff_plan(script):
         flash["sound"] = True
     return {"used": True, "why": f"{where} shows the result: {Path(file).name} at {at}", "problems": [],
             "line": n + 1, "shot": i + 1, "file": file, "at": str(at), "at_s": at_s, "flash_s": float(flash_s),
-            "flash": flash}
+            "flash": flash, "beat_at_s": seconds_at(beat.get("at")) if beat.get("at") is not None else at_s,
+            "closing_s": float(closing_s), "beat": beat}
+
+
+def closing_shot(script, plan):
+    """The closing shot the tool adds when the script ends on the payoff (D2, the owner, Nov 30), or None. The script ends
+    on the payoff when its last shot is the marked payoff, or footage of the same file that starts inside the payoff:
+    from the payoff shot's own "at" to the end of the flash's seconds (the gym's last shot, 18:28.6, is the notice
+    itself). The closing shot is plan["closing_s"] (1.0-2.0 s) of the same recording, running on from where that last
+    shot stops ("follows") and never before the flash's seconds end, so the loop runs from it into the flash. Its seconds
+    are checked after the render like every other shot's (closing_problems, gameplay_checks)."""
+    lines = script.get("lines") if isinstance(script.get("lines"), list) else []
+    beats = beats_of(lines[-1]) if lines else []
+    last = beats[-1] if beats and isinstance(beats[-1], dict) else None
+    if last is None or footage_path(last.get("file")) != footage_path(plan["file"]):
+        return None
+    at = seconds_at(last.get("at")) if last.get("at") is not None else None
+    if last is not plan["beat"] and not (at is not None and plan["beat_at_s"] - 0.05 <= at < plan["at_s"] + plan["flash_s"]):
+        return None
+    shot = {"beat": "card" if last.get("beat") == "card" else "full", "file": plan["file"],
+            "at": f"{plan['at_s'] + plan['flash_s']:.3f}", "follows": True, "seconds": plan["closing_s"]}
+    for key in ("focus", "card_aspect"):
+        if key in last and (key != "card_aspect" or shot["beat"] == "card"):
+            shot[key] = last[key]
+    return shot
+
+
+def closing_problems(run_log, plan, root=None):
+    """NOT READY reasons for the closing shot the tool added (D2): it must be the Short's last shot, of the payoff's
+    recording, CLOSING_RANGE long, after the flash's seconds, and the recording must not run out under it (explainer.py
+    then holds its last frame: there is no such shot)."""
+    visuals = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+    last = visuals[-1] if visuals else {}
+    a, seconds = last.get("source_start_s"), last.get("seconds")
+    name = Path(plan["file"]).name
+    if (footage_path(last.get("source"), root) != footage_path(plan["file"], root)
+            or not isinstance(a, (int, float)) or not isinstance(seconds, (int, float))):
+        return [f"payoff first: the closing shot the tool added after the payoff ({name}) is not the Short's last shot; "
+                f"the last is {last.get('source', 'nothing')}"]
+    out = []
+    if not CLOSING_RANGE[0] - 0.05 <= seconds <= CLOSING_RANGE[1] + 0.05:
+        out.append(f"payoff first: the closing shot is up {seconds:.2f} s; it must be {CLOSING_RANGE[0]:g}-"
+                   f"{CLOSING_RANGE[1]:g} s (the last line is too short for it: give it more words)")
+    if a < plan["at_s"] + plan["flash_s"] - 0.05:
+        out.append(f"payoff first: the closing shot starts at {a:.1f} s of {name}, inside the opening flash's seconds")
+    if last.get("fill") not in (None, "play"):
+        out.append(f"payoff first: there is no closing shot after the payoff: {name} ends before {a + seconds:.1f} s, so "
+                   f"no {CLOSING_RANGE[0]:g}-{CLOSING_RANGE[1]:g} s of it follows the payoff (end the script on another "
+                   "shot)")
+    return out
 
 
 def footage_path(text, root=None):
@@ -329,6 +384,15 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
         if isinstance(first.get(key), list):
             first[key] = [dict(payoff["flash"])] + list(first[key])
             resolved["loop_ending"] = False
+            closing = closing_shot(script, payoff)       # the script ends on the payoff: the tool closes it (D2)
+            tail = lines[-1] if isinstance(lines[-1], dict) else {}
+            tail_key = "beats" if "beats" in tail else "visuals"
+            if closing and isinstance(tail.get(tail_key), list):
+                tail[tail_key] = list(tail[tail_key]) + [closing]
+                payoff["closing"] = closing
+                warnings.append(f"the script ends on the payoff, so the tool adds a closing shot: {closing['seconds']:g} "
+                                f"s of {Path(closing['file']).name} right after it (from {closing['at']} s at the "
+                                "earliest)")
         else:                            # GR#7 (Nov 30): was a KeyError or a TypeError, not a reason
             payoff["problems"].append("line 1 has no list of shots (\"beats\"): the payoff flash goes first in line "
                                       "1's shots, so give line 1 its \"beats\"")
@@ -847,6 +911,10 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     squeezed = squeezed_by_flash(run_log) if payoff["used"] else []
     if squeezed:
         run_log["payoff_first"]["squeezed"] = squeezed
+    if payoff.get("closing"):             # the closing shot the tool added (D2), and what it showed
+        own = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+        run_log["payoff_first"]["closing"] = {**payoff["closing"], "shown_from_s": (own[-1] if own else {}).get(
+            "source_start_s"), "shown_s": (own[-1] if own else {}).get("seconds")}
     import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
     index.write_text(out / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
     pacing = run_log["pacing"]
@@ -860,6 +928,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     not_ready += pacing["warnings"]
     if payoff["used"]:
         not_ready += opening_problems(run_log, payoff, root) + hook_line_problems(run_log, result["resolved"], payoff)
+        if payoff.get("closing"):
+            not_ready += closing_problems(run_log, payoff, root)
     # Every picture on picks.jpg must get on screen. explainer.py gives each shot its time even when the loop ending
     # squeezes the last line (plan_slots), so a picture with none is a fault: the sheet marks it, the Short is NOT
     # READY, and the picture doesn't count as used. The loop ending's repeat of the first shot is not counted.

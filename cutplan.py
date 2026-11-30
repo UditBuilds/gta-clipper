@@ -467,13 +467,14 @@ def card_words(short):
     return re.sub(r"\s*\b(in\s+)?GTA\s*(6|VI)\s*([.!?]*)$", r"\3", str(hooks[star]).strip(), flags=re.IGNORECASE) or None
 
 
-def hook_text_problems(short):
+def hook_text_problems(short, results=True):
     """No hook, title or open card tells the result (questions may), and the open card has at most CARD_MAX_WORDS
-    words (PR 30)."""
+    words (PR 30). results=False (D1, the owner, Nov 30): an info Short may tell its result (it opens on it, payoff
+    first), so only the card's length is checked; the result words still hold for meme and stunt Shorts."""
     out = []
     texts = [(f"hook {k}", h) for k, h in enumerate(short.get("hooks") or [], 1)]
     texts += [("title", short.get("title")), ("open card", short.get("open_card"))]
-    for where, text in texts:
+    for where, text in texts if results else []:
         for word, sentence in spoilers_in(text):
             out.append(f"{where}: \"{sentence}\" tells the result ({word!r}); name what to watch, or ask (a question "
                        "may)")
@@ -751,7 +752,10 @@ def plan(short, moment, durations=None, loudest_s=None, camera_cuts=(), hud_word
         problems += length_problems(shots, kind) + payoff_place_problems(payoff, shots)
         problems += hook_problems(short, shots, hud_words)
         problems += frame0_problems(short, shots, moment.get("evidence"))
-    problems += hook_text_problems(short) + hook_rule_problems(short, shots, moment.get("evidence"))
+    # D1 (Nov 30): a topic Short (an info Short, the footage as proof) may tell its result; action Shorts and narrated
+    # ones about a moment with no topic (a crash told by the voice) may not
+    problems += (hook_text_problems(short, results=not moment.get("topic"))
+                 + hook_rule_problems(short, shots, moment.get("evidence")))
     problems += subject_problems(short)
     lines = short.get("lines") or []
     more, style_flags = style_problems(lines)
