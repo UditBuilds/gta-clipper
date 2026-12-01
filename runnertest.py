@@ -120,6 +120,26 @@ def a_run_with_too_few_checks_fails():
 
 
 @check
+def dec1_5_frozen_suites_run_on_github_and_locally_only_with_frozen():
+    """Dec 1 (the owner): /launch is frozen, so a suite that tests only /launch (storytest) is left out of the local
+    --quick and --full; --frozen (or naming it in --only) runs it, and --ci on GitHub always does. --quick's minimum is
+    lower by exactly the left-out suite's quick checks, and higher by them again with --frozen; --ci's is unchanged by it"""
+    names = lambda *a, **k: [s.name for s in run_tests.chosen(*a, **k)]
+    frozen = [s.name for s in run_tests.SUITES if s.frozen]
+    every = [s.name for s in run_tests.SUITES if "quick" in s.tiers]
+    few = [SimpleNamespace(name="evaltest", passed=run_tests.MINIMUM["quick"], ok=True, problems=[])]
+    return (frozen == ["storytest"]
+            and names("quick") == [n for n in every if n not in frozen] and "storytest" not in names("full")
+            and names("quick", frozen=True) == every and "storytest" in names("full", frozen=True)
+            and "storytest" in names("ci") and names("quick", only=["storytest"]) == ["storytest"]
+            and names("quick", only=["storytest", "evaltest"]) == ["evaltest", "storytest"]
+            and run_tests.FROZEN_MINIMUM == {"quick": 7}
+            and run_tests.failures("quick", few) == [] and len(run_tests.failures("quick", few, frozen=True)) == 1
+            and run_tests.failures("ci", [SimpleNamespace(name="x", passed=run_tests.MINIMUM["ci"], ok=True,
+                                                          problems=[])], frozen=True) == []), (frozen, names("quick"))
+
+
+@check
 def every_suite_of_the_repo_is_run_and_none_lost_its_number():
     """every *test.py is in SUITES, under .venv-tts when it uses numpy, and SUITES expects at least as many checks as the
     suite has "@check" lines (raise the number when a suite gains checks)"""

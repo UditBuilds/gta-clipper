@@ -1,46 +1,77 @@
 # gta-clipper
 
-Turns the owner's PS5 GTA 6 recordings into YouTube Shorts. Production path: `/launch` (launch.py, engine v4). Read
-README.md for how it works. This file is only what to run and what not to touch.
+Turns the owner's PS5 GTA 6 recordings into YouTube Shorts. README.md says how it works; this file is what is used today,
+how to test, and what not to touch.
+
+## Build freeze: 2026-12-01 to about 2026-12-15
+
+- **Only fixes that unblock posting Shorts.** No new features, refactors, clean-ups or new tools. A fix comes with its
+  failing check (seen failing first) and nothing else. Unsure whether something unblocks posting: ask the owner first.
+- **/launch is FROZEN** (`launch.py`, engine v4, `.claude/commands/launch.md`): kept and tested, never run, never changed.
+  Code it shares with the live path (safety.py, truth.py, explainer.py, the bank's use of launch.py) may get a fix that
+  unblocks posting, checked with `--frozen` too.
+
+## Today's workflow
+
+1. **PS5 -> USB stick -> laptop.** The owner copies the recordings and saved clips to the stick, then runs
+   `.\.venv\Scripts\python.exe import_ps5.py` (`--dry-run` says what it would do). It copies each new file once:
+   - "Save recent gameplay" saves (3, 5, 15, 30 or 60 min) and 30 s clips to `C:\AI\gta\marked`;
+   - recordings to `C:\AI\gta\input`;
+   - anything it can't tell (a lone 15 s or 60 s file, among others) to `C:\AI\gta\import-unsure`, which nothing reads.
+2. **Meme Shorts:** `.\.venv-tts\Scripts\python.exe meme_short.py marked` makes a Short of each new saved clip in
+   `marked` and each new line in `C:\AI\gta\marks.txt`, and lists them all in `shorts\marked-<date>\picks.md`
+   (docs/meme-shorts.md).
+3. **Info Shorts:** Claude (chat) writes `script.json`; the owner confirms each fact it states
+   (`.\.venv\Scripts\python.exe facts.py confirm ID ...`) and runs `.\.venv-tts\Scripts\python.exe make_short.py
+   script.json` (`--check` renders nothing). Only facts the owner confirmed may be stated. Seconds of a recording the
+   owner watched whose index label "cutscene" or "phone" is wrong go in the script's `"approved"` list, with the owner's
+   why (docs/cleanup-2026-12-01.md); never add one without the owner's word.
+4. The owner watches every Short and uploads it, then locks its footage:
+   `.\.venv\Scripts\python.exe bank.py posted ID --name "what it was"` (or `bank.py rejected ID`).
+
+The owner's data commands (`import_ps5.py`, `meme_short.py marked`, `bank.py build`, `bank.py posted` / `rejected`) run
+on real data only when the owner says so. Never change, move or delete a recording, or anything in `C:\AI\gta\marked`,
+`input`, `usb-drop`, `import-unsure`, `marks.txt` or a Short's folder.
 
 ## Tests
 
 ```powershell
-.\.venv\Scripts\python.exe run_tests.py --quick     # while working: logic checks and tiny renders, under 2 minutes
-.\.venv\Scripts\python.exe run_tests.py --full      # before calling anything safe to merge: every check
+.\.venv\Scripts\python.exe run_tests.py --quick --only shorttest importtest   # after a change: the suites you touched
+.\.venv\Scripts\python.exe run_tests.py --quick                               # then the quick tier (about 4 min)
+.\.venv\Scripts\python.exe run_tests.py --full                                # once, at the end: every check
 ```
 
-- Run `--quick` after every change and `--full` before saying "safe to merge". `--only launchtest editortest` runs just
-  those suites. GitHub runs `--ci` (the quick checks that need no NVIDIA card, voice model, Ollama or footage) on every
-  pull request.
+- **During a session:** after each change run only the suites you touched (`--only ...`) plus `--quick`. Run `--full`
+  **once, at the end**, before saying "safe to merge". Never run two test runs (or any heavy job) at once.
+- **Frozen suites:** a suite that tests only /launch is marked `frozen` in run_tests.py's SUITES (today: storytest). The
+  local `--quick` and `--full` leave it out and say so; `--frozen` adds it back, `--only storytest` runs it, and GitHub's
+  `--ci` always runs it. A suite that also checks code the live path runs is not frozen (launchtest, editortest,
+  topictest and varietytest are not, for that reason).
+- GitHub runs `--ci` (the quick checks that need no NVIDIA card, voice model, Ollama or footage) on every pull request.
 - The runner picks each suite's Python, runs them one at a time (the laptop has little RAM; heavy.py's lock), and fails
   when a check fails, when a suite has no RESULT line, or when fewer checks ran than expected. Read its exit code and
   its last line, not just the PASS lines.
 - A new check is quick unless it is tagged `@testkit.full`: tag a real render, the Kokoro voice or a long made-up video.
   Tag what GitHub's machines don't have with `@testkit.needs("kokoro")`, `"whisper"`, `"gta"` (files under C:\AI\gta) or
-  `"nvenc"`. When a suite gains checks, raise its number in run_tests.py's SUITES.
+  `"nvenc"`. When a suite gains checks, raise its number in SUITES (and MINIMUM).
 - Never remove, skip or weaken a check to make a run pass, and never widen a tolerance.
 
-## Content bank
+## Owner state
 
-```powershell
-.\.venv\Scripts\python.exe bank.py build                          # index what is new, mine, label, write the bank + page
-.\.venv\Scripts\python.exe bank.py posted ID --name "what it was" # the owner posted it: lock its footage, add its topic
-.\.venv\Scripts\python.exe bank.py rejected ID                    # the owner said no: never offered again
-```
-
-- `C:\AI\gta\bank\content_bank.json` and `bank.html`: every moment of every GTA 6 recording. `/launch` picks from it.
-- Footage is locked when it is **posted** (or rejected), never by a render. Only the owner posts: run `posted` or `rejected`
-  only when they say so.
-- `_used_footage.json` and `posted_topics.json` are the owner's records: copy them before any change, never lose an entry.
-  A damaged one stops every program with an ERROR (`index.read_record`): never delete or empty it to get on, say so.
+- `C:\AI\gta\bank\content_bank.json` and `bank.html`: every moment of every GTA 6 recording.
+- Footage is locked when it is **posted** (or rejected), never by a render. Only the owner posts.
+- The owner's records: `shorts\_used_footage.json`, `shorts\_used_media.json`, `bank\content_bank.json`,
+  `marked\marked_record.json`, `import_record.json`, `marks.txt`, and the repo's `posted_topics.json` and `facts.json`.
+  Copy one before any change, never lose an entry. A damaged one stops every program with an ERROR
+  (`index.read_record`): never delete or empty it to get on, say so.
 
 ## Rules
 
 - `.venv` (Python 3.14) is standard library only and runs clip.py; `.venv-tts` (Python 3.13) has the voice, numpy and
   faster-whisper. No new pip packages. clip.py stays standard library only.
-- ffmpeg: every program's main() calls `fastff.use()` first (a SHA-256-checked copy in `C:\AI\tools\ffmpeg`; the installed
-  one takes 1.9 s to start). Nothing happens on import. The tests use the same copy.
-- One heavy job at a time (heavy.py): renders, Kokoro, Whisper, Ollama. Never work round its lock.
+- ffmpeg: every program's main() calls `fastff.use()` first. It times the installed ffmpeg and the SHA-256-checked copy
+  in `C:\AI\tools\ffmpeg` once a run and uses the faster (on Dec 1 the copy took 1.9 s to start, the installed one
+  0.03 s). Nothing happens on import. run_tests.py makes the same choice for the suites.
+- One heavy job at a time (heavy.py): renders, Kokoro, Whisper, Ollama, test runs. Never work round its lock.
 - Never commit recordings or other media; test fixtures stay under 5 MB in all.
-- The owner merges. Never merge a PR.
+- The owner merges. Never merge a PR, never delete a branch, never force-push.
