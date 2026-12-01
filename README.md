@@ -4,7 +4,7 @@
   play, or confirm the facts a Short may state. The pipeline finds the footage, cuts it, captions it and checks it.
 - **How:** everything runs locally on one Windows laptop: ffmpeg, a local vision model (Qwen3-VL through Ollama),
   faster-whisper and the Kokoro voice, and many plain code rules that decide what may ship.
-- **Checked:** 715 automated checks in the full test run, and GitHub runs 638 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
+- **Checked:** 720 automated checks in the full test run, and GitHub runs 643 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
 
 ## How it works
 
@@ -84,7 +84,7 @@ is weak evidence: 14 rated clips from 2 videos. Details in [eval/BASELINE.md, v8
 9,866. These are three posted Shorts, not a controlled test. The narrated Shorts that followed got 203-1,241 views,
 which is why the pipeline changed (below).
 
-**4. Tests:** 715 checks in the full run (about 9.6 min on the laptop), 656 in the quick run, and 638 on GitHub's
+**4. Tests:** 720 checks in the full run (about 9.6 min on the laptop), 661 in the quick run, and 643 on GitHub's
 Windows machines for every pull request. Before the ffmpeg fix below, 522 checks took 75.5 min.
 
 ## How it got here
