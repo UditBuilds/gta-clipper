@@ -56,9 +56,9 @@ SUITES = [
     suite("vlmtest", ".venv", 39),
     suite("varietytest", ".venv", 14),
     suite("banktest", ".venv", 75),
-    suite("memetest", ".venv", 70),
+    suite("memetest", ".venv", 71),
     suite("indextest", ".venv", 50),
-    suite("shorttest", ".venv", 72),
+    suite("shorttest", ".venv", 75),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 9),
@@ -68,10 +68,10 @@ SUITES = [
     suite("topictest", ".venv-tts", 21),
     suite("storytest", ".venv-tts", 7),
     suite("editortest", ".venv-tts", 83),
-    suite("explainertest", ".venv-tts", 100),
+    suite("explainertest", ".venv-tts", 101),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 656, "ci": 638}      # fewer checks than this in all, and the run fails (the real counts after
+MINIMUM = {"quick": 661, "ci": 643}      # fewer checks than this in all, and the run fails (the real counts after
                                          # the Nov 29 archive: docs/archive.md lists every retired check)
 
 

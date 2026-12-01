@@ -3149,11 +3149,12 @@ def font_warning(work):
     return f"libass didn't confirm {'; '.join(wrong)}" if wrong else None
 
 
-def final_mux(args, run_dir, work):
+def final_mux(args, run_dir, work, swap=True):
     """The last ffmpeg pass (args: everything but the output file) into the work folder, then the true-peak guard on
     that copy, then swapped in as run_dir/short.mp4 whole. Returns the guard's result. GR#10 (Nov 30): it muxed straight
     into short.mp4, so a mux that broke off left a file that looks finished; R2#9: the guard ran after the swap, so a
-    Short that stayed over -1 dBTP did too. Run in work, as the caption path in args expects."""
+    Short that stayed over -1 dBTP did too. Run in work, as the caption path in args expects. swap False (render, Dec
+    1): the new file stays in work as short.mp4, and render() swaps it in after log.json is written."""
     import safety
     ffmpeg([*args, "short.mp4"], cwd=work)
     made = Path(work) / "short.mp4"
@@ -3163,7 +3164,8 @@ def final_mux(args, run_dir, work):
         guard = safety.guard_true_peak(made, log=print)
     except safety.SafetyError as e:
         raise ScriptError(str(e)) from None
-    made.replace(Path(run_dir) / "short.mp4")
+    if swap:
+        made.replace(Path(run_dir) / "short.mp4")
     return guard
 
 
@@ -3174,8 +3176,9 @@ def write_log(run_dir, log):
     index.write_text(Path(run_dir) / "log.json", json.dumps(log, indent=2, ensure_ascii=False))
 
 
-def render(script_path, root, out_root, run_dir=None):
-    """Render a script. The files go to out_root/<slug>/<time>, or to run_dir when it is given (make_short.py)."""
+def render(script_path, root, out_root, run_dir=None, amend_log=None):
+    """Render a script. The files go to out_root/<slug>/<time>, or to run_dir when it is given (make_short.py).
+    amend_log(log) -> log: the caller's own fields, added before log.json is written (make_short.py's payoff_first)."""
     started = time.perf_counter()
     if not FFMPEG or not FFPROBE:
         raise ScriptError("ffmpeg and ffprobe must be on PATH")
@@ -3264,89 +3267,97 @@ def render(script_path, root, out_root, run_dir=None):
         graph = "[0:v]ass=../captions.ass:fontsdir=.,format=yuv420p[p]"
         peak_guard = final_mux([*inputs, "-filter_complex", graph, "-map", "[p]", "-map", "1:a", "-frames:v",
                                 total_frames, "-r", FPS, *final_args, *COLOUR_TAGS, "-c:a", "aac", "-b:a", "192k", "-ar",
-                                RATE, "-ac", "2", "-movflags", "+faststart"], run_dir, work)   # the peak guard too
+                                RATE, "-ac", "2", "-movflags", "+faststart"], run_dir, work,   # the peak guard too
+                               swap=False)          # swapped in below, after log.json (Dec 1)
         timing["final"] = round(time.perf_counter() - t, 1)
 
-    final = probe(run_dir / "short.mp4")
-    final_lufs, final_peak = measure_loudness(run_dir / "short.mp4")
-    if abs(final_lufs - TARGET_LUFS) > 1:
-        warnings.append(f"the final loudness is {final_lufs:.1f} LUFS; the target is {TARGET_LUFS:.0f}")
-    video_s = float(final["format"]["duration"])
-    timing["total"] = round(time.perf_counter() - started, 1)
+        final = probe(work / "short.mp4")              # the new file, measured in the work folder before the swap
+        final_lufs, final_peak = measure_loudness(work / "short.mp4")
+        if abs(final_lufs - TARGET_LUFS) > 1:
+            warnings.append(f"the final loudness is {final_lufs:.1f} LUFS; the target is {TARGET_LUFS:.0f}")
+        video_s = float(final["format"]["duration"])
+        timing["total"] = round(time.perf_counter() - started, 1)
 
-    def at_second(second):
-        frame = min(second * FPS, total_frames - 1)
-        return next(s["visual"]["source"] for s in slots if s["start"] <= frame < s["end"])
-    shots = shot_stats(slots)
-    log = {"script": str(script_path), "title": script["title"], "voice": script["voice"], "speed": script["speed"],
-           "encoder": encoder, "timing_method": method, "loop_ending": script["loop_ending"],
-           "durations": {"voice_s": round(voice_s, 3), "video_s": round(video_s, 3), "frames": total_frames,
-                         "target_s": [MIN_TOTAL_S, MAX_TOTAL_S],
-                         "lines": [{"line": n + 1, "start_s": round(s, 3)} for n, s in enumerate(line_starts)]},
-           "shots": shots,
-           "loudness": {"voice_lufs": voice_lufs, "mix_lufs": sound["mix_lufs"], "final_lufs": final_lufs,
-                        "final_true_peak_db": final_peak, "true_peak_guard": peak_guard},
-           "music": {"file": str(music) if music else None, "chosen": music_note, "volume": script["music_volume"],
-                     "track_lufs": sound.get("music_lufs"), "gain_db": sound.get("gain_db"),
-                     "under_voice_lu": round(TARGET_LUFS - MUSIC_LUFS - 20 * math.log10(script["music_volume"]), 1)
-                     if music else None,
-                     "lift_in_pauses_db": GAP_LIFT_DB if music else None, "lifted_s": sound.get("lifted_s")},
-           "sfx": sfx,
-           "game_audio": ({"pieces": sound["game_pieces"], "track_lufs": sound["game_lufs"],
-                           "gain_db": sound["game_gain_db"], "volume": script["game_volume"],
-                           "under_voice_lu": round(TARGET_LUFS - GAME_LUFS - 20 * math.log10(script["game_volume"]), 1),
-                           "lift_in_pauses_db": GAME_LIFT_DB} if sound.get("game_pieces") else None),
-           "captions": ("one word at a time, yellow; tagged words keep their colour (green tags draw cyan)"
-                        if script["caption_style"] == "word" else
-                        "engine v4's: 2-3 words a line, white with 1-2 accent words (yellow, cyan for a thing to watch)"
-                        if script["caption_style"] == "v4" else
-                        "2-4 words, the one being said turns yellow; tagged words keep their colour (green tags draw cyan)"),
-           "look": {"caption_style": script["caption_style"], "grade": script["grade"],
-                    "layout": script["layout"] or "framed for landscape pictures, full for portrait",
-                    "captions_hidden_over_cards_s": [[round(a, 3), round(b, 3)] for a, b in hidden]},
-           "longest_quiet_s": round(quiet, 2), "words": len(words),
-           "word_times": [{"text": w["text"], "start_s": round(w["start"], 3), "end_s": round(w["end"], 3)} for w in words],
-           "visuals": [{"line": s["line"] + 1, "source": s["visual"]["source"], "start_s": round(s["start"] / FPS, 3),
-                        "seconds": round(s["frames"] / FPS, 3), "kind": s["visual"]["kind"],
-                        "focus": [s["visual"]["focus"], s["visual"]["focus_y"]] if "focus" in s["visual"] else None,
-                        "pan": s["visual"].get("pan"),
-                        "weight": s["visual"].get("weight", 1.0),
-                        "motion": s["motion"]["kind"] if "motion" in s else None,
-                        "motion_speed": s["motion"]["speed"] if "motion" in s else None,
-                        "pan_widths_per_s": round(pan_speed(s), 2) if s.get("motion", {}).get("wide") else None,
-                        "fill": s.get("fill"), "loop_tail": bool(s.get("loop_tail")),
-                        "source_start_s": round(s["start_s"], 3) if "start_s" in s else None,
-                        "bounce": bool(s.get("bounce")), "sound": bool(s["visual"].get("sound")),
-                        "beat": s["visual"].get("beat"),
-                        "layout": s["visual"].get("layout") or s["visual"]["kind"],
-                        "card_aspect": s["visual"].get("card_aspect") if s["visual"].get("layout") == "framed" else None,
-                        "card": list(s["visual"]["frame"]["outer"]) if "frame" in s["visual"] else None,
-                        "label": ({k: s["visual"]["label"][k] for k in ("text", "style", "pos", "y")}
-                                  if s["visual"].get("label") else None),
-                        "marks": len(s["visual"].get("marks", [])),
-                        "behind": s["visual"]["bg"]["source"] if "bg" in s["visual"] else None,
-                        "lock": ({"zoom": round(s["visual"]["lock"]["zoom"], 2),
-                                  "box_at_end": [round(n) for n in lock_rect(s["visual"]["lock"],
-                                                                             lock_zoom(s["visual"]["lock"], s["frames"] - 1, s["frames"]))]}
-                                 if s["visual"].get("lock") else None),
-                        "halves": halves_of(s["visual"]),
-                        "compare": ({"top": list(s["visual"]["top"]["frame"]["outer"]),
-                                     "bottom": list(s["visual"]["bottom"]["frame"]["outer"]),
-                                     "seam_y": s["visual"]["seam_y"],
-                                     "label_ys": [side["label"]["y"] if side.get("label") else None
-                                                  for side in (s["visual"]["top"], s["visual"]["bottom"])]}
-                                    if s["visual"]["kind"] == "compare" else None),
-                        "snippet": ({"card": list(s["visual"]["snippet"]["card"]), "size": s["visual"]["snippet"]["size"],
-                                     "lines": len(s["visual"]["snippet"]["lines"])}
-                                    if s["visual"]["kind"] == "snippet" else None),
-                        "banner": s["visual"]["banner"]["text"] if s["visual"].get("banner") else None}
-                       for s in slots],
-           "pacing": pacing,
-           "end_pill": {"text": pill["text"], "pos": pill["pos"], "y": pill["y"], "from_s": round(pill_frames(total_frames)[0] / FPS, 3),
-                        "click_s": round(pill_click, 3)} if pill else None,
-           "per_second": [{"second": sec, "visual": at_second(sec)} for sec in range(math.ceil(total_s))],
-           "warnings": warnings, "render_s": timing}
-    write_log(run_dir, log)
+        def at_second(second):
+            frame = min(second * FPS, total_frames - 1)
+            return next(s["visual"]["source"] for s in slots if s["start"] <= frame < s["end"])
+        shots = shot_stats(slots)
+        log = {"script": str(script_path), "title": script["title"], "voice": script["voice"], "speed": script["speed"],
+               "encoder": encoder, "timing_method": method, "loop_ending": script["loop_ending"],
+               "durations": {"voice_s": round(voice_s, 3), "video_s": round(video_s, 3), "frames": total_frames,
+                             "target_s": [MIN_TOTAL_S, MAX_TOTAL_S],
+                             "lines": [{"line": n + 1, "start_s": round(s, 3)} for n, s in enumerate(line_starts)]},
+               "shots": shots,
+               "loudness": {"voice_lufs": voice_lufs, "mix_lufs": sound["mix_lufs"], "final_lufs": final_lufs,
+                            "final_true_peak_db": final_peak, "true_peak_guard": peak_guard},
+               "music": {"file": str(music) if music else None, "chosen": music_note, "volume": script["music_volume"],
+                         "track_lufs": sound.get("music_lufs"), "gain_db": sound.get("gain_db"),
+                         "under_voice_lu": round(TARGET_LUFS - MUSIC_LUFS - 20 * math.log10(script["music_volume"]), 1)
+                         if music else None,
+                         "lift_in_pauses_db": GAP_LIFT_DB if music else None, "lifted_s": sound.get("lifted_s")},
+               "sfx": sfx,
+               "game_audio": ({"pieces": sound["game_pieces"], "track_lufs": sound["game_lufs"],
+                               "gain_db": sound["game_gain_db"], "volume": script["game_volume"],
+                               "under_voice_lu": round(TARGET_LUFS - GAME_LUFS - 20 * math.log10(script["game_volume"]), 1),
+                               "lift_in_pauses_db": GAME_LIFT_DB} if sound.get("game_pieces") else None),
+               "captions": ("one word at a time, yellow; tagged words keep their colour (green tags draw cyan)"
+                            if script["caption_style"] == "word" else
+                            "engine v4's: 2-3 words a line, white with 1-2 accent words (yellow, cyan for a thing to watch)"
+                            if script["caption_style"] == "v4" else
+                            "2-4 words, the one being said turns yellow; tagged words keep their colour (green tags draw cyan)"),
+               "look": {"caption_style": script["caption_style"], "grade": script["grade"],
+                        "layout": script["layout"] or "framed for landscape pictures, full for portrait",
+                        "captions_hidden_over_cards_s": [[round(a, 3), round(b, 3)] for a, b in hidden]},
+               "longest_quiet_s": round(quiet, 2), "words": len(words),
+               "word_times": [{"text": w["text"], "start_s": round(w["start"], 3), "end_s": round(w["end"], 3)} for w in words],
+               "visuals": [{"line": s["line"] + 1, "source": s["visual"]["source"], "start_s": round(s["start"] / FPS, 3),
+                            "seconds": round(s["frames"] / FPS, 3), "kind": s["visual"]["kind"],
+                            "focus": [s["visual"]["focus"], s["visual"]["focus_y"]] if "focus" in s["visual"] else None,
+                            "pan": s["visual"].get("pan"),
+                            "weight": s["visual"].get("weight", 1.0),
+                            "motion": s["motion"]["kind"] if "motion" in s else None,
+                            "motion_speed": s["motion"]["speed"] if "motion" in s else None,
+                            "pan_widths_per_s": round(pan_speed(s), 2) if s.get("motion", {}).get("wide") else None,
+                            "fill": s.get("fill"), "loop_tail": bool(s.get("loop_tail")),
+                            "source_start_s": round(s["start_s"], 3) if "start_s" in s else None,
+                            "bounce": bool(s.get("bounce")), "sound": bool(s["visual"].get("sound")),
+                            "beat": s["visual"].get("beat"),
+                            "layout": s["visual"].get("layout") or s["visual"]["kind"],
+                            "card_aspect": s["visual"].get("card_aspect") if s["visual"].get("layout") == "framed" else None,
+                            "card": list(s["visual"]["frame"]["outer"]) if "frame" in s["visual"] else None,
+                            "label": ({k: s["visual"]["label"][k] for k in ("text", "style", "pos", "y")}
+                                      if s["visual"].get("label") else None),
+                            "marks": len(s["visual"].get("marks", [])),
+                            "behind": s["visual"]["bg"]["source"] if "bg" in s["visual"] else None,
+                            "lock": ({"zoom": round(s["visual"]["lock"]["zoom"], 2),
+                                      "box_at_end": [round(n) for n in lock_rect(s["visual"]["lock"],
+                                                                                 lock_zoom(s["visual"]["lock"], s["frames"] - 1, s["frames"]))]}
+                                     if s["visual"].get("lock") else None),
+                            "halves": halves_of(s["visual"]),
+                            "compare": ({"top": list(s["visual"]["top"]["frame"]["outer"]),
+                                         "bottom": list(s["visual"]["bottom"]["frame"]["outer"]),
+                                         "seam_y": s["visual"]["seam_y"],
+                                         "label_ys": [side["label"]["y"] if side.get("label") else None
+                                                      for side in (s["visual"]["top"], s["visual"]["bottom"])]}
+                                        if s["visual"]["kind"] == "compare" else None),
+                            "snippet": ({"card": list(s["visual"]["snippet"]["card"]), "size": s["visual"]["snippet"]["size"],
+                                         "lines": len(s["visual"]["snippet"]["lines"])}
+                                        if s["visual"]["kind"] == "snippet" else None),
+                            "banner": s["visual"]["banner"]["text"] if s["visual"].get("banner") else None}
+                           for s in slots],
+               "pacing": pacing,
+               "end_pill": {"text": pill["text"], "pos": pill["pos"], "y": pill["y"], "from_s": round(pill_frames(total_frames)[0] / FPS, 3),
+                            "click_s": round(pill_click, 3)} if pill else None,
+               "per_second": [{"second": sec, "visual": at_second(sec)} for sec in range(math.ceil(total_s))],
+               "warnings": warnings, "render_s": timing}
+        if amend_log is not None:              # make_short.py's own note (payoff_first), in the one log.json
+            log = amend_log(log)
+        # Dec 1 (the owner): short.mp4 and log.json are one pair. The old short.mp4 goes first, log.json is written whole,
+        # and the new short.mp4 is swapped in last, so a render stopped at any point never leaves a short.mp4 beside
+        # another render's log.json (bank.py posted reads it to lock the footage). Before, short.mp4 went in first.
+        (run_dir / "short.mp4").unlink(missing_ok=True)
+        write_log(run_dir, log)
+        (work / "short.mp4").replace(run_dir / "short.mp4")
 
     print(f"Run folder: {run_dir}")
     print(f"  Runtime {video_s:.1f} s ({runtime_note(video_s)})")

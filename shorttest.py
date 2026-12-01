@@ -923,8 +923,8 @@ def short_run(tmp, script, pacing=None, visuals=None, today="2026-11-11", facts_
     lines = []
     try:
         out, ready = make_short.make_short(path, shorts_dir=tmp / "shorts", root=tmp / "gta", today=today,
-                                           facts=facts_used or FACTS, tags=tags, render=render, log=lines.append,
-                                           **more)
+                                           facts=facts_used or FACTS, tags=tags, log=lines.append,
+                                           **{"render": render, **more})      # render=None: explainer.render itself
         error = None
     except make_short.ShortError as e:
         out, ready, error = None, False, str(e)
@@ -1947,9 +1947,11 @@ def r2_3_the_closing_shot_never_takes_the_last_lines_own_shots_off_screen():
     starved = payoff_visuals()[:4] + [
         {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.5, "start_s": 33.0,
          "fill": "play"}]
+    # (Dec 1: a shot of the last line is now up 1.0 s or more, or NOT READY: the 0.5 s this had is
+    # dec1_a's case, so the line that fits gives each shot 1.0 s)
     fits = payoff_visuals()[:4] + [
-        {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 0.5, "start_s": 33.0},
-        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.0, "start_s": 33.5,
+        {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 1.0, "start_s": 33.0},
+        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.0, "start_s": 34.0,
          "fill": "play"}]
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
@@ -2038,6 +2040,128 @@ def r2_16_the_first_7_s_and_the_opening_numbers_see_every_piece_of_footage():
     numbers = make_short.opening_numbers(Path("-"), {"visuals": [lookalike, on_card]}, GAME, 14.5)
     return (all(not r["ready"] and "first 7 s" in r["why"] for r in runs.values())
             and numbers["payoff_on_screen_s"] == 3.5), ({k: r["why"] for k, r in runs.items()}, numbers)
+
+
+@check
+def dec1_a_the_payoff_shot_and_every_shot_of_the_last_line_are_up_a_whole_second():
+    """Dec 1 (the owner): one frame counted as on screen. last_line_problems only counted the last line's shots (and only
+    when the tool added a closing shot), and the payoff shot near the end wasn't measured at all, so a payoff up 0.03 s,
+    or a last-line shot up 0.5 s, said READY. Now, in a payoff-first Short, the payoff shot and every shot of the last
+    line must be up 1.0 s or more (MIN_ON_SCREEN_S), else NOT READY with the shot, its seconds and what to change"""
+    gym = payoff_script()
+    gym["lines"][-1]["beats"] = [{"beat": "full", "file": GAME, "at": "0:14.5", "focus": 0.88}]
+
+    def gym_end(payoff_s, close_s):
+        return payoff_visuals()[:4] + [
+            {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": payoff_s,
+             "start_s": 33.0},
+            {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": close_s,
+             "start_s": 33.0 + payoff_s, "fill": "play"}]
+    one_frame = payoff_visuals()
+    one_frame[3] = dict(one_frame[3], seconds=0.033)                  # the full payoff (line 6): one frame
+    gone = payoff_visuals()[:3] + payoff_visuals()[4:]                # the full payoff never on screen
+    short_gator = payoff_visuals()
+    short_gator[4] = dict(short_gator[4], seconds=0.5)                # the last line's own picture: 0.5 s
+    cases = {"one frame of the payoff": (payoff_script(), one_frame), "no payoff at the end": (payoff_script(), gone),
+             "a 0.5 s last-line shot": (payoff_script(), short_gator), "gym, 0.5 s before the closing shot":
+             (gym, gym_end(0.5, 1.0)), "plain": (payoff_script(), payoff_visuals()),
+             "gym, a second each": (gym, gym_end(1.0, 1.0))}
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for n, (case, (script, visuals)) in enumerate(cases.items()):
+            runs[case] = gameplay_run(Path(tmp) / str(n), script=script, visuals=visuals, log_extra={"word_times": WORDS})
+    why = {k: r["why"] for k, r in runs.items()}
+    return (not runs["one frame of the payoff"]["ready"] and "payoff shot" in why["one frame of the payoff"]
+            and "0.03 s" in why["one frame of the payoff"] and "1.0 s" in why["one frame of the payoff"]
+            and not runs["no payoff at the end"]["ready"] and "payoff shot" in why["no payoff at the end"]
+            and "never gets on screen" in why["no payoff at the end"]
+            and not runs["a 0.5 s last-line shot"]["ready"] and "last line" in why["a 0.5 s last-line shot"]
+            and "0.50 s" in why["a 0.5 s last-line shot"] and GATOR in why["a 0.5 s last-line shot"]
+            and not runs["gym, 0.5 s before the closing shot"]["ready"]
+            and "last line" in why["gym, 0.5 s before the closing shot"]
+            and runs["plain"]["ready"] and runs["gym, a second each"]["ready"]), why
+
+
+@check
+def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in():
+    """Dec 1 (the owner): explainer.py swapped the new short.mp4 in and then wrote log.json, and make_short.py wrote
+    log.json again after the render (its payoff_first note), so a re-render stopped in between left a new short.mp4 with
+    a log.json that wasn't its own (or not finished). make_short now hands its note to explainer.render (amend_log),
+    which writes log.json once, before short.mp4 is swapped in; make_short doesn't write log.json after the render"""
+    import types
+    import index
+    order, writes = [], []
+    fake = types.ModuleType("explainer")
+    fake.ScriptError = type("ScriptError", (Exception,), {})
+    fake.load_script = lambda path, root: {}
+    fake.pacing_lines = lambda p: [f"  Pacing check: {p['length_s']} s"]
+
+    def fake_render(resolved_path, root, shorts_dir, run_dir=None, amend_log=None):
+        run_log = {"pacing": {"length_s": 36.0, "length_ok": True, "target_s": [34, 39], "warnings": []},
+                   "warnings": [], "visuals": payoff_visuals(), "word_times": WORDS}
+        if amend_log is not None:
+            run_log = amend_log(run_log)
+        index.write_text(Path(run_dir) / "log.json", json.dumps(run_log))
+        order.append("log.json")
+        (Path(run_dir) / "short.mp4").write_bytes(b"the new render")
+        order.append("short.mp4")
+    fake.render = fake_render
+    real_write, real_module = index.write_text, sys.modules.get("explainer")
+
+    def spy(path, text, *a, **kw):
+        writes.append((Path(path).name, list(order)))
+        return real_write(path, text, *a, **kw)
+    sys.modules["explainer"], index.write_text = fake, spy
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = gameplay_run(Path(tmp), script=payoff_script(), visuals=payoff_visuals(),
+                               log_extra={"word_times": WORDS}, render=None)
+            note = (json.loads((run["out"] / "log.json").read_text(encoding="utf-8")).get("payoff_first")
+                    if run["out"] else None)
+    finally:
+        index.write_text = real_write
+        if real_module is None:
+            sys.modules.pop("explainer", None)
+        else:
+            sys.modules["explainer"] = real_module
+    after_swap = [name for name, done in writes if name == "log.json" and "short.mp4" in done]
+    return (run["ready"] and order == ["log.json", "short.mp4"] and not after_swap
+            and (note or {}).get("used") is True and (note or {}).get("line") == 6), (run["error"], run["why"], order,
+                                                                                      writes, note)
+
+
+@check
+def dec1_c_compare_without_opening_json_is_an_error_not_a_traceback():
+    """Dec 1 (the owner): `make_short.py --compare BEFORE AFTER` on a folder with no opening.json (a real render, or a
+    review render that stopped) ended in a FileNotFoundError traceback, and a broken one in a JSONDecodeError. Each is
+    now a ShortError (main prints ERROR and exits 2) naming the folder and the file, as is a before folder with no
+    log.json"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "review"
+        good_log = json.dumps({"visuals": payoff_visuals(), "word_times": WORDS})
+        good_opening = json.dumps({"payoff_first": {"file": GAME, "at_s": 14.5}})
+        folders = {"x-before": {"log.json": good_log}, "x-after": {"log.json": good_log},
+                   "y-before": {}, "y-after": {"opening.json": good_opening},
+                   "z-before": {"log.json": good_log}, "z-after": {"opening.json": "{not json"},
+                   "w-before": {"log.json": good_log}, "w-after": {"opening.json": good_opening}}
+        for folder, files in folders.items():
+            (root / folder).mkdir(parents=True)
+            for name, text in files.items():
+                (root / folder / name).write_text(text, encoding="utf-8")
+        got = {}
+        for case in ("x", "y", "z", "w"):
+            try:
+                make_short.compare_openings(root / f"{case}-before", root / f"{case}-after", review_root=root)
+                got[case] = "written"
+            except make_short.ShortError as e:
+                got[case] = f"ShortError: {e}"
+            except Exception as e:
+                got[case] = f"{type(e).__name__}: {e}"
+    return (got["x"].startswith("ShortError") and "opening.json" in got["x"] and "x-after" in got["x"]
+            and "--review" in got["x"]
+            and got["y"].startswith("ShortError") and "log.json" in got["y"] and "y-before" in got["y"]
+            and got["z"].startswith("ShortError") and "opening.json" in got["z"] and "z-after" in got["z"]
+            and got["w"] == "written"), got
 
 
 def main():

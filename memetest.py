@@ -1766,6 +1766,33 @@ def day_scan_spikes_keep_the_strongest_apart_and_skip_the_phone():
     return times == [50.0, 150.0] and [c[:3] for c in changes] == [(120.0, 0, 1)], (times, changes)
 
 
+@check
+def dec1_d_a_moment_made_after_a_stopped_run_loses_the_stopped_note():
+    """Dec 1 (the owner): a run stopped during a moment's render leaves it "failed" with the reason "the run stopped
+    during its render; it is tried again by the next run" (in the record before the render starts, G#8). When the next
+    run made it, its status became "rendered" but that reason stayed in marked_record.json, so a made Short still said
+    its run had stopped. A made moment now keeps no reason from an earlier try"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    a = gta("20261130010000")
+    paths = marked_paths(tmp)
+    (paths.clips / a).write_bytes(b"x")
+    tools = Fragile({a: 60.0}, {a: 50.0}, breaks={a: KeyboardInterrupt()})
+    try:
+        quiet_run(paths, now, tools)
+        stopped = False
+    except KeyboardInterrupt:
+        stopped = True
+    read = lambda: dict(meme_marked.entry(meme_marked.read_record(paths.record), f"clip {a}") or {})
+    before = read()
+    again = quiet_run(paths, now, tools)
+    after = read()
+    page = picks_page(paths)
+    return (stopped and before.get("status") == "failed" and "stopped during its render" in before.get("reason", "")
+            and again["rendered"] == 1 and after.get("status") == "rendered" and "reason" not in after
+            and "stopped during its render" not in page), (before, after, again, page[-800:])
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

@@ -260,20 +260,55 @@ def closing_problems(run_log, plan, root=None):
     return out
 
 
-def last_line_problems(run_log, resolved):
-    """NOT READY when the closing shot the tool added (D2) left any of the last line's own shots off screen (R2#3, Nov
-    30). explainer.py gives a fixed shot its frames first; the closing shot gives back time down to CLOSING_RANGE[0]
-    ("min_seconds") so the others get MIN_SHOWN_FRAMES (1.0 s) each, and a last line shorter than that still drops a
-    shot: a payoff shot that never shows at the end, while the Short said READY."""
+def last_line_problems(run_log, resolved, closing=True):
+    """NOT READY when any of the last line's own shots got no frames: with the closing shot the tool added (D2), which
+    left them off screen (R2#3, Nov 30: explainer.py gives a fixed shot its frames first; the closing shot gives back
+    time down to CLOSING_RANGE[0] ("min_seconds") so the others get MIN_SHOWN_FRAMES (1.0 s) each, and a last line
+    shorter than that still drops a shot: a payoff shot that never shows at the end, while the Short said READY), or
+    without one (closing False; Dec 1). How long each shown shot is up is on_screen_problems'."""
     lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
     want = len(beats_of(lines[-1])) if lines else 0
     shown = [v for v in run_log.get("visuals") or [] if v.get("line") == len(lines) and not v.get("loop_tail")]
     if len(shown) >= want:
         return []
     line_s = sum(v["seconds"] for v in shown if isinstance(v.get("seconds"), (int, float)))
+    if not closing:
+        return [f"payoff first: {len(shown)} of the last line's {want} shot(s) got on screen (the last line is up "
+                f"{line_s:.1f} s); every one must be up {MIN_ON_SCREEN_S:.1f} s or more. Give the last line more words "
+                "or fewer shots"]
     return [f"payoff first: the last line has {want - 1} shot(s) of its own and the closing shot the tool added, and "
             f"{len(shown)} of the {want} got on screen: the last line is up {line_s:.1f} s and the closing shot needs "
             f"{CLOSING_RANGE[0]:g} s of it. Give the last line more words or fewer shots"]
+
+
+MIN_ON_SCREEN_S = 1.0     # Dec 1 (the owner): the payoff shot and every shot of the last line are up this long or more
+
+
+def on_screen_problems(run_log, resolved, plan, root=None):
+    """NOT READY reasons (Dec 1, the owner) when the payoff shot (the full payoff where the script has it, not the
+    opening flash) never gets on screen or is up under MIN_ON_SCREEN_S, or a shot of the last line is up under it.
+    Until then one frame counted: last_line_problems counted the last line's shots, and the payoff shot wasn't measured.
+    The payoff shot is the log's shot of the payoff's line from the payoff's file and its own "at" (beat_at_s)."""
+    visuals = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+    lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
+    payoff, name = footage_path(plan["file"], root), Path(plan["file"]).name
+    seconds = lambda v: v["seconds"] if isinstance(v.get("seconds"), (int, float)) else 0.0
+    short = lambda v: round(seconds(v), 3) < MIN_ON_SCREEN_S - 0.0005
+    mine = [v for v in visuals[1:] if v.get("line") == plan["line"] and footage_path(v.get("source"), root) == payoff
+            and isinstance(v.get("source_start_s"), (int, float)) and abs(v["source_start_s"] - plan["beat_at_s"]) <= 0.05]
+    where = f"line {plan['line']}, {name} at {plan['beat'].get('at', plan['at'])}"
+    out = []
+    if not mine:
+        out.append(f"payoff first: the payoff shot ({where}) never gets on screen; it must be up {MIN_ON_SCREEN_S:.1f} s "
+                   f"or more. Give line {plan['line']} more words or fewer shots")
+    elif short(mine[0]):
+        out.append(f"payoff first: the payoff shot ({where}) is up {seconds(mine[0]):.2f} s; it must be up "
+                   f"{MIN_ON_SCREEN_S:.1f} s or more. Give line {plan['line']} more words or fewer shots")
+    for v in visuals:
+        if v.get("line") == len(lines) and short(v) and not (mine and v is mine[0]):
+            out.append(f"payoff first: the last line's {v.get('source')} is up {seconds(v):.2f} s; every shot of the "
+                       f"last line must be up {MIN_ON_SCREEN_S:.1f} s or more. Give the last line more words or fewer shots")
+    return out
 
 
 def footage_path(text, root=None):
@@ -967,29 +1002,35 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     (out / "claims.txt").write_text(facts_file.claims_text(script, result["claims"], facts), encoding="utf-8")
     build_picks_sheet(result["picks"], tags, out / "picks.jpg", root)
 
+    def note_opening(run_log):
+        # How it opens, in log.json for every Short (Nov 30): payoff first, or the old opening and why (never silently)
+        run_log["payoff_first"] = ({k: payoff[k] for k in ("used", "why", "line", "shot", "file", "at", "at_s", "flash_s")}
+                                   if payoff["used"] else {"used": False, "why": payoff["why"]})
+        squeezed = squeezed_by_flash(run_log) if payoff["used"] else []
+        if squeezed:
+            run_log["payoff_first"]["squeezed"] = squeezed
+        if payoff.get("closing"):             # the closing shot the tool added (D2), and what it showed
+            own = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+            run_log["payoff_first"]["closing"] = {**payoff["closing"], "shown_from_s": (own[-1] if own else {}).get(
+                "source_start_s"), "shown_s": (own[-1] if own else {}).get("seconds")}
+        return run_log
+
+    import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
     if render is None:
         import explainer                              # needs .venv-tts; the checks above don't
         try:
-            explainer.render(resolved_path, root, shorts_dir, run_dir=out)
+            # The note goes into explainer's one log.json, written before short.mp4 is swapped in (Dec 1). Written again
+            # here after the render, a stop in between left the new short.mp4 with a log.json that wasn't finished
+            explainer.render(resolved_path, root, shorts_dir, run_dir=out, amend_log=note_opening)
         except explainer.ScriptError as e:
             raise ShortError(f"explainer.py can't render it: {e}") from None
         pacing_lines = explainer.pacing_lines
-    else:
+        run_log = json.loads((out / "log.json").read_text(encoding="utf-8"))
+    else:                                 # a stand-in render (the tests): its log.json gets the same note
         pacing_lines = render(resolved_path, out)
-
-    run_log = json.loads((out / "log.json").read_text(encoding="utf-8"))
-    # How it opens, in log.json for every Short (Nov 30): payoff first, or the old opening and why (never silently)
-    run_log["payoff_first"] = ({k: payoff[k] for k in ("used", "why", "line", "shot", "file", "at", "at_s", "flash_s")}
-                               if payoff["used"] else {"used": False, "why": payoff["why"]})
-    squeezed = squeezed_by_flash(run_log) if payoff["used"] else []
-    if squeezed:
-        run_log["payoff_first"]["squeezed"] = squeezed
-    if payoff.get("closing"):             # the closing shot the tool added (D2), and what it showed
-        own = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
-        run_log["payoff_first"]["closing"] = {**payoff["closing"], "shown_from_s": (own[-1] if own else {}).get(
-            "source_start_s"), "shown_s": (own[-1] if own else {}).get("seconds")}
-    import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
-    index.write_text(out / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
+        run_log = note_opening(json.loads((out / "log.json").read_text(encoding="utf-8")))
+        index.write_text(out / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
+    squeezed = run_log["payoff_first"].get("squeezed", [])
     pacing = run_log["pacing"]
     notes = [w for w in run_log.get("warnings", [])]
     (out / "pacing.txt").write_text("\n".join([*pacing_lines(pacing), *(f"  WARNING: {w}" for w in notes)]) + "\n",
@@ -1002,7 +1043,9 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     if payoff["used"]:
         not_ready += opening_problems(run_log, payoff, root) + hook_line_problems(run_log, result["resolved"], payoff)
         if payoff.get("closing"):
-            not_ready += closing_problems(run_log, payoff, root) + last_line_problems(run_log, result["resolved"])
+            not_ready += closing_problems(run_log, payoff, root)
+        not_ready += (last_line_problems(run_log, result["resolved"], closing=bool(payoff.get("closing")))
+                      + on_screen_problems(run_log, result["resolved"], payoff, root))
     # Every picture on picks.jpg must get on screen. explainer.py gives each shot its time even when the loop ending
     # squeezes the last line (plan_slots), so a picture with none is a fault: the sheet marks it, the Short is NOT
     # READY, and the picture doesn't count as used. The loop ending's repeat of the first shot is not counted.
@@ -1063,6 +1106,20 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     return out, ready
 
 
+def review_json(path, need):
+    """A JSON object --compare reads (opening.json, log.json), or a ShortError that names the file and what it needs
+    (Dec 1: a folder without one ended in a FileNotFoundError traceback, a broken one in a JSONDecodeError)."""
+    try:
+        got = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ShortError(f"{Path(path).parent} has no {Path(path).name}: {need}") from None
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise ShortError(f"can't read {path} ({e}): {need}") from None
+    if not isinstance(got, dict):
+        raise ShortError(f"{path} isn't a {Path(path).name} (not a JSON object): {need}")
+    return got
+
+
 def compare_openings(before, after, review_root=REVIEW_ROOT):
     """The two review renders' openings side by side (opening.json, and the before's log.json read again with the
     after's payoff, which the before's script doesn't mark), written to opening-compare.txt next to them. Both folders
@@ -1070,9 +1127,11 @@ def compare_openings(before, after, review_root=REVIEW_ROOT):
     two folders were taken, and the text was written next to the second, wherever that was)."""
     import index
     before, after = review_folder(before, review_root), review_folder(after, review_root)
-    late = json.loads((after / "opening.json").read_text(encoding="utf-8"))
+    late = review_json(after / "opening.json", "the after folder must be a review render (make_short.py <script> "
+                                               "--review <folder>) that finished")
     mark = late.get("payoff_first") or {}
-    early = opening_numbers(before / "short.mp4", json.loads((before / "log.json").read_text(encoding="utf-8")),
+    early = opening_numbers(before / "short.mp4", review_json(before / "log.json", "the before folder must be a render "
+                                                              "that finished (make_short.py <script> --review <folder>)"),
                             mark.get("file"), mark.get("at_s"))
     rows = [("payoff on screen at (s)", "payoff_on_screen_s"), ("first visible motion at (s)", "first_motion_s"),
             ("first spoken word at (s)", "first_word_s"), ("first shot", "first_shot"), ("first shot up (s)", "first_shot_s"),

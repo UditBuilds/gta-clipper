@@ -95,7 +95,10 @@ Two costs:
 - the flash is outside 1.5-2.5 s;
 - the first word comes after 0.3 s;
 - the Short has a loop ending;
-- the last shot repeats the flash's seconds.
+- the last shot repeats the flash's seconds;
+- the payoff shot near the end (not the flash) never gets on screen or is up under 1.0 s, or a shot of the last line
+  is up under 1.0 s (`on_screen_problems`, Dec 1: until then one frame counted;
+  [fixes-2026-12-01.md](fixes-2026-12-01.md)).
 
 ## When there is no payoff
 

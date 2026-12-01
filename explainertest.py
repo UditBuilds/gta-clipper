@@ -18,7 +18,9 @@ run_tests.py.
 Usage:  .venv-tts\\Scripts\\python.exe explainertest.py
 """
 
+import contextlib
 import functools
+import io
 import json
 import math
 import re
@@ -1111,6 +1113,74 @@ def r2_9_the_peak_guard_runs_before_short_mp4_is_swapped_in_and_log_json_is_writ
             and got["log"] == "the disk is full" and got["log.json"] == {"render": "the last whole one"}
             and "write_log(run_dir, log)" in source and '"log.json").write_text' not in source
             and "guard_true_peak(run_dir" not in source), (got, guarded)
+
+
+@check
+def dec1_b_a_stopped_render_never_leaves_a_new_short_mp4_beside_an_old_log_json():
+    """Dec 1 (the owner): render() swapped the new short.mp4 into the run folder and only then wrote log.json, so a
+    re-render stopped between the two (Ctrl+C, a full disk) left the new short.mp4 beside the last render's log.json,
+    which bank.py posted reads to lock the footage. Now the old short.mp4 goes first, log.json is written whole, and the
+    new short.mp4 is swapped in last: stopped at the log, the folder has no short.mp4. Everything around the pair is a
+    stand-in (no voice, no encode), so the order alone is checked"""
+    import safety
+    stand = {"load_kokoro": lambda: None,
+             "synthesize": lambda kokoro, lines, voice, speed: (
+                 [0.0], 24000, [{"text": text, "key": text.lower(), "start": a, "end": b, "sentence": n, "pause": False,
+                                 "colour": None, "tag": None}
+                                for text, a, b, n in (("HI", 0.05, 0.4, 0), ("THERE", 0.4, 0.9, 0),
+                                                      ("AND", 1.05, 1.3, 1), ("MORE", 1.3, 1.9, 1))],
+                 [0.0, 1.0], 0),
+             "save_wav": lambda path, audio, rate: Path(path).write_bytes(b"raw"),
+             "longest_quiet": lambda audio, rate, **kw: 0.0,
+             "normalise_voice": lambda raw, out: (Path(out).write_bytes(b"voice"), -16.0)[1],
+             "render_segment": lambda slot, out, encode: Path(out).write_bytes(b"segment"),
+             "mix_audio": lambda *a, **kw: ("mix.wav", {"mix_lufs": -14.0}),
+             "pick_encoder": lambda: ("libx264", [], []), "font_warning": lambda work: None,
+             "pick_music": lambda *a, **kw: (None, "none"),
+             "measure_loudness": lambda path, fmt=(): (-14.0, -1.5)}
+    real_probe, real_ffmpeg = ex.probe, ex.ffmpeg
+    # Only the final mux is a stand-in: the caption measurements are real (and cached, so a fake one would stay)
+    stand["ffmpeg"] = lambda args, cwd=None, **kw: (
+        (Path(cwd or ".") / "short.mp4").write_bytes(b"a whole new render") and "" if str(args[-1]) == "short.mp4"
+        else real_ffmpeg(args, cwd=cwd, **kw))
+    stand["probe"] = lambda path: ({"format": {"duration": "2.0"}} if Path(path).name in ("voice.wav", "short.mp4")
+                                   else real_probe(path))
+    real = {name: getattr(ex, name) for name in [*stand, "write_log"]}
+    real_guard = safety.guard_true_peak
+    assets()
+    script = write_script("pair.json", title="T", lines=[{"say": "Hi there.", "visuals": ["shot.png"]},
+                                                         {"say": "And more.", "visuals": ["shot.png"]}])
+
+    def stopped(run_dir, log):
+        raise KeyboardInterrupt
+    got = {}
+    try:
+        for name, fake in stand.items():
+            setattr(ex, name, fake)
+        safety.guard_true_peak = lambda path, log=print, **kw: {"passes": 0}
+        for case, write in (("stopped at the log", stopped), ("whole", real["write_log"])):
+            ex.write_log = write
+            with tempfile.TemporaryDirectory() as tmp:
+                run_dir = Path(tmp)
+                (run_dir / "short.mp4").write_bytes(b"the last whole render")
+                (run_dir / "log.json").write_text('{"title": "the last whole one"}', encoding="utf-8")
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        ex.render(script, ROOT, OUT, run_dir=run_dir)
+                    got[case] = "rendered"
+                except KeyboardInterrupt:
+                    got[case] = "stopped"
+                mp4 = run_dir / "short.mp4"
+                got[case + ": short.mp4"] = mp4.read_bytes() if mp4.is_file() else None
+                got[case + ": log title"] = json.loads((run_dir / "log.json").read_text(encoding="utf-8")).get("title")
+    finally:
+        for name, fn in real.items():
+            setattr(ex, name, fn)
+        safety.guard_true_peak = real_guard
+    return (got["stopped at the log"] == "stopped" and got["stopped at the log: short.mp4"] is None
+            and got["stopped at the log: log title"] == "the last whole one"
+            and got["whole"] == "rendered" and got["whole: short.mp4"] == b"a whole new render"
+            and got["whole: log title"] == "T"), got
 
 
 @check
