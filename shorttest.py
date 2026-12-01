@@ -1386,6 +1386,92 @@ def make_short_takes_the_heavy_lock_and_leaves_shorts_without_gameplay_alone():
             and run["ready"] and not asked and none_written), (run["lines"][-1:], asked)
 
 
+# --- Owner-approved seconds (Dec 1): the index's "cutscene" and "phone" labels let through inside them only ---
+
+WHY_CRASH = "my crash in the crash cam, watched: not a story cutscene"
+
+
+def approved_script(*spans, file=GAME):
+    """gameplay_run's script (the owner's recording at 0:10 in line 1) with an "approved" entry for each (from_s, to_s)."""
+    script = short_script()
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": GAME, "at": "0:10.0"}
+    if spans:
+        script["approved"] = [{"file": file, "from_s": a, "to_s": b, "why": WHY_CRASH} for a, b in spans]
+    return script
+
+
+@check
+def dec1_1_approved_seconds_let_the_index_s_cutscene_and_phone_labels_through_inside_them_only():
+    """Dec 1 (the owner): a script may list seconds the owner watched ("approved": [{"file", "from_s", "to_s", "why"}]).
+    Inside them only, the index's "cutscene" and "phone" labels are let through (flagged APPROVED); the same seconds
+    without the approval are NOT READY; a menu or a loading screen inside an approved span is NOT READY; seconds just
+    outside a span, where the label goes on, are NOT READY (the Short shows 8.5-11.6 s: its loop ending's 8.5-10.0 and
+    its shot's 10.0-11.6); and the safety question and the footage locks still stop it inside an approved span"""
+    cut = [("driving", 0.0, 8.0), ("cutscene", 8.0, 12.0), ("driving", 12.0, 20.0)]
+    long_cut = [("driving", 0.0, 5.0), ("cutscene", 5.0, 15.0), ("driving", 15.0, 20.0)]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        runs = {
+            "approved": gameplay_run(t / "a", segments=cut, script=approved_script((8.0, 12.0))),
+            "phone": gameplay_run(t / "p", script=approved_script((8.0, 12.0)),
+                                  segments=[("driving", 0.0, 8.0), ("phone", 8.0, 12.0), ("driving", 12.0, 20.0)]),
+            "unapproved": gameplay_run(t / "u", segments=cut, script=approved_script()),
+            "menu": gameplay_run(t / "m", script=approved_script((8.0, 12.0)), segments=[
+                ("driving", 0.0, 8.0), ("cutscene", 8.0, 10.5), ("menu_map", 10.5, 11.0), ("cutscene", 11.0, 12.0),
+                ("driving", 12.0, 20.0)]),
+            "loading": gameplay_run(t / "l", script=approved_script((8.0, 12.0)), segments=[
+                ("driving", 0.0, 8.0), ("phone", 8.0, 10.5), ("loading", 10.5, 11.0), ("phone", 11.0, 12.0),
+                ("driving", 12.0, 20.0)]),
+            "before": gameplay_run(t / "b", segments=long_cut, script=approved_script((8.6, 15.0))),
+            "after": gameplay_run(t / "f", segments=long_cut, script=approved_script((5.0, 11.5))),
+            "safety": gameplay_run(t / "s", segments=cut, script=approved_script((8.0, 12.0)),
+                                   checker=GameChecker({10.5: {"cutscene": True}})),
+            "posted": gameplay_run(t / "x", segments=cut, script=approved_script((8.0, 12.0)),
+                                   used={"shorts": [{"name": "old", "spans": [[GAME_STEM, 10.5, 11.0]], "status": "posted"}]}),
+        }
+    why = {k: r["why"] for k, r in runs.items()}
+    passed = [k for k in ("approved", "phone") if runs[k]["ready"] and "APPROVED" in why[k]]
+    stopped = [k for k in ("unapproved", "menu", "loading", "before", "after", "safety", "posted")
+               if runs[k]["ready"] is False and runs[k]["error"] is None]
+    return (passed == ["approved", "phone"] and len(stopped) == 7
+            and all("not clean" in why[k] for k in ("unapproved", "menu", "loading", "before", "after"))
+            and "cutscene" in why["safety"] and "posted or rejected" in why["posted"]), why
+
+
+@check
+def dec1_1_approvals_are_printed_before_the_render_written_down_and_a_wrong_one_stops_the_short():
+    """Dec 1: each approval is printed before the render (and by --check), and written to log.json ("approved") and
+    claims.txt; explainer.py never sees the key. A wrong approval stops the Short before anything renders: not a list,
+    a key missing or another key (no bare true), from_s not before to_s or not a second, no why, or a file the script
+    doesn't show"""
+    cut = [("driving", 0.0, 8.0), ("cutscene", 8.0, 12.0), ("driving", 12.0, 20.0)]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        run = gameplay_run(t / "a", segments=cut, script=approved_script((8.0, "0:12")))
+        lines = run["lines"]
+        said = [n for n, line in enumerate(lines) if line.startswith("  APPROVED by you:")]
+        folder = [n for n, line in enumerate(lines) if line.startswith("Folder:")]
+        log = json.loads((run["out"] / "log.json").read_text(encoding="utf-8"))
+        claims = (run["out"] / "claims.txt").read_text(encoding="utf-8")
+        checked = gameplay_run(t / "c", segments=cut, script=approved_script((8.0, 12.0)), check_only=True)
+        wrong = []
+        for bad in ({"approved": True}, {"approved": [{"file": GAME, "from_s": 8, "to_s": 12}]},
+                    {"approved": [{"file": GAME, "from_s": 8, "to_s": 12, "why": "x", "by": "owner"}]},
+                    {"approved": [{"file": GAME, "from_s": 12, "to_s": 8, "why": "x"}]},
+                    {"approved": [{"file": GAME, "from_s": -1, "to_s": 8, "why": "x"}]},
+                    {"approved": [{"file": GAME, "from_s": 8, "to_s": 12, "why": " "}]},
+                    {"approved": [{"file": "input/Grand Theft Auto VI_20261101130000.mp4", "from_s": 8, "to_s": 12,
+                                   "why": "x"}]}):
+            r = gameplay_run(t / f"w{len(wrong)}", segments=cut, script={**approved_script(), **bad})
+            wrong.append((r["error"] or "", r["rendered"]))
+    entry = {"file": GAME, "from_s": 8.0, "to_s": 12.0, "why": WHY_CRASH, "labels": ["cutscene", "phone"]}
+    return (run["ready"] and len(said) == 1 and folder and said[0] < folder[0] and WHY_CRASH in lines[said[0]]
+            and "0:08.0-0:12.0" in lines[said[0]] and log.get("approved") == [entry]
+            and "APPROVED BY YOU" in claims and WHY_CRASH in claims and "approved" not in run["rendered"][0]
+            and any(line.startswith("  APPROVED by you:") for line in checked["lines"]) and checked["rendered"] == []
+            and all("approved" in e and rendered == [] for e, rendered in wrong)), (lines, log.get("approved"), wrong)
+
+
 # --- Payoff first (Nov 30): an info Short opens at 0:00 on the result it promises ---
 
 PAYOFF_BEAT = {"beat": "full", "file": GAME, "at": "0:12.0", "payoff_at": "0:14.5", "payoff": True}
