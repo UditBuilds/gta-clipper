@@ -197,17 +197,18 @@ def made_copy(exe):
 
 @check
 def production_uses_the_checked_copy_first_on_its_own_path():
-    """fastff.use(): a copy whose SHA-256 is the noted one comes first on this process's PATH, so "ffmpeg" is the copy, a
-    child process inherits it without hashing it again, and explainer's FFMPEG (looked up when it was imported) points
-    at it; nothing is said. The tests make and use the same folder (run_tests.CACHE is fastff.FOLDER), and production
-    never makes one by itself"""
+    """fastff.use(): a copy whose SHA-256 is the noted one, and that starts faster than the installed ffmpeg (made-up
+    times; Dec 1), comes first on this process's PATH, so "ffmpeg" is the copy, a child process inherits it without
+    hashing it again, and explainer's FFMPEG (looked up when it was imported) points at it; one line says the copy is
+    used (until Dec 1 nothing was said: the copy was always used). The tests make and use the same folder
+    (run_tests.CACHE is fastff.FOLDER), and production never makes one by itself"""
     same_folder = run_tests.CACHE == fastff.FOLDER
 
     def run(tmp, exe):
         copy, said = made_copy(exe), []
         sys.modules["explainer"], old = SimpleNamespace(FFMPEG=str(exe), FFPROBE=None), sys.modules.get("explainer")
         try:
-            got = fastff.use(log=said.append)
+            got = fastff.use(log=said.append, start=lambda p: 0.03 if Path(p).resolve() == copy.resolve() else 1.9)
             named = Path(shutil.which("ffmpeg")).resolve()
             pointed = Path(sys.modules["explainer"].FFMPEG).resolve()
         finally:
@@ -219,10 +220,58 @@ def production_uses_the_checked_copy_first_on_its_own_path():
             child = fastff.use(log=said.append)       # as a child process sees it: CHECKED is in its environment
         finally:
             fastff.sha = keep
-        return (got == copy.parent == child and named == copy.resolve() == pointed and not said
+        return (got == copy.parent == child and named == copy.resolve() == pointed
+                and len(said) == 1 and said[0].startswith("ffmpeg: the copy is used")
                 and os.environ["PATH"].startswith(str(copy.parent)) and os.environ[fastff.CHECKED] == str(copy.parent)
                 and fastff.installed("ffmpeg") == exe.resolve())
     return same_folder and with_ffmpeg(run)
+
+
+@check
+def dec1_3_production_and_the_tests_use_whichever_ffmpeg_starts_faster():
+    """Dec 1 (the owner): the fast copy (fastff.FOLDER) took 1.9 s to start and the installed ffmpeg 0.03 s. Now the
+    first program of a run times both once (made-up times here) and uses the faster. With the installed one faster,
+    PATH stays as it was, one line says which is used and both times, and a child process (CHECKED says "installed")
+    neither times nor says anything. When both are slow (a file's first start can be looked through), each is timed
+    once more and its faster time kept. run_tests.py makes the same choice for the suites and hands it down (CHECKED);
+    --installed-ffmpeg uses the installed one untimed, and --ci stays as it was (no copy on GitHub)"""
+    def run(tmp, exe):
+        copy, timed = made_copy(exe), []
+
+        def clock(copy_s, exe_s):
+            def start(p):
+                timed.append(Path(p).resolve())
+                return copy_s if Path(p).resolve() == copy.resolve() else exe_s
+            return start
+        path, said, child_said = os.environ["PATH"], [], []
+        got = fastff.use(log=said.append, start=clock(1.9, 0.03))
+        first = (got is None and os.environ["PATH"] == path and Path(shutil.which("ffmpeg")).resolve() == exe.resolve()
+                 and os.environ.get(fastff.CHECKED) == fastff.INSTALLED and len(said) == 1
+                 and said[0].startswith("ffmpeg: the installed one is used") and "0.03" in said[0] and "1.90" in said[0]
+                 and sorted(map(str, timed)) == sorted(map(str, (copy.resolve(), exe.resolve()))))
+        timed.clear()
+        child = fastff.use(log=child_said.append, start=clock(1.9, 0.03))
+        quiet_child = child is None and timed == [] and child_said == [] and os.environ["PATH"] == path
+        times = iter([2.3, 1.9, 0.04, 1.9])                   # the copy, the installed one, then each once more
+        both = fastff.timed([copy, exe], start=lambda p: next(times))
+        os.environ.pop(fastff.CHECKED, None)
+        keep = run_tests.CACHE
+        run_tests.CACHE = fastff.FOLDER
+        try:
+            quiet = lambda m: None
+            slow = run_tests.ffmpeg_for_suites("quick", log=quiet, start=clock(1.9, 0.03))
+            fast = run_tests.ffmpeg_for_suites("full", log=quiet, start=clock(0.03, 1.9))
+            timed.clear()
+            flag = run_tests.ffmpeg_for_suites("quick", installed=True, log=quiet, start=clock(0.03, 1.9))
+            untimed = timed == []
+            ci = run_tests.ffmpeg_for_suites("ci", log=quiet, start=clock(0.03, 1.9))
+        finally:
+            run_tests.CACHE = keep
+        suites = (slow == (None, fastff.INSTALLED) and fast == (copy.parent, str(copy.parent))
+                  and flag == (None, fastff.INSTALLED) and untimed and ci == (None, None))
+        return (first and quiet_child and both == {copy: 0.04, exe: 1.9} and suites,
+                (said, child_said, both, slow, fast, flag, ci))
+    return with_ffmpeg(run)
 
 
 @check

@@ -5,16 +5,19 @@ Standard library only.
   .\\.venv\\Scripts\\python.exe run_tests.py --full      before calling anything safe to merge: every check
   python run_tests.py --ci                            GitHub: the quick checks that need no GPU, voice or footage
 
-  --only launchtest editortest   just these suites      --installed-ffmpeg   don't use the copy of ffmpeg (below)
+  --only launchtest editortest   just these suites      --installed-ffmpeg   use the installed ffmpeg, untimed (below)
 
 One line per suite: checks passed, seconds, interpreter; then a total. Exit code 0 only when every suite said RESULT:
 PASS, no check failed, and as many checks passed as are expected (a suite that checks nothing, or loses a check, fails
 the run). --quick and --full write their part of docs/test-timings-after.md.
 
-Why a copy of ffmpeg: on the owner's laptop the installed ffmpeg.exe (211 MB) takes about 1.9 s to start, every time, and
-the full tier starts it over a thousand times; a byte-identical copy starts in 0.03 s (fastff.py says why). So when the
-installed one is slow to start, the suites get the copy production uses (fastff.FOLDER, its SHA-256 checked, made here
-when it is missing or the installed file changed) first on their own PATH. Nothing else on the PC changes.
+Which ffmpeg: on the owner's laptop one ffmpeg.exe (211 MB) can take about 1.9 s to start, every time, and the full
+tier starts it over a thousand times; until Dec 1 that was the installed one and a byte-identical copy started in 0.03 s,
+and on Dec 1 it was the other way round (fastff.py says why). So when the installed one is slow to start, the copy
+production uses is made (fastff.FOLDER, its SHA-256 checked, made here when it is missing or the installed file
+changed); then both are timed once and the faster one is used for the whole run, said in one line: the copy first on
+the suites' own PATH, or the installed one as it is. The suites get the choice in fastff.CHECKED, so the programs they
+start don't time it again. Nothing else on the PC changes.
 
 A suite can always be run on its own, and then runs every check:  .\\.venv-tts\\Scripts\\python.exe editortest.py
 """
@@ -50,7 +53,7 @@ def suite(name, venv, checks, tiers=testkit.TIERS):
 
 # Light ones first, so a plain mistake shows in seconds.
 SUITES = [
-    suite("runnertest", ".venv", 12),
+    suite("runnertest", ".venv", 13),
     suite("evaltest", ".venv", 21),
     suite("spreadtest", ".venv", 8),
     suite("vlmtest", ".venv", 39),
@@ -79,15 +82,29 @@ start_seconds = fastff.start_seconds
 
 
 def fast_ffmpeg(log=print):
-    """The folder to put first on the suites' PATH, or None to use the installed ffmpeg as it is (see the top). The copy
-    is the one production uses (fastff.py); it is made here when it is missing."""
-    folder = fastff.make(CACHE, log, start_seconds)
-    for copy in sorted(Path(folder).glob("ff*.exe")) if folder else []:
-        now = min(start_seconds(copy) for _ in range(3))
-        log(f"{copy.stem}: a copy that starts in {now:.2f} s ({copy})")
-        if now > fastff.SLOW_START_S:
-            log(f"WARNING: the copy of {copy.stem} is slow to start too, so the times below are slow ones")
-    return folder
+    """The folder of the copy of ffmpeg, or None when the installed one starts fast and there is no copy (see the top).
+    The copy is the one production uses (fastff.py); it is made here when it is missing. Which one runs is
+    ffmpeg_for_suites'."""
+    return fastff.make(CACHE, log, start_seconds)
+
+
+def ffmpeg_for_suites(tier, installed=False, log=print, start=None):
+    """(the folder to put first on the suites' PATH or None, what they get in fastff.CHECKED or None). The copy and the
+    installed ffmpeg are timed once for the whole run and the faster is used (fastff.choose, Dec 1: the copy had become
+    the slow one). --installed-ffmpeg: the installed one, untimed. --ci: as before, nothing (GitHub has no copy)."""
+    if tier == "ci":
+        return None, None
+    if installed:
+        log("ffmpeg: the installed one is used (--installed-ffmpeg)")
+        return None, fastff.INSTALLED
+    folder = fast_ffmpeg(log)
+    exe = fastff.installed("ffmpeg", CACHE)
+    if folder is None or exe is None or not (Path(folder) / exe.name).is_file():
+        log("ffmpeg: the installed one is used: it starts fast, so there is no copy")
+        return None, fastff.INSTALLED
+    if fastff.choose(Path(folder) / exe.name, exe, start or start_seconds, log):
+        return folder, str(folder)
+    return None, fastff.INSTALLED
 
 
 def run_suite(s, env, log_file):
@@ -196,9 +213,11 @@ def main():
     heavy.main_guard(f"run_tests.py --{args.tier}")      # one heavy job at a time; the suites inherit it
     LOGS.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, GTA_TEST_TIER=args.tier, PYTHONIOENCODING="utf-8")
-    folder = None if args.installed_ffmpeg or args.tier == "ci" else fast_ffmpeg()
+    folder, checked = ffmpeg_for_suites(args.tier, args.installed_ffmpeg)      # timed once for the whole run (Dec 1)
     if folder:
         env["PATH"] = str(folder) + os.pathsep + env.get("PATH", "")
+    if checked:
+        env[fastff.CHECKED] = checked
     t0, results = time.perf_counter(), []
     for s in suites:
         r = run_suite(s, env, LOGS / f"{args.tier}_{s.name}.log")

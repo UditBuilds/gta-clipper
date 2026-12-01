@@ -119,7 +119,8 @@ Windows machines for every pull request. Before the ffmpeg fix below, 522 checks
   - *ffmpeg's start.* The installed ffmpeg.exe took 1.9 s to start, every time, even for `-version`. Windows held the new
     process for 1.88 s before ffmpeg ran, most likely the virus scanner reading the 211 MB file at each start (the repo
     never proved which program it was). A byte-identical copy in another folder, checked by SHA-256 at every start (`fastff.py`), starts in
-    0.03 s. The full test run went from 75.5 min to about 8 min, with more checks.
+    0.03 s. The full test run went from 75.5 min to about 8 min, with more checks. On Dec 1 the slow start moved to the
+    copy (1.9 s, the installed one 0.03 s), so now each run times both once and uses the faster, and says which.
   - *Memory.* Launch night's prepare was stopped twice for low memory on the 24 GB laptop. `heavy.py` now lets one
     heavy job run at a time (renders, the voice, Whisper, the vision model), takes over a lock whose process is gone,
     and prints the free memory at every start.
