@@ -260,20 +260,55 @@ def closing_problems(run_log, plan, root=None):
     return out
 
 
-def last_line_problems(run_log, resolved):
-    """NOT READY when the closing shot the tool added (D2) left any of the last line's own shots off screen (R2#3, Nov
-    30). explainer.py gives a fixed shot its frames first; the closing shot gives back time down to CLOSING_RANGE[0]
-    ("min_seconds") so the others get MIN_SHOWN_FRAMES (1.0 s) each, and a last line shorter than that still drops a
-    shot: a payoff shot that never shows at the end, while the Short said READY."""
+def last_line_problems(run_log, resolved, closing=True):
+    """NOT READY when any of the last line's own shots got no frames: with the closing shot the tool added (D2), which
+    left them off screen (R2#3, Nov 30: explainer.py gives a fixed shot its frames first; the closing shot gives back
+    time down to CLOSING_RANGE[0] ("min_seconds") so the others get MIN_SHOWN_FRAMES (1.0 s) each, and a last line
+    shorter than that still drops a shot: a payoff shot that never shows at the end, while the Short said READY), or
+    without one (closing False; Dec 1). How long each shown shot is up is on_screen_problems'."""
     lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
     want = len(beats_of(lines[-1])) if lines else 0
     shown = [v for v in run_log.get("visuals") or [] if v.get("line") == len(lines) and not v.get("loop_tail")]
     if len(shown) >= want:
         return []
     line_s = sum(v["seconds"] for v in shown if isinstance(v.get("seconds"), (int, float)))
+    if not closing:
+        return [f"payoff first: {len(shown)} of the last line's {want} shot(s) got on screen (the last line is up "
+                f"{line_s:.1f} s); every one must be up {MIN_ON_SCREEN_S:.1f} s or more. Give the last line more words "
+                "or fewer shots"]
     return [f"payoff first: the last line has {want - 1} shot(s) of its own and the closing shot the tool added, and "
             f"{len(shown)} of the {want} got on screen: the last line is up {line_s:.1f} s and the closing shot needs "
             f"{CLOSING_RANGE[0]:g} s of it. Give the last line more words or fewer shots"]
+
+
+MIN_ON_SCREEN_S = 1.0     # Dec 1 (the owner): the payoff shot and every shot of the last line are up this long or more
+
+
+def on_screen_problems(run_log, resolved, plan, root=None):
+    """NOT READY reasons (Dec 1, the owner) when the payoff shot (the full payoff where the script has it, not the
+    opening flash) never gets on screen or is up under MIN_ON_SCREEN_S, or a shot of the last line is up under it.
+    Until then one frame counted: last_line_problems counted the last line's shots, and the payoff shot wasn't measured.
+    The payoff shot is the log's shot of the payoff's line from the payoff's file and its own "at" (beat_at_s)."""
+    visuals = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+    lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
+    payoff, name = footage_path(plan["file"], root), Path(plan["file"]).name
+    seconds = lambda v: v["seconds"] if isinstance(v.get("seconds"), (int, float)) else 0.0
+    short = lambda v: round(seconds(v), 3) < MIN_ON_SCREEN_S - 0.0005
+    mine = [v for v in visuals[1:] if v.get("line") == plan["line"] and footage_path(v.get("source"), root) == payoff
+            and isinstance(v.get("source_start_s"), (int, float)) and abs(v["source_start_s"] - plan["beat_at_s"]) <= 0.05]
+    where = f"line {plan['line']}, {name} at {plan['beat'].get('at', plan['at'])}"
+    out = []
+    if not mine:
+        out.append(f"payoff first: the payoff shot ({where}) never gets on screen; it must be up {MIN_ON_SCREEN_S:.1f} s "
+                   f"or more. Give line {plan['line']} more words or fewer shots")
+    elif short(mine[0]):
+        out.append(f"payoff first: the payoff shot ({where}) is up {seconds(mine[0]):.2f} s; it must be up "
+                   f"{MIN_ON_SCREEN_S:.1f} s or more. Give line {plan['line']} more words or fewer shots")
+    for v in visuals:
+        if v.get("line") == len(lines) and short(v) and not (mine and v is mine[0]):
+            out.append(f"payoff first: the last line's {v.get('source')} is up {seconds(v):.2f} s; every shot of the "
+                       f"last line must be up {MIN_ON_SCREEN_S:.1f} s or more. Give the last line more words or fewer shots")
+    return out
 
 
 def footage_path(text, root=None):
@@ -1002,7 +1037,9 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     if payoff["used"]:
         not_ready += opening_problems(run_log, payoff, root) + hook_line_problems(run_log, result["resolved"], payoff)
         if payoff.get("closing"):
-            not_ready += closing_problems(run_log, payoff, root) + last_line_problems(run_log, result["resolved"])
+            not_ready += closing_problems(run_log, payoff, root)
+        not_ready += (last_line_problems(run_log, result["resolved"], closing=bool(payoff.get("closing")))
+                      + on_screen_problems(run_log, result["resolved"], payoff, root))
     # Every picture on picks.jpg must get on screen. explainer.py gives each shot its time even when the loop ending
     # squeezes the last line (plan_slots), so a picture with none is a fault: the sheet marks it, the Short is NOT
     # READY, and the picture doesn't count as used. The loop ending's repeat of the first shot is not counted.

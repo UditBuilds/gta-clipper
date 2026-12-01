@@ -1947,9 +1947,11 @@ def r2_3_the_closing_shot_never_takes_the_last_lines_own_shots_off_screen():
     starved = payoff_visuals()[:4] + [
         {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.5, "start_s": 33.0,
          "fill": "play"}]
+    # (Dec 1: a shot of the last line is now up 1.0 s or more, or NOT READY: the 0.5 s this had is
+    # dec1_a's case, so the line that fits gives each shot 1.0 s)
     fits = payoff_visuals()[:4] + [
-        {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 0.5, "start_s": 33.0},
-        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.0, "start_s": 33.5,
+        {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 1.0, "start_s": 33.0},
+        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.0, "start_s": 34.0,
          "fill": "play"}]
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
@@ -2038,6 +2040,46 @@ def r2_16_the_first_7_s_and_the_opening_numbers_see_every_piece_of_footage():
     numbers = make_short.opening_numbers(Path("-"), {"visuals": [lookalike, on_card]}, GAME, 14.5)
     return (all(not r["ready"] and "first 7 s" in r["why"] for r in runs.values())
             and numbers["payoff_on_screen_s"] == 3.5), ({k: r["why"] for k, r in runs.items()}, numbers)
+
+
+@check
+def dec1_a_the_payoff_shot_and_every_shot_of_the_last_line_are_up_a_whole_second():
+    """Dec 1 (the owner): one frame counted as on screen. last_line_problems only counted the last line's shots (and only
+    when the tool added a closing shot), and the payoff shot near the end wasn't measured at all, so a payoff up 0.03 s,
+    or a last-line shot up 0.5 s, said READY. Now, in a payoff-first Short, the payoff shot and every shot of the last
+    line must be up 1.0 s or more (MIN_ON_SCREEN_S), else NOT READY with the shot, its seconds and what to change"""
+    gym = payoff_script()
+    gym["lines"][-1]["beats"] = [{"beat": "full", "file": GAME, "at": "0:14.5", "focus": 0.88}]
+
+    def gym_end(payoff_s, close_s):
+        return payoff_visuals()[:4] + [
+            {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": payoff_s,
+             "start_s": 33.0},
+            {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": close_s,
+             "start_s": 33.0 + payoff_s, "fill": "play"}]
+    one_frame = payoff_visuals()
+    one_frame[3] = dict(one_frame[3], seconds=0.033)                  # the full payoff (line 6): one frame
+    gone = payoff_visuals()[:3] + payoff_visuals()[4:]                # the full payoff never on screen
+    short_gator = payoff_visuals()
+    short_gator[4] = dict(short_gator[4], seconds=0.5)                # the last line's own picture: 0.5 s
+    cases = {"one frame of the payoff": (payoff_script(), one_frame), "no payoff at the end": (payoff_script(), gone),
+             "a 0.5 s last-line shot": (payoff_script(), short_gator), "gym, 0.5 s before the closing shot":
+             (gym, gym_end(0.5, 1.0)), "plain": (payoff_script(), payoff_visuals()),
+             "gym, a second each": (gym, gym_end(1.0, 1.0))}
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for n, (case, (script, visuals)) in enumerate(cases.items()):
+            runs[case] = gameplay_run(Path(tmp) / str(n), script=script, visuals=visuals, log_extra={"word_times": WORDS})
+    why = {k: r["why"] for k, r in runs.items()}
+    return (not runs["one frame of the payoff"]["ready"] and "payoff shot" in why["one frame of the payoff"]
+            and "0.03 s" in why["one frame of the payoff"] and "1.0 s" in why["one frame of the payoff"]
+            and not runs["no payoff at the end"]["ready"] and "payoff shot" in why["no payoff at the end"]
+            and "never gets on screen" in why["no payoff at the end"]
+            and not runs["a 0.5 s last-line shot"]["ready"] and "last line" in why["a 0.5 s last-line shot"]
+            and "0.50 s" in why["a 0.5 s last-line shot"] and GATOR in why["a 0.5 s last-line shot"]
+            and not runs["gym, 0.5 s before the closing shot"]["ready"]
+            and "last line" in why["gym, 0.5 s before the closing shot"]
+            and runs["plain"]["ready"] and runs["gym, a second each"]["ready"]), why
 
 
 def main():
