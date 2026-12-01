@@ -1106,6 +1106,20 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     return out, ready
 
 
+def review_json(path, need):
+    """A JSON object --compare reads (opening.json, log.json), or a ShortError that names the file and what it needs
+    (Dec 1: a folder without one ended in a FileNotFoundError traceback, a broken one in a JSONDecodeError)."""
+    try:
+        got = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ShortError(f"{Path(path).parent} has no {Path(path).name}: {need}") from None
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise ShortError(f"can't read {path} ({e}): {need}") from None
+    if not isinstance(got, dict):
+        raise ShortError(f"{path} isn't a {Path(path).name} (not a JSON object): {need}")
+    return got
+
+
 def compare_openings(before, after, review_root=REVIEW_ROOT):
     """The two review renders' openings side by side (opening.json, and the before's log.json read again with the
     after's payoff, which the before's script doesn't mark), written to opening-compare.txt next to them. Both folders
@@ -1113,9 +1127,11 @@ def compare_openings(before, after, review_root=REVIEW_ROOT):
     two folders were taken, and the text was written next to the second, wherever that was)."""
     import index
     before, after = review_folder(before, review_root), review_folder(after, review_root)
-    late = json.loads((after / "opening.json").read_text(encoding="utf-8"))
+    late = review_json(after / "opening.json", "the after folder must be a review render (make_short.py <script> "
+                                               "--review <folder>) that finished")
     mark = late.get("payoff_first") or {}
-    early = opening_numbers(before / "short.mp4", json.loads((before / "log.json").read_text(encoding="utf-8")),
+    early = opening_numbers(before / "short.mp4", review_json(before / "log.json", "the before folder must be a render "
+                                                              "that finished (make_short.py <script> --review <folder>)"),
                             mark.get("file"), mark.get("at_s"))
     rows = [("payoff on screen at (s)", "payoff_on_screen_s"), ("first visible motion at (s)", "first_motion_s"),
             ("first spoken word at (s)", "first_word_s"), ("first shot", "first_shot"), ("first shot up (s)", "first_shot_s"),

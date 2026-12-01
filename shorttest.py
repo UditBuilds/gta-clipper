@@ -2130,6 +2130,40 @@ def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in()
                                                                                       writes, note)
 
 
+@check
+def dec1_c_compare_without_opening_json_is_an_error_not_a_traceback():
+    """Dec 1 (the owner): `make_short.py --compare BEFORE AFTER` on a folder with no opening.json (a real render, or a
+    review render that stopped) ended in a FileNotFoundError traceback, and a broken one in a JSONDecodeError. Each is
+    now a ShortError (main prints ERROR and exits 2) naming the folder and the file, as is a before folder with no
+    log.json"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "review"
+        good_log = json.dumps({"visuals": payoff_visuals(), "word_times": WORDS})
+        good_opening = json.dumps({"payoff_first": {"file": GAME, "at_s": 14.5}})
+        folders = {"x-before": {"log.json": good_log}, "x-after": {"log.json": good_log},
+                   "y-before": {}, "y-after": {"opening.json": good_opening},
+                   "z-before": {"log.json": good_log}, "z-after": {"opening.json": "{not json"},
+                   "w-before": {"log.json": good_log}, "w-after": {"opening.json": good_opening}}
+        for folder, files in folders.items():
+            (root / folder).mkdir(parents=True)
+            for name, text in files.items():
+                (root / folder / name).write_text(text, encoding="utf-8")
+        got = {}
+        for case in ("x", "y", "z", "w"):
+            try:
+                make_short.compare_openings(root / f"{case}-before", root / f"{case}-after", review_root=root)
+                got[case] = "written"
+            except make_short.ShortError as e:
+                got[case] = f"ShortError: {e}"
+            except Exception as e:
+                got[case] = f"{type(e).__name__}: {e}"
+    return (got["x"].startswith("ShortError") and "opening.json" in got["x"] and "x-after" in got["x"]
+            and "--review" in got["x"]
+            and got["y"].startswith("ShortError") and "log.json" in got["y"] and "y-before" in got["y"]
+            and got["z"].startswith("ShortError") and "opening.json" in got["z"] and "z-after" in got["z"]
+            and got["w"] == "written"), got
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
