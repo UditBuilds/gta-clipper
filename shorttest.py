@@ -923,8 +923,8 @@ def short_run(tmp, script, pacing=None, visuals=None, today="2026-11-11", facts_
     lines = []
     try:
         out, ready = make_short.make_short(path, shorts_dir=tmp / "shorts", root=tmp / "gta", today=today,
-                                           facts=facts_used or FACTS, tags=tags, render=render, log=lines.append,
-                                           **more)
+                                           facts=facts_used or FACTS, tags=tags, log=lines.append,
+                                           **{"render": render, **more})      # render=None: explainer.render itself
         error = None
     except make_short.ShortError as e:
         out, ready, error = None, False, str(e)
@@ -2080,6 +2080,54 @@ def dec1_a_the_payoff_shot_and_every_shot_of_the_last_line_are_up_a_whole_second
             and not runs["gym, 0.5 s before the closing shot"]["ready"]
             and "last line" in why["gym, 0.5 s before the closing shot"]
             and runs["plain"]["ready"] and runs["gym, a second each"]["ready"]), why
+
+
+@check
+def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in():
+    """Dec 1 (the owner): explainer.py swapped the new short.mp4 in and then wrote log.json, and make_short.py wrote
+    log.json again after the render (its payoff_first note), so a re-render stopped in between left a new short.mp4 with
+    a log.json that wasn't its own (or not finished). make_short now hands its note to explainer.render (amend_log),
+    which writes log.json once, before short.mp4 is swapped in; make_short doesn't write log.json after the render"""
+    import types
+    import index
+    order, writes = [], []
+    fake = types.ModuleType("explainer")
+    fake.ScriptError = type("ScriptError", (Exception,), {})
+    fake.load_script = lambda path, root: {}
+    fake.pacing_lines = lambda p: [f"  Pacing check: {p['length_s']} s"]
+
+    def fake_render(resolved_path, root, shorts_dir, run_dir=None, amend_log=None):
+        run_log = {"pacing": {"length_s": 36.0, "length_ok": True, "target_s": [34, 39], "warnings": []},
+                   "warnings": [], "visuals": payoff_visuals(), "word_times": WORDS}
+        if amend_log is not None:
+            run_log = amend_log(run_log)
+        index.write_text(Path(run_dir) / "log.json", json.dumps(run_log))
+        order.append("log.json")
+        (Path(run_dir) / "short.mp4").write_bytes(b"the new render")
+        order.append("short.mp4")
+    fake.render = fake_render
+    real_write, real_module = index.write_text, sys.modules.get("explainer")
+
+    def spy(path, text, *a, **kw):
+        writes.append((Path(path).name, list(order)))
+        return real_write(path, text, *a, **kw)
+    sys.modules["explainer"], index.write_text = fake, spy
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = gameplay_run(Path(tmp), script=payoff_script(), visuals=payoff_visuals(),
+                               log_extra={"word_times": WORDS}, render=None)
+            note = (json.loads((run["out"] / "log.json").read_text(encoding="utf-8")).get("payoff_first")
+                    if run["out"] else None)
+    finally:
+        index.write_text = real_write
+        if real_module is None:
+            sys.modules.pop("explainer", None)
+        else:
+            sys.modules["explainer"] = real_module
+    after_swap = [name for name, done in writes if name == "log.json" and "short.mp4" in done]
+    return (run["ready"] and order == ["log.json", "short.mp4"] and not after_swap
+            and (note or {}).get("used") is True and (note or {}).get("line") == 6), (run["error"], run["why"], order,
+                                                                                      writes, note)
 
 
 def main():

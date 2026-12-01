@@ -1002,29 +1002,35 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     (out / "claims.txt").write_text(facts_file.claims_text(script, result["claims"], facts), encoding="utf-8")
     build_picks_sheet(result["picks"], tags, out / "picks.jpg", root)
 
+    def note_opening(run_log):
+        # How it opens, in log.json for every Short (Nov 30): payoff first, or the old opening and why (never silently)
+        run_log["payoff_first"] = ({k: payoff[k] for k in ("used", "why", "line", "shot", "file", "at", "at_s", "flash_s")}
+                                   if payoff["used"] else {"used": False, "why": payoff["why"]})
+        squeezed = squeezed_by_flash(run_log) if payoff["used"] else []
+        if squeezed:
+            run_log["payoff_first"]["squeezed"] = squeezed
+        if payoff.get("closing"):             # the closing shot the tool added (D2), and what it showed
+            own = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+            run_log["payoff_first"]["closing"] = {**payoff["closing"], "shown_from_s": (own[-1] if own else {}).get(
+                "source_start_s"), "shown_s": (own[-1] if own else {}).get("seconds")}
+        return run_log
+
+    import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
     if render is None:
         import explainer                              # needs .venv-tts; the checks above don't
         try:
-            explainer.render(resolved_path, root, shorts_dir, run_dir=out)
+            # The note goes into explainer's one log.json, written before short.mp4 is swapped in (Dec 1). Written again
+            # here after the render, a stop in between left the new short.mp4 with a log.json that wasn't finished
+            explainer.render(resolved_path, root, shorts_dir, run_dir=out, amend_log=note_opening)
         except explainer.ScriptError as e:
             raise ShortError(f"explainer.py can't render it: {e}") from None
         pacing_lines = explainer.pacing_lines
-    else:
+        run_log = json.loads((out / "log.json").read_text(encoding="utf-8"))
+    else:                                 # a stand-in render (the tests): its log.json gets the same note
         pacing_lines = render(resolved_path, out)
-
-    run_log = json.loads((out / "log.json").read_text(encoding="utf-8"))
-    # How it opens, in log.json for every Short (Nov 30): payoff first, or the old opening and why (never silently)
-    run_log["payoff_first"] = ({k: payoff[k] for k in ("used", "why", "line", "shot", "file", "at", "at_s", "flash_s")}
-                               if payoff["used"] else {"used": False, "why": payoff["why"]})
-    squeezed = squeezed_by_flash(run_log) if payoff["used"] else []
-    if squeezed:
-        run_log["payoff_first"]["squeezed"] = squeezed
-    if payoff.get("closing"):             # the closing shot the tool added (D2), and what it showed
-        own = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
-        run_log["payoff_first"]["closing"] = {**payoff["closing"], "shown_from_s": (own[-1] if own else {}).get(
-            "source_start_s"), "shown_s": (own[-1] if own else {}).get("seconds")}
-    import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
-    index.write_text(out / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
+        run_log = note_opening(json.loads((out / "log.json").read_text(encoding="utf-8")))
+        index.write_text(out / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
+    squeezed = run_log["payoff_first"].get("squeezed", [])
     pacing = run_log["pacing"]
     notes = [w for w in run_log.get("warnings", [])]
     (out / "pacing.txt").write_text("\n".join([*pacing_lines(pacing), *(f"  WARNING: {w}" for w in notes)]) + "\n",
