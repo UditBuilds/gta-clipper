@@ -4,7 +4,8 @@
   play, or confirm the facts a Short may state. The pipeline finds the footage, cuts it, captions it and checks it.
 - **How:** everything runs locally on one Windows laptop: ffmpeg, a local vision model (Qwen3-VL through Ollama),
   faster-whisper and the Kokoro voice, and many plain code rules that decide what may ship.
-- **Checked:** 720 automated checks in the full test run, and GitHub runs 643 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
+- **Checked:** 734 automated checks, 727 of them in the laptop's full test run (7 more check only the frozen /launch),
+  and GitHub runs 657 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
 
 ## How it works
 
@@ -84,7 +85,8 @@ is weak evidence: 14 rated clips from 2 videos. Details in [eval/BASELINE.md, v8
 9,866. These are three posted Shorts, not a controlled test. The narrated Shorts that followed got 203-1,241 views,
 which is why the pipeline changed (below).
 
-**4. Tests:** 720 checks in the full run (about 9.6 min on the laptop), 661 in the quick run, and 643 on GitHub's
+**4. Tests:** 727 checks in the full run (about 10 min on the laptop; 734 with `--frozen`, which adds the suite that
+checks only the frozen /launch), 668 in the quick run, and 657 on GitHub's
 Windows machines for every pull request. Before the ffmpeg fix below, 522 checks took 75.5 min.
 
 ## How it got here
@@ -152,7 +154,7 @@ renders or listens. The index and the safety question need Ollama with `qwen3-vl
 .\.venv-tts\Scripts\python.exe meme_short.py marked          # my marked moments -> meme Shorts, and picks.md
 .\.venv-tts\Scripts\python.exe make_short.py examples\shorts\gta6-drawbridge.json --check   # an info Short: checks only
 .\.venv\Scripts\python.exe bank.py posted ID --name "..."    # after I post it: its footage is locked
-.\.venv\Scripts\python.exe run_tests.py --quick              # about 3 min; --full before calling anything safe to merge
+.\.venv\Scripts\python.exe run_tests.py --quick              # about 4 min; --full once at the end (CLAUDE.md)
 .\.venv\Scripts\python.exe eval\gta6_mini_eval.py --part b   # the GTA 6 mini-eval's payoff part: no footage needed
 .\.venv\Scripts\python.exe eval\eval.py <clip.py run folder> # the GTA V clipper: score a run against its answer key
 ```
