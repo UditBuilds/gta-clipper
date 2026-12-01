@@ -723,6 +723,9 @@ def run(paths, now, tools, log=print):
     def done(key, status, **fields):
         counts[status] += 1
         e = set_entry(rec, key, status=status, day=today.isoformat(), last_try=stamp, **fields)
+        if status == "rendered" and "reason" not in fields:
+            # Dec 1 (the owner): an earlier try's reason ("the run stopped during its render; ...") stayed on a made one
+            e.pop("reason", None)
         write_record(paths.record, rec)
         if status != "rendered":                    # a short.mp4 left by a stopped run never looks finished (GR#1)
             unfinished(e.get("folder"))
