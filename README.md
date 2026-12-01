@@ -177,7 +177,8 @@ Live entry points:
 Shared parts: `explainer.py`, `assemble.py`, `cutplan.py`, `steady.py`, `proof.py` (rendering); `truth.py`, `facts.py`,
 `safety.py`, `speech.py`, `payoffs.py` (the gates); `vlm.py`, `tag_media.py`, `picker.py` (the vision model and
 Rockstar's pictures); `calibrate.py`, `calibrate_guided.py` (HUD profiles); `fastff.py`, `heavy.py` (ffmpeg and the
-one-job lock). Tests: `run_tests.py`, `testkit.py` and the `*test.py` suites. Evals: `eval/`. Dead code: `archive/`.
+one-job lock); `import_ps5.py` (the PS5 stick), `backup.py` (a nightly copy of my records to OneDrive). Tests:
+`run_tests.py`, `testkit.py` and the `*test.py` suites. Evals: `eval/`. Dead code: `archive/`.
 
 ## How it was built
 

@@ -64,6 +64,9 @@ on real data only when the owner says so. Never change, move or delete a recordi
   `marked\marked_record.json`, `import_record.json`, `marks.txt`, and the repo's `posted_topics.json` and `facts.json`.
   Copy one before any change, never lose an entry. A damaged one stops every program with an ERROR
   (`index.read_record`): never delete or empty it to get on, say so.
+- `backup.py` copies them every night at 23:45 (the Windows task "gta-clipper backup") to
+  `%OneDrive%\gta-clipper-backups\<date_time>`, keeping the last 14 copies; it only reads them. Its log is
+  `backup-log.txt` there. Remove the task: `schtasks /Delete /TN "gta-clipper backup" /F`.
 
 ## Rules
 
