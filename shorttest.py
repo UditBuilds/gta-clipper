@@ -1045,8 +1045,8 @@ def upload_text_needs_a_description_and_three_to_five_hashtags():
 
 @check
 def word_count_is_checked_before_anything_renders():
-    """a script far outside 95-105 spoken words (under 85 or over 115) stops before rendering; one a little outside
-    only warns"""
+    """a script far outside 95-105 spoken words (under 55 or over 115; under 85 until Dec 1) stops before rendering; one
+    a little outside only warns"""
     script = short_script()
     words = make_short.spoken_words(script)
     short = short_script(lines=script["lines"][:3])
@@ -1384,6 +1384,25 @@ def make_short_takes_the_heavy_lock_and_leaves_shorts_without_gameplay_alone():
         none_written = not (Path(tmp) / "shorts" / "_used_footage.json").exists()
     return ('heavy.main_guard("make_short.py")' in tail and tail.index("main_guard") < tail.index("main()")
             and run["ready"] and not asked and none_written), (run["lines"][-1:], asked)
+
+
+@check
+def dec1_2_a_55_word_script_may_render_and_54_words_may_not():
+    """Dec 1 (the owner): info Shorts may be shorter. The spoken-word floor is 55 (it was 85; the ceiling stays 115), so a
+    55-word script passes the word check (a warning only: about 95-105 still fills 34-39 s) and 54 words stop it before
+    anything renders, with a reason that names 55-115 and the 18-39 s bar"""
+    base = short_script()
+    s55 = short_script(lines=base["lines"][:4])                                  # 10 + 9 + 18 + 18 words
+    s54 = short_script(lines=[dict(base["lines"][0], say="The game launches on November 19. Here's why.")]
+                       + base["lines"][1:4])
+    s54["lines"][1] = dict(base["lines"][1], say="The download is over 200 gigabytes, across six huge regions.")  # 8+10+36
+    got = {n: make_short.check_script(s, FACTS, fake_tags(), today="2026-11-11") for n, s in ((55, s55), (54, s54))}
+    words = {n: r["words"] for n, r in got.items()}
+    too_few = [p for p in got[54]["problems"] if "spoken words" in p]
+    return (words == {55: 55, 54: 54} and not any("spoken words" in p for p in got[55]["problems"])
+            and any("55 spoken words" in w for w in got[55]["warnings"]) and len(too_few) == 1
+            and "55-115" in too_few[0] and "18-39 s" in too_few[0] and make_short.WORDS_LIMIT == (55, 115)), (
+        words, got[55]["problems"], too_few)
 
 
 # --- Owner-approved seconds (Dec 1): the index's "cutscene" and "phone" labels let through inside them only ---
