@@ -1,0 +1,77 @@
+{
+  "topic": "Fixing a wrecked car with your phone in GTA 6: the Scooter Bros app (the owner's crash in _131254 as proof)",
+  "topic_score": {
+    "score": 4,
+    "why": "every player wrecks cars; the footage shows the crash, the app, its daily repair credits, the delivery and the courier on a kick scooter"
+  },
+  "title": "Your PHONE Fixes Wrecked Cars in GTA 6",
+  "description": "I flipped my '95 Cheetah onto its roof on the highway. The Scooter Bros app on my phone repaired it and delivered it back, and the courier rode off on a kick scooter.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.2,
+  "music": "auto",
+  "sfx": true,
+  "caption_style": "v4",
+  "payoff_flash_s": 1.8,
+  "approved": [
+    {"file": "input/Grand Theft Auto VI_20261130131254.webm", "from_s": "2:28", "to_s": "2:41", "why": "my crash, game crash cam"},
+    {"file": "input/Grand Theft Auto VI_20261130131254.webm", "from_s": "2:42", "to_s": "2:53.5", "why": "Scooter Bros app on my phone"}
+  ],
+  "lines": [
+    {
+      "say": "Wrecked your car in GTA 6? Your phone fixes it.",
+      "facts": ["own-scooter-bros-crash", "own-scooter-bros-app-repair"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:42.75", "focus": 0.36}
+      ],
+      "green": ["PHONE"],
+      "red": []
+    },
+    {
+      "say": "I flipped my '95 Cheetah onto its roof on the highway.",
+      "facts": ["own-scooter-bros-crash", "own-car-is-a-95-cheetah"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:33.7", "focus": 0.48},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:35.9", "focus": 0.5}
+      ],
+      "green": [],
+      "red": ["ROOF"]
+    },
+    {
+      "say": "Open the Scooter Bros app, and they repair it for you.",
+      "facts": ["own-scooter-bros-app-repair"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:44.3", "focus": 0.55},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:45.55", "focus": 0.48}
+      ],
+      "green": ["SCOOTER BROS"],
+      "red": []
+    },
+    {
+      "say": "It gives you a few repair credits every day, and the car comes right back to you.",
+      "facts": ["own-scooter-bros-daily-credits", "own-scooter-bros-delivered"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:46.95", "focus": 0.47, "seconds": 0.95},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:48.0", "focus": 0.48, "seconds": 0.95},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:55.0", "focus": 0.52, "payoff": true}
+      ],
+      "green": ["REPAIR CREDITS", "RIGHT BACK"],
+      "red": []
+    },
+    {
+      "say": "And the mechanic who fixed it? He leaves on a kick scooter.",
+      "facts": ["own-scooter-bros-courier-kick-scooter"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:59.6", "focus": 0.42},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "3:10.6", "focus": 0.38, "seconds": 1.6}
+      ],
+      "green": ["KICK SCOOTER"],
+      "red": []
+    }
+  ]
+}
