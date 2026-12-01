@@ -609,6 +609,49 @@ def slots_cover_the_voice_exactly():
 
 
 @check
+def a_shot_with_fixed_seconds_gets_exactly_them_and_the_loop_ending_can_be_left_out():
+    """Nov 30 (make_short.py's payoff first): a shot with "seconds" gets exactly that many frames, never more than its
+    line; the line's other shots share the rest by weight, with no gap or overlap; "loop_ending": false leaves the loop
+    ending out, so the last line keeps its shots to the end; without either the timeline is what it was. load_script
+    takes both and refuses a bad value"""
+    assets()
+    lines = [{"visuals": [dict(visual("flash"), seconds=2.0), visual("a"), dict(visual("b"), weight=2.0)]},
+             {"visuals": [visual("c"), visual("d")]}]
+    looped = ex.plan_slots(lines, [0.0, 3.25], 240)
+    plain = ex.plan_slots(lines, [0.0, 3.25], 240, loop=False)
+    over = ex.plan_slots([{"visuals": [dict(visual("x"), seconds=4.0), visual("y")]}, {"visuals": [visual("z")]}],
+                         [0.0, 3.0], 150, loop=False)
+    alone = ex.plan_slots([{"visuals": [dict(visual("x"), seconds=1.0)]}, {"visuals": [visual("z")]}], [0.0, 3.0], 150,
+                          loop=False)
+    old = [{"visuals": [visual("a"), visual("b")]}, {"visuals": [visual("c")]}]
+    same = ex.plan_slots(old, [0.0, 2.0], 200) == ex.plan_slots(old, [0.0, 2.0], 200, loop=True)
+    spans = lambda slots: [(s["visual"]["source"], s["start"], s["end"]) for s in slots]
+    whole = lambda slots, n: (slots[0]["start"] == 0 and slots[-1]["end"] == n
+                              and all(a["end"] == b["start"] for a, b in zip(slots, slots[1:])))
+    read = lambda **f: ex.load_script(write_script("fixed.json", title="T", lines=[{"say": "Hi there.", "visuals": [
+        {"beat": "full", "file": "plain_a.mp4", "at": "1.0", **f}]}]), ROOT)
+    fixed, default, unlooped = read(seconds=2), read(), ex.load_script(write_script("unlooped.json", **one_line(
+        loop_ending=False)), ROOT)
+    refused = []
+    for bad in ({"seconds": 0}, {"seconds": 6}, {"seconds": True}, {"seconds": "2"}):
+        try:
+            read(**bad)
+        except ex.ScriptError as e:
+            refused.append("seconds is how long" in str(e))
+    try:
+        ex.load_script(write_script("badloop.json", **one_line(loop_ending="no")), ROOT)
+    except ex.ScriptError as e:
+        refused.append("loop_ending is true" in str(e))
+    return (spans(plain)[:3] == [("flash", 0, 60), ("a", 60, 72), ("b", 72, 98)] and whole(plain, 240)
+            and not any(s.get("loop_tail") for s in plain) and spans(plain)[-1][0] == "d"
+            and looped[-1].get("loop_tail") and looped[-1]["visual"]["source"] == "flash" and whole(looped, 240)
+            and spans(over) == [("x", 0, 90), ("z", 90, 150)] and spans(alone) == [("x", 0, 90), ("z", 90, 150)]
+            and same and fixed["lines"][0]["visuals"][0]["seconds"] == 2.0 and "seconds" not in
+            default["lines"][0]["visuals"][0] and default["loop_ending"] is True and unlooped["loop_ending"] is False
+            and refused == [True] * 5), (spans(plain), spans(looped)[-2:], spans(over), spans(alone), refused)
+
+
+@check
 def the_loop_ending_never_takes_a_pictures_whole_time():
     """no visual is dropped for the loop ending (PR 19: before, a last line shorter than the 1.5 s ending lost its picture, and a shot left with under 0.4 s was dropped): a shot the ending would cover starts earlier and gets 1.0 s, taken from the shot before it; if that one is left under 1.0 s it moves up the same way; shots the ending doesn't reach keep their own cuts; the ending is still the first visual on the last 45 frames, with no gap or overlap"""
     # The unlock-time Short of 2026-11-11: its last line, "Just remember one thing:", lasted 1.3 s of a 34.4 s Short.
@@ -937,6 +980,184 @@ def clip_long_enough_just_plays():
     """a clip with enough length is neither held nor looped"""
     assets()
     return ex.fill_mode(ex.parse_visual("b.mp4", ROOT), 0.0, 60) == "play"
+
+
+@check
+def gr10_the_final_mux_never_leaves_half_a_short_mp4():
+    """GR#10 (Gemini, Nov 30): render() muxed straight into short.mp4, so a mux that broke off (Ctrl+C, a full disk)
+    left a short.mp4 that looks finished. The mux now writes into the work folder and short.mp4 is swapped in whole"""
+    import inspect
+    real = ex.ffmpeg
+    with tempfile.TemporaryDirectory() as tmp:
+        run_dir = Path(tmp)
+        work = run_dir / "work"
+        work.mkdir()
+        (run_dir / "short.mp4").write_bytes(b"the last whole render")
+
+        def broken(args, cwd=None, **kw):
+            out = Path(cwd or ".") / str(args[-1])
+            out.write_bytes(b"half a mux")
+            raise ex.ScriptError("ffmpeg failed: stopped")
+
+        def good(args, cwd=None, **kw):
+            (Path(cwd or ".") / str(args[-1])).write_bytes(b"a whole new render")
+            return ""
+        got = []
+        for fake in (broken, good):
+            ex.ffmpeg = fake
+            try:
+                ex.final_mux(["-i", "segments.txt"], run_dir, work)
+            except ex.ScriptError as e:
+                got.append(str(e))
+            finally:
+                ex.ffmpeg = real
+            got.append((run_dir / "short.mp4").read_bytes())
+    source = inspect.getsource(ex.render)
+    return (got == ["ffmpeg failed: stopped", b"the last whole render", b"a whole new render"]
+            and "final_mux(" in source and 'run_dir / "short.mp4"], cwd=work' not in source), got
+
+
+@check
+def r2_3_a_fixed_shot_with_min_seconds_gives_its_lines_other_shots_time():
+    """R2#3 (Gemini's second review, Nov 30): make_short.py's closing shot is a fixed 1.5 s, and a fixed shot gets its
+    frames first, so a short last line left its other shots little or none (they were dropped). With "min_seconds" it
+    gives frames back, down to that, until the line's other shots have MIN_SHOWN_FRAMES (1.0 s) each: a 2.0 s line gives
+    the shot 30 frames and the closing shot 30; a 1.2 s line stops the closing shot at 30 and leaves the shot 6; a long
+    line gives nothing back; without min_seconds nothing changes. load_script takes it only with seconds, up to them"""
+    assets()
+    close = lambda **f: dict(visual("close"), seconds=1.5, **f)
+    spans = lambda slots: [(s["visual"]["source"], s["start"], s["end"]) for s in slots]
+    line = lambda n, **f: spans(ex.plan_slots([{"visuals": [visual("pay"), close(**f)]}], [0.0], n, loop=False))
+    read = lambda **f: ex.load_script(write_script("minfixed.json", title="T", lines=[{"say": "Hi there.", "visuals": [
+        {"beat": "full", "file": "plain_a.mp4", "at": "1.0", **f}]}]), ROOT)
+    taken = read(seconds=1.5, min_seconds=1.0)["lines"][0]["visuals"][0].get("min_seconds")
+    refused = []
+    for bad in ({"min_seconds": 1.0}, {"seconds": 1.5, "min_seconds": 2.0}, {"seconds": 1.5, "min_seconds": 0},
+                {"seconds": 1.5, "min_seconds": True}):
+        try:
+            read(**bad)
+            refused.append(False)
+        except ex.ScriptError as e:
+            refused.append("min_seconds goes with seconds" in str(e))
+    got = {"2.0 s": line(60, min_seconds=1.0), "1.2 s": line(36, min_seconds=1.0), "4.0 s": line(120, min_seconds=1.0),
+           "2.0 s without": line(60)}
+    return (got["2.0 s"] == [("pay", 0, 30), ("close", 30, 60)] and got["1.2 s"] == [("pay", 0, 6), ("close", 6, 36)]
+            and got["4.0 s"] == [("pay", 0, 75), ("close", 75, 120)]
+            and got["2.0 s without"] == [("pay", 0, 15), ("close", 15, 60)]
+            and taken == 1.0 and refused == [True] * 4), (got, taken, refused)
+
+
+@check
+def r2_9_the_peak_guard_runs_before_short_mp4_is_swapped_in_and_log_json_is_written_whole():
+    """R2#9 (Gemini's second review, Nov 30): final_mux swapped the new short.mp4 into the run folder and only then did
+    render() run the true-peak guard on it, so a Short that stayed over -1 dBTP (or a guard that broke off) left a
+    finished-looking short.mp4; and log.json (which bank.py posted reads) was still written in place. The guard now runs
+    on the work folder's copy, short.mp4 is swapped in only after it passes (with the guard's result), and log.json is
+    written whole beside it and swapped in (index.write_text), so a write that breaks off leaves the last whole one"""
+    import inspect
+    import pathlib
+    import safety
+    real_ffmpeg, real_guard, real_write = ex.ffmpeg, safety.guard_true_peak, pathlib.Path.write_text
+    guarded, got = [], {}
+    with tempfile.TemporaryDirectory() as tmp:
+        run_dir = Path(tmp)
+        work = run_dir / "work"
+        work.mkdir()
+        (run_dir / "short.mp4").write_bytes(b"the last whole render")
+        (run_dir / "log.json").write_text('{"render": "the last whole one"}', encoding="utf-8")
+
+        def loud(args, cwd=None, **kw):
+            (Path(cwd or ".") / str(args[-1])).write_bytes(b"a new render, too loud")
+            return ""
+
+        def refuses(path, log=print, **kw):
+            guarded.append(Path(path))
+            raise safety.SafetyError("short.mp4: the true peak stays over -1 dBTP")
+
+        def limits(path, log=print, **kw):
+            guarded.append(Path(path))
+            Path(path).write_bytes(b"a new render, limited")
+            return {"before": 0.4, "after": -1.6, "limited_to": -1.5, "passes": 1}
+
+        def half(self, text, *args, **kwargs):
+            if self.name in ("log.json", "log.json.tmp"):
+                real_write(self, text[:len(text) // 2], *args, **kwargs)
+                raise OSError("the disk is full")
+            return real_write(self, text, *args, **kwargs)
+        ex.ffmpeg = loud
+        try:
+            for case, guard in (("refused", refuses), ("limited", limits)):
+                safety.guard_true_peak = guard
+                try:
+                    got[case] = ex.final_mux(["-i", "segments.txt"], run_dir, work)
+                except ex.ScriptError as e:
+                    got[case] = f"ScriptError: {e}"
+                got[case + " short.mp4"] = (run_dir / "short.mp4").read_bytes()
+                if case == "refused":
+                    (work / "short.mp4").unlink(missing_ok=True)
+            pathlib.Path.write_text = half
+            try:
+                ex.write_log(run_dir, {"render": "a new one", "visuals": [1, 2, 3]})
+                got["log"] = "written"
+            except OSError as e:
+                got["log"] = str(e)
+        finally:
+            ex.ffmpeg, safety.guard_true_peak, pathlib.Path.write_text = real_ffmpeg, real_guard, real_write
+        got["log.json"] = json.loads((run_dir / "log.json").read_text(encoding="utf-8"))
+    source = inspect.getsource(ex.render)
+    return (str(got["refused"]).startswith("ScriptError") and got["refused short.mp4"] == b"the last whole render"
+            and got["limited"] == {"before": 0.4, "after": -1.6, "limited_to": -1.5, "passes": 1}
+            and got["limited short.mp4"] == b"a new render, limited" and guarded == [work / "short.mp4"] * 2
+            and got["log"] == "the disk is full" and got["log.json"] == {"render": "the last whole one"}
+            and "write_log(run_dir, log)" in source and '"log.json").write_text' not in source
+            and "guard_true_peak(run_dir" not in source), (got, guarded)
+
+
+@check
+def d2_a_video_that_follows_runs_on_from_the_shot_before_it():
+    """D2 (the owner, Nov 30): make_short.py's closing shot after a payoff must start where the payoff's shot stops, which
+    is only known once the voice is timed. A video with "follows": true starts where the shot before it (the same file)
+    stops, and never before its own "at"; after another file, or with nothing before it, it starts at its "at". Without
+    it nothing changes. load_script takes it on a video and refuses it on a picture or as anything but true"""
+    assets()
+    read = lambda **f: ex.load_script(write_script("follows.json", title="T", lines=[{"say": "Hi there.", "visuals": [
+        {"beat": "full", "file": "plain_a.mp4", "at": "1.0"}, {"beat": "full", "file": "plain_a.mp4", **f}]}]), ROOT)
+    on, gap = read(follows=True), read(follows=True, at="4.0")
+    other = ex.load_script(write_script("follows2.json", title="T", lines=[{"say": "Hi there.", "visuals": [
+        {"beat": "full", "file": "b.mp4", "at": "1.0"}, {"beat": "full", "file": "plain_a.mp4", "follows": True,
+                                                                "at": "0.5"}]}]), ROOT)
+    starts = []
+    for script in (on, gap, other):
+        slots = [{"visual": v, "start": 0, "end": 0, "frames": 45, "line": 0} for v in script["lines"][0]["visuals"]]
+        ex.plan_videos(slots)
+        starts.append([round(s["start_s"], 3) for s in slots])
+    refused = []
+    for bad in ({"follows": "yes"}, {"follows": False}):
+        try:
+            read(**bad)
+        except ex.ScriptError as e:
+            refused.append("follows is true" in str(e))
+    try:
+        ex.load_script(write_script("follows3.json", title="T", lines=[{"say": "Hi there.", "visuals": [
+            {"beat": "full", "file": "shot.png", "follows": True}]}]), ROOT)
+    except ex.ScriptError as e:
+        refused.append("only on a video" in str(e))
+    return starts == [[1.0, 2.5], [1.0, 4.0], [1.0, 0.5]] and refused == [True, True, True], (starts, refused)
+
+
+@check
+def gr6_the_log_names_both_cards_of_a_compare_and_their_seconds():
+    """GR#6 (Gemini, Nov 30): log.json named a compare as "compare: a.mp4 / b.mp4" with only the top card's start, so
+    make_short couldn't tell which seconds of the bottom card got on screen. Each card's source and start are now in the
+    log ("halves"); other shots have none"""
+    import inspect
+    assets()
+    visual = ex.parse_compare({"top": {"file": "a.mp4", "at": "0:01"}, "bottom": {"file": "b.mp4", "at": "2.5"}}, ROOT)
+    got = ex.halves_of(visual)
+    plain = ex.halves_of(ex.parse_visual("b.mp4@1.5", ROOT))
+    return (got == [{"source": visual["top"]["source"], "start_s": 1.0},
+                    {"source": visual["bottom"]["source"], "start_s": 2.5}]
+            and plain is None and '"halves": halves_of(' in inspect.getsource(ex.render)), (got, plain)
 
 
 # --- Two real renders ---
@@ -2448,6 +2669,81 @@ def g38_a_handle_with_more_after_it_is_another_channel():
     wrong = [explainer.handle_problem(t) for t in ("@NeonGetawayYT-clips • Subscribe", "@NeonGetawayYT.clips", "@NeonGetaway")]
     right = [explainer.handle_problem(t) for t in ("@NeonGetawayYT • Subscribe", "Follow @NeonGetawayYT.")]
     return all(wrong) and right == [None, None]        # (a bool: this suite's main() asks bool() of it)
+
+
+class NoAnswers:
+    """A stand-in for safety.Checker that sees nothing on any sheet (the real one needs Ollama)."""
+    model, calls, cached, seconds = "fake", 0, 0, 0.0
+
+    def look(self, path, a, b, every, work):
+        import safety
+        out, t = [], a
+        while t < b - 1e-6:
+            out.append({"from_s": t, "to_s": min(b, t + every), "file": "", "error": None,
+                        "answer": {"note": "A plain red picture.", **{k: False for k in safety.WHAT},
+                                   **{k: False for k in safety.SEEN}}})
+            t += every
+        return out
+
+    def read(self, path, a, b, work):
+        return [(float(t), "") for t in range(int(a), int(b) + 1) if a <= t < b]
+
+    def unload(self, model):
+        pass
+
+
+@check
+@testkit.full
+@testkit.needs("kokoro")
+def payoff_first_opens_on_the_payoff_on_real_frames():
+    """Nov 30: make_short.py with a payoff marked, rendered for real (Kokoro, explainer.py, ffmpeg) from a made-up
+    recording that is red until 40 s and green after it, the payoff at 41 s in line 7, a closing line after it: the
+    frame at 0.5 s is the green payoff, the frame at 2.6 s is line 1's own red shot, the hook's first word starts by
+    0.3 s, v4 captions, no loop ending, and the Short is READY with every check run (the safety question and Whisper
+    are stand-ins)"""
+    import make_short
+    root = ROOT / "payoff_root"
+    game = "input/Grand Theft Auto VI_20261101120000.mp4"
+    (root / "input").mkdir(parents=True, exist_ok=True)
+    run_ffmpeg("-f", "lavfi", "-i", "color=c=red:s=1920x1080:r=30:d=40", "-f", "lavfi", "-i",
+               "color=c=0x00C000:s=1920x1080:r=30:d=20", "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]",
+               "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", root / game)
+    shot = lambda at, **more: {"beat": "full", "file": game, "at": at, **more}
+    says = ["This test opens on the result first, so you see it right away.",
+            "Then the steps come in order, one after another, nice and slow.",
+            "Each step shows a plain red picture from the made up recording.",
+            "Nothing here is real gameplay, it is only a test of the opening.",
+            "The voice keeps talking while the pictures change every few seconds.",
+            "Another step comes before the end, still red, still made up, still just a test.",
+            "Then the green part shows up, and that is the payoff of this test.",
+            "After the payoff comes a closing shot, so the loop never repeats it."]
+    beats = [[shot("0:05")], [shot("0:08"), shot("0:11")], [shot("0:14"), shot("0:17")], [shot("0:20"), shot("0:23")],
+             [shot("0:26"), shot("0:29")], [shot("0:02"), shot("0:30.5")],
+             [shot("0:32"), shot("0:40.0", payoff_at="0:41.0", payoff=True)],
+             [shot("0:35"), shot("0:37")]]
+    script = {"title": "Watch the GREEN light in this test", "description": "A made-up test Short.",
+              "hashtags": ["#GTA6", "#GTAVI", "#Shorts"], "voice": "am_puck", "speed": 1.2, "sfx": False,
+              "caption_style": "v4", "lines": [{"say": s, "facts": [], "beats": b} for s, b in zip(says, beats)]}
+    path = ROOT / "payoff_script.json"
+    path.write_text(json.dumps(script), encoding="utf-8")
+    (root / "bank.json").write_text(json.dumps({"moments": [], "never_used": []}), encoding="utf-8")
+    lines = []
+    out, ready = make_short.make_short(path, shorts_dir=root / "shorts", root=root, today="2026-11-30", facts={}, tags={},
+                                       log=lines.append, checker=lambda game: NoAnswers(),
+                                       hear=lambda p: {"words": 90, "early": [], "later": []},
+                                       library_dir=root / "library", bank_file=root / "bank.json")
+    run_log = json.loads((out / "log.json").read_text(encoding="utf-8"))
+    first, short = run_log["visuals"][0], out / "short.mp4"
+    flash_px, own_px = frame_at(short, 0.5)[200:1100].mean(axis=(0, 1)), frame_at(short, 2.6)[200:1100].mean(axis=(0, 1))
+    print(f"       first shot {first['source']} from {first['source_start_s']} s for {first['seconds']} s; first word "
+          f"{run_log['word_times'][0]['start_s']} s; mean colour at 0.5 s {flash_px.round()}, at 2.6 s {own_px.round()}; "
+          f"{lines[-1][:90]}")
+    return bool(ready and first["source_start_s"] == 41.0 and 1.95 <= first["seconds"] <= 2.05 and first["start_s"] == 0.0
+            and run_log["word_times"][0]["start_s"] <= 0.3 and not any(v["loop_tail"] for v in run_log["visuals"])
+            and run_log["look"]["caption_style"] == "v4" and run_log["payoff_first"]["used"] is True
+            and flash_px[1] > 100 and flash_px[0] < 60 and own_px[0] > 150 and own_px[1] < 60), (
+        ready, first, run_log["word_times"][0], [v["loop_tail"] for v in run_log["visuals"]], run_log["look"],
+        run_log["payoff_first"], flash_px.tolist(), own_px.tolist())
 
 
 def main():

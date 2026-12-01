@@ -24,7 +24,6 @@ import json
 import math
 import re
 import shutil
-import subprocess
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -64,10 +63,23 @@ CAPTION_SCHEMA = {"type": "object", "properties": {"seen": {"type": "string"},
 CAPTION_OPTIONS = {"temperature": 0.6, "seed": 42, "num_ctx": 4096, "num_predict": 220}
 STOCK = ("Nobody saw that coming", "Just another day for Jason", "That escalated quickly")
 SWEARISH = re.compile(r"(?i)(?<![a-z])(f+k+\w*|fkn\w*|sh+t+\w*|b+tch\w*|d+mn\w*|a+zz\w*)(?![a-z])")
-DONE = ("rendered", "same")                     # never tried again; "failed" and "waiting" are, every run
+DONE = ("rendered", "same")                     # never tried again; "failed", "waiting" and "unsure" are, every run
+NIGHT_END_H = 6                                 # 00:00-05:59 under a date line can be the next day (Nov 30, G#6)
+END_SLACK_S = 1.0                               # measurements may stop this short of the window's end, no more (G#8)
+# A file ffprobe can't read yet still says when it ended (its name), not when it started. A reading of a mark this long
+# before such a file's end may be inside it, so it waits for it (GR#3, Nov 30). PS5 files seen so far are 15 s to 30 min
+# (Nov 30: 33 recordings, 11 files from the stick); 4 h is far past any of them, so a file is never ruled out too early.
+MAX_FILE_S = 4 * 3600.0
+
+
+class RunStop(meme_short.MemeError):
+    """A problem with the whole run, not with one moment (no Whisper in this Python, the vision model not running): the
+    run stops with an ERROR, and what is done stays done. Anything else that goes wrong with one moment is listed in
+    picks.md with the reason and tried again by the next run (G#8)."""
 
 MARK_LINE = re.compile(r"^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?(?:\s*([ap])\.?\s*m\.?)?(?:\s+(.*))?$", re.I)
 DATE_LINE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+DATED_MARK = re.compile(r"^(\d{4})-(\d{2})-(\d{2})\s+(\d.*)$")   # "2026-11-29 00:40 crash": that day, exactly (GR#2)
 
 
 @dataclass
@@ -94,9 +106,12 @@ def span_of(name, duration):
 
 
 def parse_marks(text):
-    """(marks, unreadable) of marks.txt: a mark is {key, line, line_no, date, h, m, s, precision, twelve, words};
-    unreadable is [(line_no, text)]. A line with only a date dates the lines under it; # and blank lines are skipped."""
-    marks, bad, seen, day = [], [], {}, None
+    """(marks, unreadable) of marks.txt: a mark is {key, line, line_no, date, h, m, s, precision, twelve, rolled, pinned,
+    words}; unreadable is [(line_no, text)]. A line with only a date dates the lines under it; # and blank lines are
+    skipped. rolled: a line above it under the same date line was surely in the afternoon or evening (24-hour 12:00 or
+    later, or written with pm), so a time after midnight under it is the next day (G#6, Nov 30). pinned: the line starts
+    with its own date ("2026-11-29 00:40 crash"), which is its day exactly, whatever date line is above it (GR#2)."""
+    marks, bad, seen, day, evening = [], [], {}, None, False
     for n, raw in enumerate(text.splitlines(), 1):
         line = " ".join(raw.split())
         if not line or line.startswith("#"):
@@ -104,11 +119,17 @@ def parse_marks(text):
         d = DATE_LINE.match(line)
         if d:
             try:
-                day = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))
+                day, evening = date(int(d.group(1)), int(d.group(2)), int(d.group(3))), False
             except ValueError:
                 bad.append((n, line))
             continue
-        m = MARK_LINE.match(line)
+        own = DATED_MARK.match(line)
+        try:
+            pin = date(int(own.group(1)), int(own.group(2)), int(own.group(3))) if own else None
+        except ValueError:
+            bad.append((n, line))
+            continue
+        m = MARK_LINE.match(own.group(4) if own else line)
         h, mi, s = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else (99, 0, 0)
         ampm = (m.group(4) or "").lower() if m else ""
         if not m or mi > 59 or s > 59 or h > (12 if ampm else 23) or (ampm and h == 0):
@@ -118,25 +139,59 @@ def parse_marks(text):
             h = h % 12 + (12 if ampm == "p" else 0)
         base = line                # not the date line above it: adding one later must not make old lines new
         seen[base] = seen.get(base, 0) + 1
+        twelve = not ampm and (1 <= h <= 12)
         marks.append({"key": base + (f" #{seen[base]}" if seen[base] > 1 else ""), "line": line, "line_no": n,
-                      "date": day, "h": h, "m": mi, "s": s, "precision": "second" if m.group(3) else "minute",
-                      "twelve": not ampm and (1 <= h <= 12), "words": (m.group(5) or "").strip()})
+                      "date": pin or day, "h": h, "m": mi, "s": s, "precision": "second" if m.group(3) else "minute",
+                      "twelve": twelve, "rolled": not pin and bool(day) and evening, "pinned": bool(pin),
+                      "words": (m.group(5) or "").strip()})
+        if day and not pin and not twelve and h >= 12:
+            evening = True
     return marks, bad
 
 
+def night_choice(mark):
+    """Whether a mark can be its date line's day or the next one: a reading after midnight ("00:40") with no line above it
+    under that date line in the afternoon or evening (G#6), and no date of its own."""
+    hours = [mark["h"]] + ([(mark["h"] + 12) % 24 if mark["h"] < 12 else 0] if mark["twelve"] else [])
+    return (bool(mark["date"]) and not mark.get("pinned") and not mark.get("rolled")
+            and any(h < NIGHT_END_H for h in hours))
+
+
+def how_to_say(mark):
+    """How the owner says which moment a mark means, when it can mean more than one (GR#2, Nov 30: the text told them to
+    write am/pm or a date line, which can't settle "00:40" under the evening's date line; a date on the line can)."""
+    ways = []
+    if mark["twelve"]:
+        ways.append("write am or pm (or the 24-hour time)")
+    if night_choice(mark):
+        d = mark["date"]
+        ways.append(f"put the day on the line itself: `{d:%Y-%m-%d} {mark['line']}` (that day) or "
+                    f"`{d + timedelta(days=1):%Y-%m-%d} {mark['line']}` (the night after it)")
+    if not mark["date"]:
+        ways.append("put that day's date line (YYYY-MM-DD) above it")
+    return ", or ".join(ways) or "put the day on the line itself (YYYY-MM-DD before the time)"
+
+
 def candidates(mark, saved_at):
-    """The moments a mark can mean, best first: on its date, or else the latest moment with that clock time at or before
-    marks.txt was saved; a time with no am/pm before 13:00 can also be the other half of the day (tried second)."""
+    """Every moment a mark can mean, as written first (G#6 and G#7, Nov 30). A dated mark is on its date line's day; a
+    time after midnight (before NIGHT_END_H) can also be the next day, as when playing 11 PM-2 AM under the evening's
+    date line, and is only the next day once a line above it under that date line was surely in the afternoon or
+    evening (rolled). An undated mark is the latest moment with that clock time at or before saved_at. A time with no
+    am/pm from 1:00 to 12:59 can also be the other half of the day. A dated moment later than saved_at is left out: it
+    hadn't happened when marks.txt was saved. place() decides between what is left; it never guesses."""
     hours = [mark["h"]] + ([(mark["h"] + 12) % 24 if mark["h"] < 12 else 0] if mark["twelve"] else [])
     out = []
     for h in hours:
         if mark["date"]:
-            t = datetime.combine(mark["date"], time(h, mark["m"], mark["s"]))
+            night = h < NIGHT_END_H and not mark.get("pinned")        # a date on the line is that day (GR#2)
+            days = ([] if night and mark.get("rolled") else [mark["date"]]) + (
+                [mark["date"] + timedelta(days=1)] if night else [])
+            out += [t for t in (datetime.combine(d, time(h, mark["m"], mark["s"])) for d in days) if t <= saved_at]
         else:
             t = saved_at.replace(hour=h, minute=mark["m"], second=mark["s"], microsecond=0)
             if t > saved_at:
                 t -= timedelta(days=1)
-        out.append(t)
+            out.append(t)
     return out
 
 
@@ -145,35 +200,91 @@ def clock_window(t, precision):
     return t - timedelta(seconds=BEFORE_S), t + timedelta(seconds=AFTER_S + (MINUTE_S if precision == "minute" else 0))
 
 
-def place(times, recordings, precision):
-    """The recording that covers a mark: {recording, at_s, window (seconds of the recording), clock, note}, or
-    {reason}. recordings: [{name, path, duration, start, end}]. The first of `times` a recording covers is used."""
-    for i, t in enumerate(times):
+def cover(t, recordings, precision):
+    """The recording that covers one moment, {recording, at_s, window (seconds of the recording), clock}, or None: the
+    one with the most of the moment's window in it, at least MIN_INSIDE_S."""
+    c0, c1 = clock_window(t, precision)
+    best = None
+    for rec in recordings:
+        inside = (min(c1, rec["end"]) - max(c0, rec["start"])).total_seconds()
+        if inside >= MIN_INSIDE_S and (best is None or inside > best[0]):
+            best = (inside, rec)
+    if not best:
+        return None
+    rec = best[1]
+    at = (t - rec["start"]).total_seconds()
+    a = max(0.0, (c0 - rec["start"]).total_seconds())
+    b = min(rec["duration"], (c1 - rec["start"]).total_seconds())
+    return {"recording": rec, "at_s": round(at, 2), "window": (round(a, 2), round(b, 2)), "clock": t}
+
+
+def when(t, precision):
+    return f"{t:%H:%M}" + ("" if precision == "minute" else f":{t:%S}") + f" on {t:%Y-%m-%d}"
+
+
+def place(times, recordings, precision, unreadable=(), how=None):
+    """Where a mark is, from every moment it can mean (candidates): {recording, at_s, window, clock, note}, or {status,
+    reason}. recordings: [{name, path, duration, start, end}]. unreadable: [{name, end, earliest}], the files ffprobe
+    can't read yet (still being copied, or broken): their names say when they ended, earliest is the soonest they can
+    have started. how: how the owner says which moment the mark means (how_to_say).
+
+    It is placed only when exactly one moment has a recording and no other can still get one: a moment after the
+    newest file may be in one not copied yet, and one that may be inside a file that can't be read yet may be in that
+    one (G#6/G#7, Nov 30: a bare "1:15" was cut from 01:15 whenever a recording covered it, even with one covering 13:15
+    too, and "00:40" under the evening's date line from the night before; GR#3: the files that can't be read were left
+    out of both). Two with a recording is "unsure": listed for the owner, who says which (how). One, with another
+    still to come, waits. None waits for its recording (hint "copy")."""
+    how = how or "write am or pm (or the 24-hour time), or put that day's date line (YYYY-MM-DD) above it"
+    if not times:
+        return {"status": "unsure", "reason": "it is later than marks.txt was saved, so it can't be a moment you had "
+                                              "played: check the date line above it"}
+    hits = [(t, cover(t, recordings, precision)) for t in times]
+    found = [(t, h) for t, h in hits if h]
+    missing = [t for t, h in hits if not h]
+    newest = max([r["end"] for r in recordings] + [u["end"] for u in unreadable], default=None)
+    later = [t for t in missing if newest is None or t > newest]
+
+    def inside(t):
+        """The file that can't be read yet that may hold moment t ({name, folder, ...}), or None."""
         c0, c1 = clock_window(t, precision)
-        best = None
-        for rec in recordings:
-            inside = (min(c1, rec["end"]) - max(c0, rec["start"])).total_seconds()
-            if inside >= MIN_INSIDE_S and (best is None or inside > best[0]):
-                best = (inside, rec)
-        if best:
-            rec = best[1]
-            at = (t - rec["start"]).total_seconds()
-            a = max(0.0, (c0 - rec["start"]).total_seconds())
-            b = min(rec["duration"], (c1 - rec["start"]).total_seconds())
-            note = ""
-            if i:
-                half = "afternoon" if t.hour >= 12 else "night (after midnight)"
-                note = (f"read as {t:%H:%M} (the {half}): no recording covers {times[0]:%H:%M} on "
-                        f"{times[0]:%Y-%m-%d}")
-            return {"recording": rec, "at_s": round(at, 2), "window": (round(a, 2), round(b, 2)), "clock": t,
-                    "note": note}
+        return next((u for u in unreadable if c0 < u["end"] and u["earliest"] < c1), None)
+    stuck = [(t, inside(t)) for t in missing if inside(t)]
+    if len(found) > 1:
+        return {"status": "unsure", "reason": "it can mean " + " or ".join(
+            f"{when(t, precision)} (in {h['recording']['name']})" for t, h in found) + ", and each has a recording, so "
+            f"it was not made: {how}, and run again"}
+    if stuck:
+        # R2#11 (Nov 30): where the file is and what to do when it is broken for good, never "runs again by itself"
+        # (marked mode runs when the owner runs it); "say which moment" only when the mark can mean more than one
+        where = lambda u: f"{u['name']}" + (f" in {u['folder']}" if u.get("folder") else "")
+        return {"status": "waiting", "reason": ("it can mean " if len(times) > 1 else "it is ") + " or ".join(
+            [f"{when(t, precision)} (in {h['recording']['name']})" for t, h in found]
+            + [f"{when(t, precision)}, which may be in {where(u)}, a file that can't be read yet (still being copied, or "
+               "broken)" for t, u in stuck]) + ": it waits for that file. If it is still being copied, let the copy "
+            "finish and run again; if it is broken, move it out of " + " and ".join(dict.fromkeys(
+                str(u.get("folder") or "its folder") for _, u in stuck)) + " (or delete it) and run again"
+            + (f". To say which moment you mean now, {how}" if len(times) > 1 else "")}
+    if found and later:
+        t, h = found[0]
+        return {"status": "waiting", "reason": f"it can mean {when(t, precision)} (in {h['recording']['name']}) or "
+                + " or ".join(when(x, precision) for x in later) + f", which is after your newest recording (it ends "
+                f"{newest:%Y-%m-%d %H:%M:%S}) and may not be copied yet: copy that recording and run again, or {how}"}
+    if found:
+        t, h = found[0]
+        note = ""
+        if missing:
+            half = ("the afternoon" if t.hour >= 12 else "the night, after midnight" if t.hour < NIGHT_END_H
+                    else "the morning")
+            note = (f"read as {when(t, precision)} ({half}): no recording covers "
+                    + " or ".join(when(x, precision) for x in missing))
+        return {**h, "note": note}
     t = times[0]
     near = sorted(recordings, key=lambda r: min(abs((t - r["start"]).total_seconds()),
                                                 abs((t - r["end"]).total_seconds())))
-    tried = " or ".join(f"{x:%H:%M:%S}" for x in times)
+    tried = " or ".join(when(x, precision) for x in times)
     where = (f" (the nearest: {near[0]['name']}, {near[0]['start']:%Y-%m-%d %H:%M:%S}-{near[0]['end']:%H:%M:%S})"
              if near else " (no recordings found)")
-    return {"reason": f"no recording covers {tried} on {t:%Y-%m-%d}{where}"}
+    return {"status": "waiting", "hint": "copy", "reason": f"no recording covers {tried}{where}"}
 
 
 def clip_window(duration):
@@ -211,15 +322,57 @@ def todo(keys, rec):
     return [k for k in keys if (entry(rec, k) or {}).get("status") not in DONE]
 
 
-def times_for(mark, saved_at, rec):
-    """A mark's moments, worked out the first time it is seen and kept in the record (saving marks.txt again later
-    doesn't move an undated mark to another day)."""
-    e = entry(rec, mark["key"])
-    if e and e.get("times"):
-        return [datetime.fromisoformat(x) for x in e["times"]]
-    got = candidates(mark, saved_at)
-    set_entry(rec, mark["key"], times=[t.isoformat() for t in got])
+def times_for(mark, saved_at, rec, now=None):
+    """A mark's moments (candidates). What they are read against is fixed the first time the mark is seen and kept in
+    the record as seen_at (when marks.txt was saved then, or the run's time if that is earlier), so saving marks.txt
+    again later doesn't move an undated mark to another day. Its date line, am/pm and the lines above it are read again
+    every run: until Nov 30 the times themselves were kept, so a mark the owner dated afterwards (a date line written
+    above it, as picks.md tells them to) waited for good (G#6). A made mark is never read again (todo).
+
+    seen_at holds for undated marks only (GR#4, Nov 30): a dated mark says its own day, and is read against when
+    marks.txt was last saved. Until then a mark dated after it was first seen stayed "later than marks.txt was saved"
+    for good (its day's time was after the first sight)."""
+    e = entry(rec, mark["key"]) or {}
+    latest = min(saved_at, now) if now else saved_at
+    if e.get("seen_at"):
+        seen = datetime.fromisoformat(e["seen_at"])
+    elif e.get("times") and not mark["date"]:        # recorded before Nov 30: its latest time gives the same readings
+        seen = max(datetime.fromisoformat(x) for x in e["times"])
+    elif e.get("last_try"):
+        seen = datetime.fromisoformat(e["last_try"])
+    else:
+        seen = latest
+    got = candidates(mark, latest if mark["date"] else seen)
+    set_entry(rec, mark["key"], seen_at=seen.isoformat(timespec="seconds"), times=[t.isoformat() for t in got])
     return got
+
+
+def clip_key(rec, name):
+    """A saved clip's key in the record: "clip <file name>" (a PS5 name is when the clip ended, to the second). Until
+    Nov 30 the key had the file's size in it too, so the same clip copied again, or one still being copied when first
+    seen, was a new moment and was made a second time (G#8). An entry from before still counts: a made one keeps its
+    key, so it is never made again; else the latest takes the new key and keeps its folder."""
+    key = f"clip {name}"
+    old = re.compile(re.escape(key + " ") + r"\d+")
+    legacy = [e for e in rec["items"] if old.fullmatch(str(e.get("key", "")))]
+    made = next((e for e in legacy if e.get("status") in DONE), None)
+    if made:
+        return made["key"]
+    if legacy and entry(rec, key) is None:
+        max(legacy, key=lambda e: e.get("last_try") or "")["key"] = key
+    return key
+
+
+def problem(e):
+    """An error as the reason a moment wasn't made."""
+    return str(e) if isinstance(e, (meme_short.MemeError, safety.SafetyError)) else f"{type(e).__name__}: {e}"
+
+
+def unfinished(folder):
+    """A short.mp4 the record doesn't call made (a render that failed after writing it, or a run stopped half way) is
+    renamed short.FAILED.mp4, so it never looks finished (G#8)."""
+    if folder and Path(folder).name and (Path(folder) / "short.mp4").is_file():
+        (Path(folder) / "short.mp4").replace(Path(folder) / "short.FAILED.mp4")
 
 
 # --- The punch and the cut ---
@@ -252,6 +405,18 @@ def find_punch(picture, sound, t0, window):
         j -= 1
     return {"at_s": round(t0 + j * step, 2), "strength": round(smooth[best], 2), "sound_z": round(zs[top], 2),
             "picture_z": round(zp[top], 2)}
+
+
+def ended_early(picture, sound, a, b):
+    """Why the measurements of a..b can't be used, or None: they stop more than END_SLACK_S before b, as a file still
+    being copied (or cut short) does. Until Nov 30 the punch was looked for in what was there, so a half-copied saved
+    clip, whose moment is in its missing last seconds, was cut somewhere else (G#8)."""
+    got = a + min(len(picture), len(sound)) * meme_short.STEP_S
+    if got >= b - END_SLACK_S:
+        return None
+    return (f"the file can only be read to {library.hms(got)} ({got:.1f} s), short of the {library.hms(a)}-"
+            f"{library.hms(b)} it needs: still being copied, or cut short? Let the copy finish (or copy it again); it is "
+            "tried again by the next run")
 
 
 def lines_of(words, gap=LINE_GAP_S):
@@ -421,7 +586,11 @@ class Tools:
 
     def probe(self, path):
         info = meme_short.ex.probe(path)
-        return float(info["format"]["duration"])
+        try:
+            return float(info["format"]["duration"])
+        except (KeyError, TypeError, ValueError):     # Nov 30 (G#8): was a KeyError that ended the whole run
+            raise meme_short.MemeError("ffprobe can't read its length (a file still being copied, or a broken "
+                                       "one)") from None
 
     def measure(self, path, a, seconds):
         return meme_short.start_series(path, a, seconds)
@@ -430,7 +599,7 @@ class Tools:
         import speech
         import tempfile
         if not speech.available():
-            raise meme_short.MemeError("marked mode hears the lines with Whisper: run it with .venv-tts\\Scripts\\python.exe")
+            raise RunStop("marked mode hears the lines with Whisper: run it with .venv-tts\\Scripts\\python.exe")
         with tempfile.TemporaryDirectory() as tmp:
             wav = Path(tmp) / "window.wav"
             meme_short.ex.ffmpeg(["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", path, "-vn", "-ac", "1", "-ar", "16000",
@@ -453,8 +622,8 @@ class Tools:
             try:
                 self.info = vlm.check_ollama(index.MODEL)
             except vlm.VlmError as e:
-                raise meme_short.MemeError(f"{e}. Open the Ollama app and run the same command again (what is done "
-                                           "stays done)") from None
+                raise RunStop(f"{e}. Open the Ollama app and run the same command again (what is done stays "
+                              "done)") from None
         work = Path(work)
         work.mkdir(parents=True, exist_ok=True)
         jpg = self.sheet(path, punch, work / "caption_sheet.jpg")
@@ -469,9 +638,11 @@ class Tools:
 
     def index_of(self, path):
         """The library's index of this file when there is one for it; else a bare one (not indexed: the safety
-        question alone checks it)."""
+        question alone checks it). One that is there and can't be read is an index.StateError, never "not indexed"
+        (R2#12, Nov 30: its cutscene, menu and phone labels went unchecked); the run lists that moment as failed."""
+        import make_short
         stem = Path(path).stem
-        idx = index.read_json(index.LIBRARY / stem / "index.json")
+        idx = make_short.read_index(index.LIBRARY / stem / "index.json")
         if idx and Path(idx.get("video", {}).get("path", "")).resolve() == Path(path).resolve():
             return idx
         return {"video": {"stem": stem, "path": str(path)}, "profile": {"name": "gta6" if "VI_" in stem else "gta5"},
@@ -493,14 +664,38 @@ def videos_in(folder):
     return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_EXTS) if folder.is_dir() else []
 
 
-def recordings(paths_list, tools):
+def recordings(paths_list, tools, broken=None):
+    """[{name, path, duration, start, end}] of the PS5 files among paths_list. One ffprobe can't read (still being
+    copied, or broken) is left out and added to broken as (name, why): until Nov 30 it ended the whole run (G#8)."""
     out = []
     for p in paths_list:
         if stamp_of(p.name) is None:
             continue
-        d = tools.probe(p)
+        try:
+            d = tools.probe(p)
+        except RunStop:
+            raise
+        except Exception as e:
+            if broken is not None:
+                broken.append((p.name, problem(e)))
+            continue
         start, end = span_of(p.name, d)
         out.append({"name": p.name, "path": str(p), "duration": d, "start": start, "end": end})
+    return out
+
+
+def unreadable_files(broken, clips=(), input_dir=None, clips_dir=None):
+    """[{name, end, earliest, folder}] of the PS5 files ffprobe can't read yet: broken is [(name, why)] from the input
+    folder (input_dir), clips the saved clips' [(name, why)] or names (clips_dir). A file's name says when it ended; when
+    it started isn't known, so it may hold anything up to MAX_FILE_S before that (GR#3). folder: where it is, so the owner
+    can move a broken one out (R2#11)."""
+    out = []
+    named = [(n, input_dir) for n, _ in broken] + [(c[0] if isinstance(c, tuple) else c, clips_dir) for c in clips]
+    for name, folder in named:
+        end = stamp_of(name)
+        if end is not None:
+            out.append({"name": name, "end": end, "earliest": end - timedelta(seconds=MAX_FILE_S),
+                        "folder": str(folder) if folder else None})
     return out
 
 
@@ -510,35 +705,59 @@ def next_number(day_dir):
 
 
 def run(paths, now, tools, log=print):
-    """Every new marked moment, cut, captioned and rendered, and picks.md written. Returns the counts."""
+    """Every new marked moment, cut, captioned and rendered, and picks.md written. Returns the counts.
+
+    One moment that goes wrong (a file still being copied or broken, a cut that doesn't fit, any render error) is
+    listed in picks.md with the reason and tried again by the next run; the run goes on with the rest (Nov 30, G#8:
+    an unreadable file or an unexpected render error ended the whole run). Only RunStop (no Whisper, no vision model)
+    and Ctrl+C end it; the record already holds each Short's folder before its render, so a stopped one is tried again
+    in that folder, never made a second time elsewhere."""
     today = now.date()
     day_dir = Path(paths.out) / f"marked-{today.isoformat()}"
     rec = read_record(paths.record)
-    counts = {"rendered": 0, "failed": 0, "waiting": 0, "same": 0, "unreadable": 0}
+    counts = {"rendered": 0, "failed": 0, "waiting": 0, "unsure": 0, "same": 0, "unreadable": 0}
     stamp = now.isoformat(timespec="seconds")
+    broken = []                                     # [(file name, why)]: input files ffprobe can't read
+    unread_clips = []                               # saved clips ffprobe can't read
 
     def done(key, status, **fields):
         counts[status] += 1
-        set_entry(rec, key, status=status, day=today.isoformat(), last_try=stamp, **fields)
+        e = set_entry(rec, key, status=status, day=today.isoformat(), last_try=stamp, **fields)
         write_record(paths.record, rec)
+        if status != "rendered":                    # a short.mp4 left by a stopped run never looks finished (GR#1)
+            unfinished(e.get("folder"))
 
     # The saved clips
-    items = []
-    clip_files = videos_in(paths.clips)
-    clips = []
-    for p in clip_files:
-        key = f"clip {p.name} {p.stat().st_size}"
-        d = tools.probe(p)
+    items, clips, clip_recs = [], [], []
+    for p in videos_in(paths.clips):
+        key = clip_key(rec, p.name)
         end = stamp_of(p.name)
-        clips.append({"key": key, "name": p.name, "clock": (end - timedelta(seconds=min(d, CLIP_TAIL_S)), end)
-                      if end else None})
+        try:
+            d, why = tools.probe(p), None
+        except RunStop:
+            raise
+        except Exception as e:
+            d, why = None, problem(e)
+        clips.append({"key": key, "name": p.name, "clock": (end - timedelta(seconds=min(d or CLIP_TAIL_S, CLIP_TAIL_S)),
+                                                             end) if end else None})
+        if d is not None and end:
+            clip_recs.append({"name": p.name, "path": str(p), "duration": d, "start": span_of(p.name, d)[0], "end": end})
+        if d is None:
+            unread_clips.append((p.name, why))
         if key not in todo([key], rec):
+            continue
+        if d is None:
+            done(key, "failed", source=f"your saved clip {p.name}", file=p.name,
+                 reason=f"can't read it ({why}). If it is still being copied, let the copy finish and run again; if it "
+                        f"is broken, copy it again, or move it out of {paths.clips} (or delete it). It is tried again by "
+                        "the next run")
             continue
         items.append({"key": key, "kind": "clip", "source": f"your saved clip {p.name}", "path": str(p), "duration": d,
                       "window": clip_window(d), "note": ""})
 
     # The marks
     unreadable = []
+    after_clip = []                                 # [(key, source, clip)]: marks on a saved clip's moment (GR#13)
     if Path(paths.marks).is_file():
         saved_at = datetime.fromtimestamp(Path(paths.marks).stat().st_mtime)
         marks, unreadable = parse_marks(Path(paths.marks).read_text(encoding="utf-8-sig", errors="replace"))
@@ -546,44 +765,56 @@ def run(paths, now, tools, log=print):
         for m in marks:
             if m["key"] not in todo([m["key"]], rec):
                 continue
-            times = times_for(m, saved_at, rec)
-            c0, c1 = clock_window(times[0], m["precision"])
-            same = next((c for c in clips if c["clock"] and c["clock"][0] < c1 and c0 < c["clock"][1]), None)
-            if same:
-                done(m["key"], "same", source=f"your mark \"{m['line']}\"", reason=f"the same moment as your saved clip "
-                     f"{same['name']} (made from the clip)")
-                continue
+            source = f"your mark \"{m['line']}\""
+            times = times_for(m, saved_at, rec, now)
             if recs is None:
-                recs = recordings(videos_in(paths.input) + clip_files, tools)
-            at = place(times, recs, m["precision"])
+                recs = recordings(videos_in(paths.input), tools, broken) + clip_recs
+                unread = unreadable_files(broken, unread_clips, paths.input, paths.clips)
+            at = place(times, recs, m["precision"], unread, how_to_say(m))
             if at.get("reason"):
-                done(m["key"], "waiting", source=f"your mark \"{m['line']}\"", reason=at["reason"] + ". Copy that "
-                     "recording to " + str(paths.input) + " and run the same command again")
+                done(m["key"], at.get("status", "waiting"), source=source, reason=at["reason"] + (
+                    f". Copy that recording to {paths.input} and run the same command again" if at.get("hint") == "copy"
+                    else ""))
+                continue
+            c0, c1 = clock_window(at["clock"], m["precision"])
+            same = next((c for c in clips if c["clock"] and c["clock"][0] < c1 and c0 < c["clock"][1]), None)
+            if same:                                  # "same" only once the clip is made, after the renders (GR#13)
+                after_clip.append((m["key"], source, same))
                 continue
             r = at["recording"]
-            items.append({"key": m["key"], "kind": "mark", "source": f"your mark \"{m['line']}\"", "path": r["path"],
+            items.append({"key": m["key"], "kind": "mark", "source": source, "path": r["path"],
                           "duration": r["duration"], "window": at["window"], "note": at["note"],
                           "clock": f"{at['clock']:%Y-%m-%d %H:%M:%S}", "at_s": at["at_s"]})
     counts["unreadable"] = len(unreadable)
 
     # Measure, find the punch, hear the lines, cut
     for it in items:
-        a = max(0.0, it["window"][0] - MEASURE_BEFORE_S)
-        b = min(it["duration"], it["window"][1] + MEASURE_AFTER_S)
-        log(f"  {it['source']}: measuring {library.hms(a)}-{library.hms(b)} of {Path(it['path']).name}")
-        pic, snd = tools.measure(it["path"], a, b - a)
-        punch = find_punch(pic, snd, a, it["window"])
-        it["punch"] = punch
-        if punch.get("at_s") is None:
-            it["reason"] = punch["reason"]
-            continue
-        p = punch["at_s"]
-        lines = lines_of(tools.hear(it["path"], max(0.0, p - HEAR_BEFORE_S), min(it["duration"], p + HEAR_AFTER_S)))
-        it["lines"] = lines
-        plan = plan_cut(p, lines, pic, snd, a, it["duration"])
-        if plan.get("reason"):
-            it["reason"] = plan["reason"]
-        it["plan"] = plan
+        try:
+            a = max(0.0, it["window"][0] - MEASURE_BEFORE_S)
+            b = min(it["duration"], it["window"][1] + MEASURE_AFTER_S)
+            log(f"  {it['source']}: measuring {library.hms(a)}-{library.hms(b)} of {Path(it['path']).name}")
+            pic, snd = tools.measure(it["path"], a, b - a)
+            short = ended_early(pic, snd, a, b)
+            if short:
+                it["reason"] = short
+                continue
+            punch = find_punch(pic, snd, a, it["window"])
+            it["punch"] = punch
+            if punch.get("at_s") is None:
+                it["reason"] = punch["reason"]
+                continue
+            p = punch["at_s"]
+            lines = lines_of(tools.hear(it["path"], max(0.0, p - HEAR_BEFORE_S), min(it["duration"], p + HEAR_AFTER_S)))
+            it["lines"] = lines
+            plan = plan_cut(p, lines, pic, snd, a, it["duration"])
+            if plan.get("reason"):
+                it["reason"] = plan["reason"]
+            it["plan"] = plan
+        except RunStop:
+            raise
+        except Exception as e:
+            it["reason"] = (f"it couldn't be measured or heard ({problem(e)}): a file still being copied, or a broken "
+                            "one? It is tried again by the next run")
 
     # Captions (the vision model), then it leaves memory before anything else runs
     day_dir.mkdir(parents=True, exist_ok=True)
@@ -591,8 +822,13 @@ def run(paths, now, tools, log=print):
         for it in items:
             if it.get("reason"):
                 continue
-            it["answer"] = tools.caption(it["path"], it["punch"]["at_s"], it.get("lines", []),
-                                         day_dir / "_work" / re.sub(r"[^A-Za-z0-9]+", "_", it["key"])[:60])
+            try:
+                it["answer"] = tools.caption(it["path"], it["punch"]["at_s"], it.get("lines", []),
+                                             day_dir / "_work" / re.sub(r"[^A-Za-z0-9]+", "_", it["key"])[:60])
+            except RunStop:
+                raise
+            except Exception as e:
+                it["reason"] = f"its captions couldn't be made ({problem(e)}); it is tried again by the next run"
     finally:
         tools.unload()
         shutil.rmtree(day_dir / "_work", ignore_errors=True)
@@ -604,49 +840,73 @@ def run(paths, now, tools, log=print):
         if it.get("reason"):
             done(it["key"], "failed", reason=it["reason"], **base)
             continue
-        plan = it["plan"]
-        caps, star, title, notes = pick_captions(it["answer"])
-        stem = Path(it["path"]).stem
-        spec = {"recording": stem, "from_s": plan["from_s"], "to_s": plan["to_s"], "kind": "gag",
-                "motion_s": plan["motion_s"], "punchline_s": plan["punchline_s"],
-                "reaction_end_s": plan["reaction_end_s"], "heard": plan["heard"], "layout": "letterbox",
-                "edit": plan.get("edit"),
-                "focus": [0.5, 0.5], "captions": caps, "star": star, "title": title,
-                "what": (it["answer"] or {}).get("seen", ""), "why": f"marked by the owner: {it['source']}",
-                "notes": notes + plan.get("left_out", []) + ([it["note"]] if it.get("note") else [])}
-        spec["slug"] = meme_short.slug_of(spec)
-        before = Path((entry(rec, it["key"]) or {}).get("folder") or "")
-        folder = (before if before.name and before.parent == day_dir and before.is_dir()     # a retry: its own folder
-                  else day_dir / f"{next_number(day_dir)}-{spec['slug']}")
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "spec.json").write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
-        bad = meme_short.problems(spec)
-        if bad:
-            done(it["key"], "failed", reason="; ".join(bad), folder=str(folder), **base)
-            continue
+        folder, made = None, {}
         try:
+            plan = it["plan"]
+            caps, star, title, notes = pick_captions(it["answer"])
+            made = {"captions": caps, "star": star, "title": title}
+            stem = Path(it["path"]).stem
+            spec = {"recording": stem, "from_s": plan["from_s"], "to_s": plan["to_s"], "kind": "gag",
+                    "motion_s": plan["motion_s"], "punchline_s": plan["punchline_s"],
+                    "reaction_end_s": plan["reaction_end_s"], "heard": plan["heard"], "layout": "letterbox",
+                    "edit": plan.get("edit"),
+                    "focus": [0.5, 0.5], "captions": caps, "star": star, "title": title,
+                    "what": (it["answer"] or {}).get("seen", ""), "why": f"marked by the owner: {it['source']}",
+                    "notes": notes + plan.get("left_out", []) + ([it["note"]] if it.get("note") else [])}
+            spec["slug"] = meme_short.slug_of(spec)
+            before = Path((entry(rec, it["key"]) or {}).get("folder") or "")
+            unfinished(before)                            # a short.mp4 the record never called made (G#8)
+            folder = (before if before.name and before.parent == day_dir and before.is_dir()   # a retry: its own folder
+                      else day_dir / f"{next_number(day_dir)}-{spec['slug']}")
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "spec.json").write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+            bad = meme_short.problems(spec)
+            if bad:
+                done(it["key"], "failed", reason="; ".join(bad), folder=str(folder), **base)
+                continue
+            # In the record before the render starts: a run stopped half way (Ctrl+C, a crash) is tried again in this
+            # folder by the next run, never made a second time in a new one (G#8).
+            set_entry(rec, it["key"], status="failed", day=today.isoformat(), last_try=stamp, folder=str(folder),
+                      reason="the run stopped during its render; it is tried again by the next run", **base)
+            write_record(paths.record, rec)
             got = tools.render(spec, folder, it["path"], tools.index_of(it["path"]))
-        except (meme_short.MemeError, safety.SafetyError, meme_short.ex.ScriptError, subprocess.CalledProcessError,
-                OSError, ValueError, KeyError) as e:      # one moment's surprise is listed, not the end of the run
-            if (folder / "short.mp4").exists():           # a render can fail a check after writing it: never upload that
-                (folder / "short.mp4").replace(folder / "short.FAILED.mp4")
-            why = str(e) if isinstance(e, (meme_short.MemeError, safety.SafetyError)) else f"{type(e).__name__}: {e}"
-            done(it["key"], "failed", reason=why, folder=str(folder), captions=caps, star=star, title=title, **base)
-            continue
+        except BaseException as e:
+            if isinstance(e, Exception) and not isinstance(e, RunStop):   # one moment's surprise: listed, the run goes on
+                unfinished(folder)                        # a render can fail a check after writing it: never upload that
+                done(it["key"], "failed", reason=problem(e), **({"folder": str(folder)} if folder else {}), **made,
+                     **base)
+                continue
+            # Ctrl+C (or a stop of the whole run) during a render: the file it may have written never looks finished,
+            # and picks.md lists what is done and what stopped, before the stop goes on (GR#1, Nov 30)
+            unfinished(folder)
+            write_record(paths.record, rec)
+            write_picks(day_dir, rec, unreadable, now, paths, broken, unread_clips)
+            raise
         done(it["key"], "rendered", folder=str(folder), short=got["short"], captions=caps, star=star, title=title,
              seen=spec["what"], notes=spec["notes"], flags=got.get("flags", []), from_s=spec["from_s"],
              to_s=spec["to_s"], punchline_s=spec["punchline_s"], heard=[ln["text"] for ln in spec["heard"]],
              seconds=(got.get("measured") or {}).get("duration_s"), **base)
         log(f"  READY {got['short']}")
 
-    page = write_picks(day_dir, rec, unreadable, now, paths)
+    # A mark on a saved clip's moment is that clip's Short only once the clip is made: before (GR#13, Nov 30) it was
+    # "same", done for good, even when the clip couldn't be read or failed its cut, so that moment was never made
+    for key, source, c in after_clip:
+        e = entry(rec, c["key"]) or {}
+        if e.get("status") == "rendered":
+            done(key, "same", source=source, reason=f"the same moment as your saved clip {c['name']} (made from the clip)")
+        else:
+            done(key, "waiting", source=source, reason=f"the same moment as your saved clip {c['name']}, which isn't made "
+                 f"yet ({e.get('reason') or 'not tried yet'}): it is made from the clip, so this line waits for it")
+
+    counts["unreadable_files"] = len(broken) + len(unread_clips)
+    page = write_picks(day_dir, rec, unreadable, now, paths, broken, unread_clips)
     counts["page"] = str(page)
     return counts
 
 
 # --- picks.md ---
 
-def write_picks(day_dir, rec, unreadable, now, paths):
+def write_picks(day_dir, rec, unreadable, now, paths, broken=(), clips=()):
     day = day_dir.name.replace("marked-", "")
     made = [e for e in rec["items"] if e.get("status") == "rendered" and e.get("day") == day]
     other = [e for e in rec["items"] if e.get("status") != "rendered" and e.get("day") == day]
@@ -683,15 +943,18 @@ def write_picks(day_dir, rec, unreadable, now, paths):
     if not nm:
         out += ["Nothing: every marked moment was made.", ""]
     what = {"failed": "could not be cut or failed a check", "waiting": "waiting for its recording",
-            "same": "already made", "unreadable": "not read"}
+            "unsure": "not sure which moment you mean: your call", "same": "already made", "unreadable": "not read"}
     for e in nm:
         out.append(f"- {e['source']}: **{what.get(e['status'], e['status'])}**: {e.get('reason', '')}")
-    out += ["", "A moment that failed or is waiting is tried again by the next run; one that was made is never made "
-            "again (the record: `" + str(paths.record) + "`).", ""]
-    day_dir.mkdir(parents=True, exist_ok=True)
-    page = day_dir / "picks.md"
-    page.write_text("\n".join(out), encoding="utf-8")
-    return page
+    files = [(name, why, paths.input) for name, why in broken] + [(name, why, paths.clips) for name, why in clips]
+    if files:                            # saved clips too (R2#11), and what to do with one that is broken for good
+        out += ["", f"## Files that can't be read ({len(files)})", ""]
+        out += [f"- `{name}` in `{folder}`: {why}. If it is still being copied, let the copy finish and run again; if it "
+                f"is broken, copy it again, or move it out of `{folder}` (or delete it). A mark it may hold waits until "
+                "then" for name, why, folder in files]
+    out += ["", "A moment that failed, is waiting or is unsure is tried again by the next run; one that was made is never "
+            "made again (the record: `" + str(paths.record) + "`).", ""]
+    return index.write_text(day_dir / "picks.md", "\n".join(out))   # whole or not at all (GR#10)
 
 
 def main(args):
@@ -702,5 +965,6 @@ def main(args):
     paths.record = paths.clips / RECORD_NAME
     paths.clips.mkdir(parents=True, exist_ok=True)
     got = run(paths, datetime.now(), Tools(), log=print)
-    print(f"Made {got['rendered']}; failed {got['failed']}; waiting {got['waiting']}; same moment as a clip "
-          f"{got['same']}; unreadable lines {got['unreadable']}. The list: {got['page']}")
+    print(f"Made {got['rendered']}; failed {got['failed']}; waiting {got['waiting']}; unsure which moment (your call) "
+          f"{got['unsure']}; same moment as a clip {got['same']}; unreadable lines {got['unreadable']}; files that can't "
+          f"be read {got['unreadable_files']}. The list: {got['page']}")

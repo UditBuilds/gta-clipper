@@ -804,8 +804,9 @@ def source_and_index(stem, source=None, lib=None, folders=RECORDINGS_IN):
     day's new recordings are not indexed yet, and `render` refused them all), which render() flags NOT INDEXED and
     checks with the safety question alone, as marked mode does. The video: `source`, else the index's, else the file
     named `stem` in the input or marked folder. MemeError when there is no such file."""
+    import make_short                    # read_index: one that is there and can't be read is a StateError (R2#12)
     lib = Path(lib or index.LIBRARY)
-    idx = index.read_json(lib / stem / "index.json")
+    idx = make_short.read_index(lib / stem / "index.json")
     if idx and (source is None or Path(idx["video"]["path"]).resolve() == Path(source).resolve()):
         return Path(source or idx["video"]["path"]), idx
     if source is None:
@@ -821,10 +822,13 @@ def source_and_index(stem, source=None, lib=None, folders=RECORDINGS_IN):
 
 
 def load_index(stem):
+    """The library's index of a recording; MemeError when it has none, index.StateError when it can't be read (R2#12,
+    Nov 30: a bare JSON error)."""
+    import make_short
     p = index.LIBRARY / stem / "index.json"
-    if not p.is_file():
+    idx = make_short.read_index(p)
+    if idx is None:
         raise MemeError(f"no index for {stem} ({p}); meme mode reads the index, it never makes one")
-    idx = json.loads(p.read_text(encoding="utf-8"))
     return idx
 
 
@@ -1023,7 +1027,8 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
     run_log = {"mode": "meme", "made": date.today().isoformat(), "short": str(short), "spec": spec, "timeline": tl,
                "encoder": encoder, "sound": sound, "measured": measured, "safety": safety_log, "flags": flags,
                "source": str(source)}
-    (out_dir / LOG_NAME).write_text(json.dumps(run_log, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
+    # Whole or not at all (R2#9, Nov 30: written in place; bank.py posted reads its spec to lock the footage)
+    index.write_text(out_dir / LOG_NAME, json.dumps(run_log, indent=1, ensure_ascii=False, default=str))
     shutil.rmtree(work, ignore_errors=True)
     return run_log
 

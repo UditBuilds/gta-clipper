@@ -6,6 +6,7 @@ No Ollama, no Whisper, no footage: the renders use made-up 16:9 videos.
   .venv\\Scripts\\python.exe memetest.py
 """
 import json
+import os
 import re
 import struct
 import subprocess
@@ -584,6 +585,42 @@ def a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4():
 
 
 @check
+def r2_9_meme_json_is_written_whole_or_not_at_all():
+    """R2#9 (Gemini's second review, Nov 30): render() wrote meme.json in place, after short.mp4; bank.py posted reads its
+    spec to lock the footage, so a write that broke off (a full disk, Ctrl+C) left half a file. It is now written whole
+    beside it and swapped in (index.write_text): a real render whose meme.json write breaks half way stops with the error
+    and leaves the last whole meme.json"""
+    import pathlib
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    src = made_up(tmp, seconds=12.0)
+    s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0)
+    out = tmp / "out"
+    out.mkdir()
+    (out / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", "spec": {"title": "the last whole one"}}),
+                                           encoding="utf-8")
+    real_write = pathlib.Path.write_text
+
+    def half(self, text, *args, **kwargs):
+        if self.name in (meme_short.LOG_NAME, meme_short.LOG_NAME + ".tmp"):
+            real_write(self, text[:len(text) // 2], *args, **kwargs)
+            raise OSError("the disk is full")
+        return real_write(self, text, *args, **kwargs)
+    pathlib.Path.write_text = half
+    try:
+        render(tmp, s, source=src)
+        broke = "no error"
+    except OSError as e:
+        broke = str(e)
+    finally:
+        pathlib.Path.write_text = real_write
+    try:
+        kept = json.loads((out / meme_short.LOG_NAME).read_text(encoding="utf-8"))
+    except ValueError as e:
+        kept = f"half a file: {e}"
+    return broke == "the disk is full" and kept == {"mode": "meme", "spec": {"title": "the last whole one"}}, (broke, kept)
+
+
+@check
 def a_letterbox_render_keeps_black_bars_and_the_caption_in_the_top_bar():
     """A real letterbox render: the picture fills rows 656-1263; above and below it is black but for the caption, which is
     wholly inside the top bar on the first and last frames"""
@@ -724,13 +761,15 @@ def marks_txt_lines_are_read_with_their_date_and_precision():
 def an_undated_mark_is_the_latest_such_time_before_marks_txt_was_saved():
     """A mark with no date line above it is the latest moment with that clock time at or before marks.txt was last
     saved (23:58 saved at 00:10 is the day before); a time before 12:00 with no am/pm can also be the afternoon, so
-    both are tried (24-hour reading first); a dated mark is that day's"""
+    both are kept (24-hour reading first); a dated mark is that day's. Nov 30 (G#6): "4:35" written under "16:35:20" of
+    the same date line is that afternoon's 16:35 or the NEXT day's 04:35 (the night after, past midnight), never the
+    morning before the line above it; this check wanted 2026-11-21 04:35, the bug"""
     c = meme_marked.candidates
     marks, _ = meme_marked.parse_marks("23:58 crash\n11:47 bear\n2026-11-21\n16:35:20 gps\n4:35 x\n")
     saved = datetime(2026, 11, 29, 0, 10)
     got = [c(m, saved) for m in marks]
     want = [[datetime(2026, 11, 28, 23, 58)], [datetime(2026, 11, 28, 11, 47), datetime(2026, 11, 28, 23, 47)],
-            [datetime(2026, 11, 21, 16, 35, 20)], [datetime(2026, 11, 21, 4, 35), datetime(2026, 11, 21, 16, 35)]]
+            [datetime(2026, 11, 21, 16, 35, 20)], [datetime(2026, 11, 22, 4, 35), datetime(2026, 11, 21, 16, 35)]]
     return got == want, got
 
 
@@ -886,8 +925,11 @@ class Stand:
     def probe(self, path):
         return self.durations[Path(path).name]
 
+    def series(self, name):
+        return spike_series(seconds=self.durations[name], at=self.spike_at[name])
+
     def measure(self, path, a, seconds):
-        pic, snd = spike_series(seconds=self.durations[Path(path).name], at=self.spike_at[Path(path).name])
+        pic, snd = self.series(Path(path).name)
         i0, i1 = round(a / meme_short.STEP_S), round((a + seconds) / meme_short.STEP_S)
         return pic[i0:i1], snd[i0:i1]
 
@@ -975,6 +1017,557 @@ def a_failed_moment_is_tried_again_in_its_own_folder_and_its_bad_file_renamed():
     return (first["failed"] == 1 and second["rendered"] == 1 and after_first == after_second and len(after_first) == 1
             and "short.FAILED.mp4" in failed_file and "short.mp4" not in failed_file), (first, second, after_first,
                                                                                        after_second, failed_file)
+
+
+# --- Marked mode, Nov 30: Gemini's review of Nov 29, G#6 (dates), G#7 (am / pm), G#8 (failed clips) ---
+
+def marked_paths(tmp):
+    paths = meme_marked.Paths(marks=tmp / "marks.txt", clips=tmp / "marked", record=tmp / "marked" / "record.json",
+                              input=tmp / "input", out=tmp / "shorts")
+    paths.clips.mkdir(parents=True, exist_ok=True)
+    paths.input.mkdir(parents=True, exist_ok=True)
+    return paths
+
+
+def write_marks(paths, text, saved):
+    """marks.txt holding text, last saved at `saved` (its file time, which marked mode reads)."""
+    paths.marks.write_text(text, encoding="utf-8")
+    os.utime(paths.marks, (saved.timestamp(), saved.timestamp()))
+
+
+def gta(stamp):
+    return f"Grand Theft Auto VI_{stamp}.webm"
+
+
+def quiet_run(paths, now, tools):
+    return meme_marked.run(paths, now, tools, log=lambda *a: None)
+
+
+def status_of(paths, key):
+    return (meme_marked.entry(meme_marked.read_record(paths.record), key) or {}).get("status")
+
+
+def picks_page(paths, day="2026-11-30"):
+    page = paths.out / f"marked-{day}" / "picks.md"
+    return page.read_text(encoding="utf-8") if page.is_file() else ""
+
+
+NIGHT_BEFORE = gta("20261129010000")       # 2026-11-29 00:00-01:00: the night before
+TONIGHT = gta("20261130010000")            # 2026-11-29 23:00 to 2026-11-30 01:00
+
+
+@check
+def g6_a_mark_after_midnight_under_the_evening_date_line_is_never_cut_from_the_night_before():
+    """G#6 (Nov 30): playing 11 PM-2 AM under the evening's date line (2026-11-29), "00:40" is 00:40 on the 30th. It was
+    read as the 29th, so with the night before copied too, that mark was cut from the wrong night, silently. After a
+    later line of that evening (23:30) it is the next day; as the first line under the date line it can be either, so
+    with both nights copied it is listed for the owner ("unsure"), and with only the night before copied it waits
+    (tonight's recording may not be copied yet). Undated lines (the latest such time before marks.txt was saved) were
+    right and stay right"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    durations, spikes = {NIGHT_BEFORE: 3600.0, TONIGHT: 7200.0}, {NIGHT_BEFORE: 2410.0, TONIGHT: 6010.0}  # 00:40:10
+    got = {}
+    for case, text, files in (("rolled", "2026-11-29\n23:30:10 jump\n00:40:10 bridge crash\n", (NIGHT_BEFORE, TONIGHT)),
+                              ("first", "2026-11-29\n00:40:10 bridge crash\n", (NIGHT_BEFORE, TONIGHT)),
+                              ("not_copied", "2026-11-29\n00:40:10 bridge crash\n", (NIGHT_BEFORE,)),
+                              ("undated", "23:30:10 jump\n00:40:10 bridge crash\n", (NIGHT_BEFORE, TONIGHT))):
+        paths = marked_paths(tmp / case)
+        for f in files:
+            (paths.input / f).write_bytes(b"x")
+        write_marks(paths, text, now)
+        tools = Stand(durations, spikes)
+        quiet_run(paths, now, tools)
+        got[case] = ([r[0] for r in tools.renders], status_of(paths, "00:40:10 bridge crash"), picks_page(paths))
+    sources = [s for renders, _, _ in got.values() for s in renders]
+    return (NIGHT_BEFORE not in sources
+            and got["rolled"][0] == [TONIGHT, TONIGHT] and got["rolled"][1] == "rendered"
+            and got["first"][0] == [] and got["first"][1] == "unsure"
+            and NIGHT_BEFORE in got["first"][2] and TONIGHT in got["first"][2]
+            and got["not_copied"][0] == [] and got["not_copied"][1] == "waiting"
+            and got["undated"][0] == [TONIGHT, TONIGHT] and got["undated"][1] == "rendered"), {
+        k: v[:2] for k, v in got.items()}
+
+
+@check
+def g6_a_date_line_written_above_a_waiting_mark_is_used_by_the_next_run():
+    """G#6: an undated mark's day is worked out the first time it is seen and kept, so saving marks.txt again doesn't
+    move it. But it was kept even after the owner dated the line (a date line written above it, as picks.md tells them),
+    so a mark that guessed the wrong day waited forever. A mark not made yet now takes the date line; a made one never
+    changes"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    paths = marked_paths(tmp)
+    rec = gta("20261128170000")                                  # 2026-11-28 16:00-17:00
+    (paths.input / rec).write_bytes(b"x")
+    tools = Stand({rec: 3600.0}, {rec: 1210.0})                  # the moment at 16:20:10
+    runs, states = [], []
+    for minute, text in ((0, "16:20:10 heist\n"), (5, "2026-11-28\n16:20:10 heist\n"), (10, "2026-11-29\n16:20:10 heist\n")):
+        now = datetime(2026, 11, 30, 9, minute)
+        write_marks(paths, text, now)
+        runs.append(quiet_run(paths, now, tools)["rendered"])
+        states.append(status_of(paths, "16:20:10 heist"))
+    return runs == [0, 1, 0] and states == ["waiting", "rendered", "rendered"] and [r[0] for r in tools.renders] == [rec], (
+        runs, states, tools.renders)
+
+
+@check
+def g7_am_and_pm_are_read_right_and_a_time_that_can_be_either_is_never_guessed():
+    """G#7 (Nov 30): "1:15 pm", "1:15pm" and "13:15" are 13:15, "12:05 am" is 00:05, "12:30 pm" is 12:30. A bare "1:15" can
+    be 01:15 or 13:15, and it was cut from 01:15 whenever a recording covered that, silently, even when one covered
+    13:15 too (and from 13:15 when tonight's 01:15 wasn't copied yet). It is cut only when exactly one reading has a
+    recording and no other can still come (a reading after the newest recording may not be copied yet); with two it is
+    listed ("unsure") and the owner writes am or pm"""
+    parsed, bad = meme_marked.parse_marks("2026-11-29\n1:15 pm a\n1:15pm b\n13:15 c\n12:30 pm d\n2026-11-30\n12:05 am e\n"
+                                          "1:15 f\n")
+    read = [(m["h"], m["m"], m["twelve"]) for m in parsed]
+    saved = datetime(2026, 11, 30, 9, 0)
+    afternoon, night = gta("20261129140000"), gta("20261130020000")      # 11-29 12:00-14:00; 11-30 00:00-02:00
+    recs = [rec_of(afternoon, 7200.0), rec_of(night, 7200.0)]
+
+    def where(line, rs):
+        mark = meme_marked.parse_marks(line)[0][0]
+        return meme_marked.place(meme_marked.candidates(mark, saved), rs, mark["precision"])
+    name = (lambda got: got.get("recording", {}).get("name"))
+    pm, noon, after_midnight = where("2026-11-29\n1:15pm a\n", recs), where("2026-11-29\n12:30 pm d\n", recs), where(
+        "2026-11-30\n12:05 am e\n", recs)
+    both, only_night, only_afternoon = (where("2026-11-29\n1:15 g\n", rs) for rs in (recs, recs[1:], recs[:1]))
+    undated = where("1:15 h\n", recs)
+    units = (read == [(13, 15, False), (13, 15, False), (13, 15, False), (12, 30, False), (0, 5, False), (1, 15, True)]
+             and not bad and name(pm) == afternoon and pm["clock"] == datetime(2026, 11, 29, 13, 15)
+             and name(noon) == afternoon and noon["clock"] == datetime(2026, 11, 29, 12, 30)
+             and name(after_midnight) == night and after_midnight["clock"] == datetime(2026, 11, 30, 0, 5)
+             and both.get("status") == "unsure" and afternoon in both["reason"] and night in both["reason"]
+             and name(only_night) == night and only_night["clock"] == datetime(2026, 11, 30, 1, 15)
+             and "13:15" in only_night["note"]
+             and only_afternoon.get("status") == "waiting" and name(only_afternoon) is None
+             and undated.get("status") == "unsure")
+    # A whole run: the bare time is listed, not made; written with "pm" it is made, from the afternoon
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    paths = marked_paths(tmp)
+    for f in (afternoon, night):
+        (paths.input / f).write_bytes(b"x")
+    tools = Stand({afternoon: 7200.0, night: 7200.0}, {afternoon: 4510.0, night: 4510.0})   # 13:15:10 and 01:15:10
+    write_marks(paths, "2026-11-29\n1:15:10 bank job\n", saved)
+    first = quiet_run(paths, saved, tools)
+    page = picks_page(paths)
+    write_marks(paths, "2026-11-29\n1:15:10 pm bank job\n", saved + timedelta(minutes=5))
+    second = quiet_run(paths, saved + timedelta(minutes=5), tools)
+    whole = (first["rendered"] == 0 and status_of(paths, "1:15:10 bank job") == "unsure" and afternoon in page
+             and night in page and second["rendered"] == 1 and [r[0] for r in tools.renders] == [afternoon])
+    return units and whole, (read, pm, noon, after_midnight, both, only_night, only_afternoon, undated, first, second)
+
+
+class Fragile(Stand):
+    """Stand-ins with broken files: `unreadable` ones can't be probed (ffprobe finds nothing: still copying, or broken),
+    `cut_at` ones decode only up to that second (half copied), `dead` ones start still and quiet (no cut fits), and
+    `breaks` ones' renders write short.mp4 and then raise that error (once)."""
+
+    def __init__(self, durations, spike_at, unreadable=(), cut_at=None, dead=(), breaks=None):
+        super().__init__(durations, spike_at)
+        self.unreadable, self.cut_at, self.dead, self.breaks = set(unreadable), dict(cut_at or {}), set(dead), dict(
+            breaks or {})
+
+    def probe(self, path):
+        if Path(path).name in self.unreadable:
+            raise meme_short.MemeError(f"ffprobe can't read {Path(path).name}")
+        return super().probe(path)
+
+    def series(self, name):
+        if name in self.dead:
+            return spike_series(seconds=self.durations[name], at=self.spike_at[name], base_pic=8.0, base_snd=-20.0,
+                                before=(0.2, -50.0))
+        return super().series(name)
+
+    def measure(self, path, a, seconds):
+        pic, snd = super().measure(path, a, seconds)
+        cut = self.cut_at.get(Path(path).name)
+        if cut is not None:
+            keep = max(0, round((cut - a) / meme_short.STEP_S))
+            pic, snd = pic[:keep], snd[:keep]
+        return pic, snd
+
+    def render(self, spec, folder, source, idx):
+        error = self.breaks.pop(Path(source).name, None)
+        if error is not None:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            (Path(folder) / "short.mp4").write_bytes(b"half made")
+            raise error
+        return super().render(spec, folder, source, idx)
+
+
+@check
+def g8_a_file_that_cant_be_read_or_ends_early_is_listed_and_tried_again_and_the_run_goes_on():
+    """G#8 (Nov 30): a saved clip ffprobe can't read (still being copied, or broken) stopped the whole run (a KeyError):
+    nothing made, no picks.md; a recording in the input folder the same. A half-copied clip whose decode ends inside
+    its window was cut from what was there. Now each is listed in picks.md with the reason and tried again by the next
+    run, the run goes on with the rest, and once the file is whole it is made, once. A clip with no cut that fits is
+    listed and tried again too"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    paths = marked_paths(tmp)
+    good, broken, half, dead = (gta(s) for s in ("20261130010000", "20261130011000", "20261130012000", "20261130013000"))
+    bad_input = gta("20261130020000")
+    for f in (good, broken, half, dead):
+        (paths.clips / f).write_bytes(b"x")
+    (paths.input / bad_input).write_bytes(b"x")
+    durations = {good: 60.0, broken: 60.0, half: 60.0, dead: 60.0, bad_input: 600.0}
+    tools = Fragile(durations, {f: (300.0 if f == bad_input else 50.0) for f in durations}, unreadable={broken, bad_input},
+                    cut_at={half: 42.0}, dead={dead})
+    now = datetime(2026, 11, 30, 9, 0)
+    write_marks(paths, "2026-11-30\n01:59:00 somewhere\n", now)    # placing it reads the input folder
+    first = quiet_run(paths, now, tools)
+    after_first = [r[0] for r in tools.renders]
+    page = picks_page(paths)
+    states = {f: status_of(paths, f"clip {f}") for f in (good, broken, half, dead)}
+    tools.unreadable.clear()                                          # the copies finished: whole files, other sizes
+    tools.cut_at.clear()
+    for f in (broken, half):
+        (paths.clips / f).write_bytes(b"whole")
+    mark_first = status_of(paths, "01:59:00 somewhere")
+    second = quiet_run(paths, now, tools)
+    third = quiet_run(paths, now, tools)
+    made = sorted(r[0] for r in tools.renders)
+    return (after_first == [good] and states == {good: "rendered", broken: "failed", half: "failed", dead: "failed"}
+            and mark_first == "waiting" and all(f in page for f in (broken, half, dead, bad_input)) and "can't read" in page
+            and second["rendered"] == 3 and second["failed"] == 1 and third["rendered"] == 0 and third["failed"] == 1
+            and made == sorted([good, broken, half, bad_input])), (first, second, third, states, after_first, made,
+                                                                    page[-1500:])
+
+
+@check
+def g8_a_render_that_breaks_any_way_leaves_no_finished_short_and_is_retried_in_its_own_folder():
+    """G#8: a render error of a kind marked mode didn't catch (here a RuntimeError, after short.mp4 was written) stopped
+    the whole run and left that short.mp4 looking finished; a run stopped mid-render (Ctrl+C) left one too, and the next
+    run made the moment again in a new numbered folder: two Shorts of one moment. Now any error is listed with its
+    file renamed short.FAILED.mp4 and the run goes on; the folder is in the record before the render starts, so a
+    stopped one is tried again in that same folder (its unchecked short.mp4 renamed first)"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    a, b = gta("20261130010000"), gta("20261130011000")
+    paths = marked_paths(tmp / "error")
+    for f in (a, b):
+        (paths.clips / f).write_bytes(b"x")
+    tools = Fragile({a: 60.0, b: 60.0}, {a: 50.0, b: 50.0}, breaks={a: RuntimeError("list index out of range")})
+    first = quiet_run(paths, now, tools)
+    day = paths.out / "marked-2026-11-30"
+    files = sorted(str(p.relative_to(day)).replace("\\", "/") for p in day.rglob("short*.mp4"))
+    error_ok = (first["failed"] == 1 and first["rendered"] == 1 and status_of(paths, f"clip {a}") == "failed"
+                and "RuntimeError" in picks_page(paths) and len(files) == 2
+                and sum(f.endswith("/short.FAILED.mp4") for f in files) == 1)
+    paths2 = marked_paths(tmp / "stopped")
+    (paths2.clips / a).write_bytes(b"x")
+    tools2 = Fragile({a: 60.0}, {a: 50.0}, breaks={a: KeyboardInterrupt()})
+    try:
+        quiet_run(paths2, now, tools2)
+        stopped = False
+    except KeyboardInterrupt:
+        stopped = True
+    day2 = paths2.out / "marked-2026-11-30"
+    # GR#9 (Nov 30): looked at right after the Ctrl+C, before any other run tidies up (the check ran twice more first, so
+    # it never saw the finished-looking short.mp4 the stopped run left, nor the missing picks.md: GR#1)
+    right_after = sorted(str(p.relative_to(day2)).replace("\\", "/") for p in day2.rglob("short*.mp4"))
+    page_after, state_after = picks_page(paths2), status_of(paths2, f"clip {a}")
+    after_ok = (not any(f.endswith("/short.mp4") for f in right_after)
+                and sum(f.endswith("/short.FAILED.mp4") for f in right_after) == 1
+                and a in page_after and "stopped" in page_after and state_after == "failed")
+    second, third = quiet_run(paths2, now, tools2), quiet_run(paths2, now, tools2)
+    folders = sorted(p.name for p in day2.iterdir() if p.is_dir())
+    finished = [p for p in day2.rglob("short.mp4")]
+    stop_ok = (stopped and after_ok and second["rendered"] == 1 and third["rendered"] == 0 and len(folders) == 1
+               and len(finished) == 1)
+    return error_ok and stop_ok, (first, files, stopped, right_after, state_after, page_after[-600:], second, third,
+                                  folders, finished)
+
+
+@check
+def gr1_a_short_mp4_the_record_never_called_made_is_renamed_on_every_path():
+    """GR#1 (Gemini, Nov 30): a stopped run's short.mp4 was renamed short.FAILED.mp4 only when its moment reached the
+    render again. When the next run found its clip unreadable, or its cut no longer fitting, it was listed as failed and
+    skipped, and the finished-looking short.mp4 stayed in its folder. Now every moment not made has its folder's short.mp4
+    renamed, whatever stops it"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    a, b = gta("20261130010000"), gta("20261130011000")
+    paths = marked_paths(tmp)
+    day = paths.out / "marked-2026-11-30"
+    folders = {f: day / f"{n}-stopped" for n, f in enumerate((a, b), 1)}
+    for f, folder in folders.items():
+        (paths.clips / f).write_bytes(b"x")
+        folder.mkdir(parents=True)
+        (folder / "short.mp4").write_bytes(b"left by a run stopped during its render")
+    meme_marked.write_record(paths.record, {"items": [
+        {"key": f"clip {f}", "status": "failed", "day": "2026-11-30", "folder": str(folders[f]),
+         "reason": "the run stopped during its render; it is tried again by the next run"} for f in (a, b)]})
+    tools = Fragile({a: 60.0, b: 60.0}, {a: 50.0, b: 50.0}, unreadable={a}, dead={b})   # a: still copying; b: no cut
+    got = quiet_run(paths, now, tools)
+    left = {f: sorted(p.name for p in folders[f].iterdir()) for f in (a, b)}
+    return (got["failed"] == 2 and not tools.renders
+            and all(names == ["short.FAILED.mp4"] for names in left.values())), (got, left)
+
+
+@check
+def gr3_a_mark_that_may_be_in_a_file_that_cant_be_read_yet_waits_for_it():
+    """GR#3 (Gemini, Nov 30): place() worked out the newest recording, and what a missing reading could still be in, from
+    the files ffprobe could read only. A bare "1:15" with tonight's 01:15 in a readable recording and the afternoon's 13:15
+    in a recording still being copied (unreadable, and not the newest) was cut from 01:15 and marked made for good; the
+    same with the 13:15 moment in an unreadable saved clip. A file's name still says when it ended, so a reading that may
+    be inside an unreadable file now waits for it; once the file reads, the mark is unsure (two readings with a
+    recording) and the owner writes am or pm"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    afternoon, night = gta("20261129140000"), gta("20261130020000")      # 11-29 12:00-14:00; 11-30 00:00-02:00
+    clip = gta("20261129131530")                                         # a saved clip, 13:14:30-13:15:30
+    got = {}
+    for case in ("recording", "clip"):
+        paths = marked_paths(tmp / case)
+        (paths.input / night).write_bytes(b"x")
+        other = afternoon if case == "recording" else clip
+        ((paths.input if case == "recording" else paths.clips) / other).write_bytes(b"x")
+        tools = Fragile({afternoon: 7200.0, night: 7200.0, clip: 60.0},
+                        {afternoon: 4510.0, night: 4510.0, clip: 40.0}, unreadable={other})
+        write_marks(paths, "1:15:10 bank job\n", now)
+        first = quiet_run(paths, now, tools)
+        state, page = status_of(paths, "1:15:10 bank job"), picks_page(paths)
+        tools.unreadable.clear()
+        quiet_run(paths, now + timedelta(minutes=5), tools)
+        got[case] = (first["rendered"], [r[0] for r in tools.renders], state, other in page and "can't be read" in page,
+                     status_of(paths, "1:15:10 bank job"))
+    rec, cl = got["recording"], got["clip"]
+    return (rec[0] == 0 and rec[1] == [] and rec[2] == "waiting" and rec[3] and rec[4] == "unsure"
+            and cl[0] == 0 and night not in cl[1] and cl[2] == "waiting" and cl[3]), got
+
+
+@check
+def r2_11_a_file_that_cant_be_read_says_which_folder_it_is_in_and_what_to_do():
+    """R2#11 (Gemini's second review, Nov 30): a file that can't be read for good (broken, not still copying) held every
+    mark that may be in it with no way out: the text said it "runs again by itself" (marked mode never does), never said
+    to move or delete the file or which folder it is in, and told the owner to put the day on the line even when the mark
+    could mean only one moment. A saved clip that can't be read wasn't listed under "Files that can't be read" either.
+    Now each says its folder (input or marked) and to move it out or delete it if it is broken; the "write am/pm or the
+    day" advice comes only with a mark that can mean more than one moment; and unreadable clips are listed too"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    rec, clip = gta("20261129140000"), gta("20261129160000")             # 11-29 12:00-14:00; a clip ending 16:00
+    paths = marked_paths(tmp)
+    (paths.input / rec).write_bytes(b"x")
+    (paths.clips / clip).write_bytes(b"x")
+    write_marks(paths, "2026-11-29\n13:15:10 bank job\n", now)           # one reading only: a date line, 24 h time
+    tools = Fragile({rec: 7200.0, clip: 60.0}, {rec: 4510.0, clip: 40.0}, unreadable={rec, clip})
+    quiet_run(paths, now, tools)
+    book = meme_marked.read_record(paths.record)
+    mark = meme_marked.entry(book, "13:15:10 bank job") or {}
+    held = next((e for e in book["items"] if e.get("file") == clip), {})
+    page = picks_page(paths)
+    files = page[page.index("## Files that can't be read"):] if "## Files that can't be read" in page else ""
+    said = mark.get("reason", "")
+    return (mark.get("status") == "waiting" and str(paths.input) in said and "move it out" in said and "delete" in said
+            and "by itself" not in said and "To say which moment" not in said and "on the line" not in said
+            and str(paths.clips) in held.get("reason", "") and "move it out" in held.get("reason", "")
+            and rec in files and clip in files and str(paths.clips) in files and files.count("move it out") >= 2), (
+        said, held.get("reason"), files)
+
+
+@check
+def r2_12_an_index_that_cant_be_read_is_an_error_never_not_indexed():
+    """R2#12 (Gemini's second review, Nov 30): marked mode's index_of and meme_short's source_and_index read index.json
+    with index.read_json, which gives None for a file that is there but can't be read, so a damaged index was taken as
+    "not indexed" and its cutscene, menu and phone labels were never checked (only the safety question and a NOT INDEXED
+    flag); load_index crashed with a bare JSON error. Now an index that isn't there is "not indexed", and one that is there
+    and can't be read is index.StateError (make_short.read_index): marked mode lists that moment as failed with the reason
+    and never renders it"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    stem = "Grand Theft Auto VI_20261130010000"
+    lib = tmp / "library"
+    (lib / stem).mkdir(parents=True)
+    (lib / stem / "index.json").write_text('{"video": {"path": "x', encoding="utf-8")
+    paths = marked_paths(tmp)
+    (paths.clips / f"{stem}.webm").write_bytes(b"x")
+    got = {}
+    real_lib = index.LIBRARY
+    index.LIBRARY = lib
+    try:
+        for case, call in (("source_and_index", lambda: meme_short.source_and_index(stem, lib=lib, folders=[paths.clips])),
+                           ("load_index", lambda: meme_short.load_index(stem)),
+                           ("index_of", lambda: meme_marked.Tools(log=lambda *a: None).index_of(paths.clips / f"{stem}.webm"))):
+            try:
+                out = call()
+                got[case] = f"read as {type(out).__name__}"
+            except index.StateError as e:
+                got[case] = f"StateError: {e}"
+            except Exception as e:
+                got[case] = f"{type(e).__name__}: {e}"
+
+        class Indexed(Stand):
+            def index_of(self, path):
+                return meme_marked.Tools.index_of(self, path)
+        tools = Indexed({f"{stem}.webm": 60.0}, {f"{stem}.webm": 50.0})
+        quiet_run(paths, datetime(2026, 11, 30, 9, 0), tools)
+    finally:
+        index.LIBRARY = real_lib
+    made = meme_marked.read_record(paths.record)["items"]
+    return (all(v.startswith("StateError") and "can't be read" in v for v in got.values()) and tools.renders == []
+            and len(made) == 1 and made[0]["status"] == "failed" and "can't be read" in made[0].get("reason", "")), (
+        got, tools.renders, made)
+
+
+@check
+def gr2_a_mark_can_name_its_own_day_and_the_waiting_text_says_how():
+    """GR#2 (Gemini, Nov 30), partly: "00:40" as the first line under a date line can be that day or the next (G#6: the
+    owner writes the evening's date when starting), and with only one of them copied it waits, until a later recording
+    is copied. Gemini's fix (the next day only after an evening line) would cut that "00:40" from the night before again
+    (G#6). What was missing is a way to say which day: the waiting text told the owner to write am/pm or a date line,
+    which can't settle it. Now a date on the line itself ("2026-11-29 00:40:10 bridge crash") is that day exactly, under
+    any date line, and the waiting text gives that line"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    durations, spikes = {NIGHT_BEFORE: 3600.0, TONIGHT: 7200.0}, {NIGHT_BEFORE: 2410.0, TONIGHT: 6010.0}  # 00:40:10
+    got = {}
+    for case, text, files in (("waiting", "2026-11-29\n00:40:10 bridge crash\n", (NIGHT_BEFORE,)),
+                              ("before", "2026-11-29 00:40:10 bridge crash\n", (NIGHT_BEFORE, TONIGHT)),
+                              ("tonight", "2026-11-30 12:40:10 am bridge crash\n", (NIGHT_BEFORE, TONIGHT)),
+                              ("under", "2026-11-28\n23:30:10 jump\n2026-11-29 00:40:10 bridge crash\n",
+                               (NIGHT_BEFORE, TONIGHT))):
+        paths = marked_paths(tmp / case)
+        for f in files:
+            (paths.input / f).write_bytes(b"x")
+        write_marks(paths, text, now)
+        tools = Stand(durations, spikes)
+        quiet_run(paths, now, tools)
+        key = text.strip().splitlines()[-1]
+        got[case] = ([r[0] for r in tools.renders], status_of(paths, key), picks_page(paths))
+    return (got["waiting"][0] == [] and got["waiting"][1] == "waiting"
+            and "2026-11-29 00:40:10 bridge crash" in got["waiting"][2]
+            and got["before"][0] == [NIGHT_BEFORE] and got["before"][1] == "rendered"
+            and got["tonight"][0] == [TONIGHT] and got["tonight"][1] == "rendered"
+            and got["under"][0] == [NIGHT_BEFORE] and got["under"][1] == "rendered"), {
+        k: (v[0], v[1], v[2][v[2].find("## Not made"):][:400]) for k, v in got.items()}
+
+
+@check
+def gr4_a_mark_dated_after_it_was_first_seen_is_read_against_the_newest_save():
+    """GR#4 (Gemini, Nov 30): what a mark is read against was fixed the first time it was seen (seen_at), for dated marks
+    too. An undated "16:20:10 heist" seen at 09:00 (read as yesterday's 16:20, no recording: waiting), then dated by the
+    owner at 18:00 ("2026-11-28" above it, as picks.md says) was still read against 09:00: today's 16:20 was "later than
+    marks.txt was saved", so it stayed unsure for good. seen_at now holds only for undated marks; a dated one is read
+    against when marks.txt was last saved"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    paths = marked_paths(tmp)
+    rec = gta("20261128170000")                                  # 2026-11-28 16:00-17:00, copied in the evening
+    tools = Stand({rec: 3600.0}, {rec: 1210.0})                  # the moment at 16:20:10
+    write_marks(paths, "16:20:10 heist\n", datetime(2026, 11, 28, 9, 0))
+    quiet_run(paths, datetime(2026, 11, 28, 9, 0), tools)
+    first = status_of(paths, "16:20:10 heist")
+    (paths.input / rec).write_bytes(b"x")
+    write_marks(paths, "2026-11-28\n16:20:10 heist\n", datetime(2026, 11, 28, 18, 0))
+    got = quiet_run(paths, datetime(2026, 11, 28, 18, 0), tools)
+    return (first == "waiting" and got["rendered"] == 1 and status_of(paths, "16:20:10 heist") == "rendered"
+            and [r[0] for r in tools.renders] == [rec]), (first, got, picks_page(paths, "2026-11-28")[-500:])
+
+
+@check
+def gr13_only_a_made_clip_makes_a_mark_the_same_moment():
+    """GR#13 (Gemini, Nov 30): a mark on the same moment as a saved clip was recorded "same" (done for good) whatever
+    became of the clip: one that couldn't be read, or that failed its cut, then never made that moment at all. Now only a
+    clip made into a Short makes the mark "same" (decided after the renders, so a clip made in the same run counts);
+    while the clip isn't made, the mark waits for it, and says so"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 28, 14, 0)
+    clip, rec = gta("20261128120000"), gta("20261128115500")     # the clip 11:59:00-12:00:00; the recording to 11:55
+    rec2 = gta("20261128120500")                                 # 11:55:00-12:05:00, covers the clip's moment
+    got = {}
+    for case in ("unreadable", "dead", "made"):
+        paths = marked_paths(tmp / case)
+        (paths.clips / clip).write_bytes(b"x")
+        (paths.input / rec2).write_bytes(b"x")
+        write_marks(paths, "2026-11-28\n11:59:52 same as clip\n", now)
+        tools = Fragile({clip: 60.0, rec2: 600.0}, {clip: 50.0, rec2: 290.0},
+                        unreadable={clip} if case == "unreadable" else (), dead={clip} if case == "dead" else ())
+        quiet_run(paths, now, tools)
+        got[case] = (status_of(paths, "11:59:52 same as clip"), [r[0] for r in tools.renders],
+                     picks_page(paths, "2026-11-28"))
+    return (got["unreadable"][0] == "waiting" and rec2 not in got["unreadable"][1] and clip in got["unreadable"][2]
+            and got["dead"][0] == "waiting" and rec2 not in got["dead"][1]
+            and got["made"][0] == "same" and got["made"][1] == [clip]), {k: v[:2] for k, v in got.items()}
+
+
+@check
+def gr10_picks_md_is_never_left_half_written():
+    """GR#10 (Gemini, Nov 30): picks.md was written in place, so a run that broke off while writing it (a full disk, the
+    window closed) left half a list. It is written whole beside it and swapped in: a write that breaks off half way leaves
+    the last whole picks.md. R2#10 (Nov 30): the break below matched only "picks.md", and the fix writes "picks.md.tmp"
+    first, so it never happened and this check couldn't fail; it now breaks the write whatever name it goes to, and the
+    run must have stopped with it"""
+    import pathlib
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    a = gta("20261130010000")
+    paths = marked_paths(tmp)
+    (paths.clips / a).write_bytes(b"x")
+    tools = Stand({a: 60.0}, {a: 50.0})
+    quiet_run(paths, now, tools)
+    whole = picks_page(paths)
+    real_write = pathlib.Path.write_text
+
+    def half(self, text, *args, **kwargs):
+        if self.name in ("picks.md", "picks.md.tmp"):
+            real_write(self, text[:len(text) // 2], *args, **kwargs)
+            raise OSError("the disk is full")
+        return real_write(self, text, *args, **kwargs)
+    real_replace = os.replace
+    pathlib.Path.write_text = half
+    try:
+        try:
+            quiet_run(paths, now + timedelta(minutes=5), tools)
+            broke = "no error"
+        except OSError as e:
+            broke = str(e)
+        after_half = picks_page(paths)
+
+        def refuse(src, dst, *args, **kwargs):
+            if Path(dst).name == "picks.md":
+                raise OSError("the disk is full")
+            return real_replace(src, dst, *args, **kwargs)
+        os.replace = refuse
+        try:
+            quiet_run(paths, now + timedelta(minutes=10), tools)
+        except OSError:
+            pass
+        after_refused = picks_page(paths)
+    finally:
+        pathlib.Path.write_text = real_write
+        os.replace = real_replace
+    complete = (lambda page: page.rstrip().endswith("`).") and "## Made (1)" in page)
+    return (broke == "the disk is full" and complete(whole) and complete(after_half) and complete(after_refused)), (
+        broke, after_half[-200:], after_refused[-200:])
+
+
+@check
+def g8_a_clip_made_once_is_never_made_again_when_copied_again_and_old_records_still_count():
+    """G#8: a clip's record key held its size, so the same clip copied again (or still growing when first seen) was a
+    new moment and was made a second time. A clip is now its PS5 file name (when it ended, to the second). A record from
+    before (name and size) still counts: made is made, and a failed one is tried again in its own folder"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    now = datetime(2026, 11, 30, 9, 0)
+    a, b, c = gta("20261130010000"), gta("20261130011000"), gta("20261130012000")
+    paths = marked_paths(tmp / "again")
+    (paths.clips / a).write_bytes(b"x")
+    tools = Stand({a: 60.0}, {a: 50.0})
+    first = quiet_run(paths, now, tools)
+    (paths.clips / a).write_bytes(b"copied again")
+    second = quiet_run(paths, now, tools)
+    paths2 = marked_paths(tmp / "legacy")
+    for f in (b, c):
+        (paths2.clips / f).write_bytes(b"x")
+    old_folder = paths2.out / "marked-2026-11-30" / "1-gravity-said-no"
+    old_folder.mkdir(parents=True)
+    meme_marked.write_record(paths2.record, {"items": [
+        {"key": f"clip {b} 1", "status": "rendered", "day": "2026-11-29", "folder": "x"},
+        {"key": f"clip {c} 1", "status": "failed", "day": "2026-11-30", "folder": str(old_folder), "reason": "rule 1"}]})
+    tools2 = Stand({b: 60.0, c: 60.0}, {b: 50.0, c: 50.0})
+    third = quiet_run(paths2, now, tools2)
+    folders = sorted(p.name for p in (paths2.out / "marked-2026-11-30").iterdir() if p.is_dir())
+    return (first["rendered"] == 1 and second["rendered"] == 0 and len(tools.renders) == 1
+            and [r[0] for r in tools2.renders] == [c] and folders == ["1-gravity-said-no"]
+            and (old_folder / "short.mp4").is_file()), (first, second, tools.renders, tools2.renders, folders)
 
 
 @check

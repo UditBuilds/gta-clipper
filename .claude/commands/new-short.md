@@ -62,6 +62,8 @@ to Short" in `README.md`) with these parts:
 **The words** (25-39 s since Nov 28; about 95-105 spoken words fill 34-39 s at 1.1):
 
 1. Seconds 0-2: a claim that is true and surprising. It must be literally true. No bait-and-switch, no "just kidding".
+   An info Short may say its result here, and with a shot marked `"payoff": true` it opens on that result
+   (docs/payoff-first.md). "Hooks never reveal the result" is a rule for meme and stunt Shorts only (the owner, Nov 30).
 2. Then "let me explain" or "here's why".
 3. By second 3: visual proof, readable in under 1 second (a `count` card, a `snippet`, a labelled picture).
 4. A twist or an escalation.

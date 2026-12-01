@@ -481,20 +481,37 @@ def set_status(shorts_dir, name, spans, status, replace=False, **fields):
 
 # --- After the render: what really got on screen ---
 
-def shown_spans(run_log, paths):
+def shown_spans(run_log, paths, root=None, unplaced=None):
     """Every stretch of footage the render put on screen, from its own log: [{"video" (path), "start_s", "end_s",
-    "line", "what"}]. That is each footage beat, the loop ending's repeat of the first one, and the footage blurred
-    behind a text card. paths: the footage files of this Short."""
+    "line", "what"}]. That is each footage beat, the loop ending's repeat of the first one, each card of a compare
+    (log.json's "halves") and the footage blurred behind a text card. paths: the footage files of this Short; "video" is
+    the one of them a piece is, as paths spell it. A piece is matched by its whole normalised path (make_short.
+    footage_path, relative ones from root), never by a piece of its name: a compare's own "source" names its files
+    without their folders, so until R2#2 (Nov 30) its cards were never found. unplaced: a list that gets a line for each
+    piece of these files whose seconds the log doesn't give (it can't be checked)."""
+    want = {}
+    for p in paths:
+        key = make_short.footage_path(str(p), root)
+        if key is not None:
+            want.setdefault(key, p)
     out = []
     for v in run_log.get("visuals") or []:
-        named = f"{v.get('source', '')} {v.get('behind') or ''}"
-        path = next((p for p in paths if str(p) in named), None)
-        if path is None or v.get("source_start_s") is None:
-            continue
-        what = ("the loop ending" if v.get("loop_tail") else "behind a text card" if v.get("behind") and
-                str(path) not in str(v.get("source", "")) else "a beat")
-        out.append({"video": str(path), "start_s": v["source_start_s"],
-                    "end_s": round(v["source_start_s"] + v["seconds"], 3), "line": v.get("line"), "what": what})
+        own = make_short.footage_path(v.get("source"), root)
+        for name, start in make_short.shown_sources(v):
+            path = want.get(make_short.footage_path(name, root))
+            if path is None:
+                continue
+            what = ("the loop ending" if v.get("loop_tail") else "a card of a compare" if v.get("halves") else
+                    "behind a text card" if own is None else "a beat")
+            seconds = v.get("seconds")
+            if (not isinstance(start, (int, float)) or isinstance(start, bool) or not isinstance(seconds, (int, float))
+                    or isinstance(seconds, bool)):
+                if unplaced is not None:
+                    unplaced.append(f"line {v.get('line')}: {Path(name).name} ({what}): the render's log doesn't say which "
+                                    "seconds of it got on screen, so they can't be checked")
+                continue
+            out.append({"video": str(path), "start_s": start, "end_s": round(start + seconds, 3), "line": v.get("line"),
+                        "what": what})
     return out
 
 

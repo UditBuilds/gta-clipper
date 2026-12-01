@@ -4,7 +4,7 @@
   play, or confirm the facts a Short may state. The pipeline finds the footage, cuts it, captions it and checks it.
 - **How:** everything runs locally on one Windows laptop: ffmpeg, a local vision model (Qwen3-VL through Ollama),
   faster-whisper and the Kokoro voice, and many plain code rules that decide what may ship.
-- **Checked:** 657 automated checks in the full test run, and GitHub runs 581 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
+- **Checked:** 715 automated checks in the full test run, and GitHub runs 638 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
 
 ## How it works
 
@@ -44,7 +44,8 @@ flowchart LR
 - **(b) Info Short** (`make_short.py`): a script where every line names the `facts.json` facts it states; only facts I
   confirmed may be stated, and a fact that can change goes stale after 3 days. The pictures are Rockstar's, picked by what
   they show, or my own footage at named seconds, checked against the index like any other footage. Kokoro reads it,
-  with word captions.
+  with word captions. When the script marks the shot of the result (`"payoff": true`), the Short opens on 2 s of it at
+  0:00, with the hook spoken over it ([docs/payoff-first.md](docs/payoff-first.md)).
 - **The gates** stop a Short; they don't just warn. A child together with guns, a body or blood, or a body together
   with blood, is never shown (`safety.never_shown`). There is no blood in the first 7 s. faster-whisper listens to the
   finished Short: in an info Short, swearing in the first 7 s fails it; a meme Short keeps the game's own swearing and
@@ -83,7 +84,7 @@ is weak evidence: 14 rated clips from 2 videos. Details in [eval/BASELINE.md, v8
 9,866. These are three posted Shorts, not a controlled test. The narrated Shorts that followed got 203-1,241 views,
 which is why the pipeline changed (below).
 
-**4. Tests:** 657 checks in the full run (about 8 min on the laptop), 599 in the quick run, and 581 on GitHub's
+**4. Tests:** 715 checks in the full run (about 9.6 min on the laptop), 656 in the quick run, and 638 on GitHub's
 Windows machines for every pull request. Before the ffmpeg fix below, 522 checks took 75.5 min.
 
 ## How it got here

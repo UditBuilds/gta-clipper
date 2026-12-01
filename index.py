@@ -606,6 +606,17 @@ def write_json(path, data):
     tmp.replace(path)
 
 
+def write_text(path, text):
+    """path holding text, written whole or not at all (GR#10, Nov 30): the text goes to a file beside it, which then
+    replaces it, so a write that breaks off (a full disk, Ctrl+C) leaves the last whole file, never half of one."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
 def read_json(path):
     try:
         return json.loads(Path(path).read_text(encoding="utf-8"))

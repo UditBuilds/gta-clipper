@@ -30,17 +30,72 @@ one.
 The menu names below were written from memory, not checked on a console: each step says **(check on your PS5)**.
 
 1. Right after the funny moment, press the **Create** button, choose **Save recent gameplay**, then **Save short video clip** and
-   **the last 30 seconds** (1 minute is fine too). **(check on your PS5)** The clip ends just after the moment; the tool looks for
+   **the last 30 seconds**. **(check on your PS5)** Since R2#6 (Nov 30) only a lone 30 s file is taken as a clip; a 15 s
+   or 1 minute one goes to `import-unsure` for you to move. The clip ends just after the moment; the tool looks for
    the moment in the clip's last 25 s.
-2. After playing: open the **Media Gallery**, select the saved clips, **... > Copy to USB drive**. **(check on your PS5)**
-3. On the laptop, copy **only those clips** into `C:\AI\gta\marked\`. Full recordings sit in the same folder on the stick
-   (`PS5\CREATE\Video Clips\<game>` **(check on your PS5)**) with the same kind of name, so the easy way is a stick with only
-   the saved clips on it (select just them in step 2), then:
+2. After playing: open the **Media Gallery**, select the saved clips and recordings, **... > Copy to USB drive**. **(check
+   on your PS5)**
+3. On the laptop, plug in the stick and run **one command**: it copies what is new, each file where it goes.
    ```powershell
-   Copy-Item "E:\PS5\CREATE\Video Clips\*\*.webm" C:\AI\gta\marked\     # E: = the stick, with only the saved clips on it
+   .\.venv\Scripts\python.exe import_ps5.py                          # finds the stick: the drive with a PS5 folder
+   .\.venv\Scripts\python.exe import_ps5.py --from C:\AI\gta\usb-drop # or a folder you copied the PS5 folder into
+   .\.venv\Scripts\python.exe import_ps5.py --dry-run                # only says what it would copy where
    ```
-   Full recordings still go to `C:\AI\gta\input` as before. A full recording put in `marked` would give a junk Short of its last
-   25 s: move it to `input`.
+   A full recording put in `marked` would give a junk Short of its last 25 s, so anything it can't tell goes to
+   `C:\AI\gta\import-unsure\` and is listed; nothing reads that folder until you move each file to `marked` or `input`.
+
+### The import (`import_ps5.py`, Nov 30)
+
+- **Where each file goes:**
+  - saved clips to `C:\AI\gta\marked`;
+  - recordings to `C:\AI\gta\input`;
+  - anything it can't tell to `C:\AI\gta\import-unsure`, listed with the reason, never guessed.
+- **It only reads the stick** (or `--from`): it never deletes, renames or changes a file there. A check takes every
+  file's name, size, time and SHA-256 before and after.
+- **Copied once:** what it copied is kept in `C:\AI\gta\import_record.json`, written whole or not at all. A file copied
+  before is skipped, even after you moved it on. A damaged record stops it before anything is copied.
+- **Never half a file:** each file is copied as `<name>.importing` and renamed when the copy is whole (its size matches).
+  Marked mode, bank.py, index.py and /launch read `.webm`, `.mp4`, `.mkv` and `.mov` only, so they never see a copy in
+  progress.
+- **Never written over:** a file already in `input`, `marked` or `import-unsure` is skipped.
+- **Space first:** it checks there is room for everything, plus 2 GB, before copying anything.
+- Screenshots and other files are skipped and counted. The summary lists clips, recordings, unsure, skipped and GB.
+
+**How it tells a saved clip from a recording.** Measured on the 11 files of Nov 30 (`C:\AI\gta\usb-drop`) and the 33
+already in `input`:
+
+- The 11 lasted 1:33.7, 1:52.7, 2:04.9, 3:00.0, 4:59.6, 8:09.7, 8:42.8, 10:55.8, 15:00.0 (twice) and 30:00.0.
+- None lies inside another's time, or inside a recording in `input`: none was saved while recording.
+- Five sit within 0.35 s of 3, 5, 15, 15 and 30 minutes: the lengths "Save recent gameplay" saves. A recording that
+  stopped at a length limit would look the same.
+- None of the 33 recordings in `input` (0:40-29:14) is within 0.35 s of those lengths. The one 15 s file there (the
+  14.9 s `.mp4` of Nov 19) fits a "Save short video clip".
+
+So:
+
+A saved length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15, 30 or 60 min ("Save recent gameplay"), within
+0.5 s. Since R2#6 (Nov 30, [fixes-2026-11-30b.md](fixes-2026-11-30b.md)):
+
+1. a file whose time lies inside a longer file's time is a **clip** (saved while recording) when it is a saved length,
+   and **unsure** at any other length (before: a clip at any length);
+2. a file 30 s long is a **clip**: the owner's PS5 saves 30 s clips since Nov 30. A lone 15 s or 60 s file is
+   **unsure** (before: a clip, so a manual recording of that length went to `marked`);
+3. a file 3, 5, 15, 30 or 60 min long is **unsure**, even when another file lies inside its time: a saved clip, or a
+   recording at its limit (3 min is in the list because a 3:00.0 file came off the stick; it is not checked against the
+   PS5's menu). Before, holding another file made it a recording;
+4. a file that holds another file's time is a **recording**;
+5. any other file up to 61 s is **unsure** (a short recording, or a clip of a part-full buffer);
+6. any other file is a **recording**.
+
+Before it copies anything (R2#4, R2#5): two videos with one name are listed and neither is copied, and a new file is
+copied only when its size and time stayed the same for 10 s and ffprobe reads its picture near its end. A file still
+being copied into the folder is listed and left for the next run.
+
+On Nov 30 that made 6 recordings, 5 unsure and no clips. The names are the time each file was saved (its end), clips
+too, as far as these files can show. Read as start times, `_125610` (15:00) would hold `_130044`, but their frames at
+the same moment differ (dusk on a city street, and night with a "Turn Right" prompt). Read as end times, no two of the
+11 overlap. No saved clip inside a recording came off the stick yet, so that case is checked only on made-up files
+(`importtest.py`).
 
 ### Way 2: write the time in `C:\AI\gta\marks.txt` (when you are recording anyway)
 
@@ -57,18 +112,48 @@ One line a moment: the clock time (IST, as the PS5 or your phone shows it) and a
   to the minute (`11:47`) covers its whole minute: 20 s before 11:47:00 to 5 s after 11:47:59 (my call: a minute mark anchored at
   :00 would miss a moment at :40 and cut some other spike instead). The biggest jump of sound and picture in it is taken as the
   punch, so **seconds make it exact**.
-- **The day**: a line with only a date (`2026-11-28`) dates the lines under it. Without one, a time is the latest moment with that
-  clock time before marks.txt was last saved (so write the lines on the day, or put the date line on top). It is worked out once,
-  the first time the line is seen, and kept.
-- **am / pm**: `7:05 pm` is 19:05. `11:47` with neither is read as 11:47 first and, when no recording covers that, as 23:47 (the
-  pick says so).
+- **The day** (since Nov 30, G#6): a line with only a date (`2026-11-28`) dates the lines under it, until the next date line.
+  - **Playing past midnight**: write the evening's date when you start. A time after midnight (00:00-05:59) under it is the
+    **next** day once a line above it under the same date line was in the afternoon or evening (`23:30`, `7:05 pm`). As the
+    first line under the date line, `00:40` can be either day, so both are tried (below).
+  - **Without a date line**, a time is the latest moment with that clock time before marks.txt was saved, as it was when the
+    line was first seen (so write the lines on the day, or put the date line on top). Saving marks.txt again later doesn't
+    move it. A date line you write above a line that wasn't made yet **is** used by the next run (until Nov 30 it was
+    ignored for good). A made line never changes.
+  - A dated time later than marks.txt was saved is left out: it hadn't happened yet.
+  - **A date on the line itself** (since Nov 30, GR#2): `2026-11-29 00:40 bridge crash` is that day exactly, whatever
+    date line is above it. Use it when a time after midnight could be either night: picks.md gives you both lines to
+    pick from. Before, nothing could say "the date line's own day" for `00:40` as the first line under it.
+- **am / pm** (since Nov 30, G#7): `1:15 pm`, `1:15pm` and `13:15` are 13:15; `12:05 am` is 00:05; `12:30 pm` is 12:30 (these
+  were read right before too). A time from 1:00 to 12:59 with neither (`1:15`, `11:47`) can be either half of the day.
+- **When a line can mean more than one moment** (`1:15`, or `00:40` as the first line under the evening's date line), every
+  reading is looked for in the recordings:
+  - exactly one has a recording, and no other can still get one: it is made from that one, and picks.md says how it was read;
+  - two or more have a recording: it is **not made** and is listed as **unsure** with both; write am/pm, or the day on the
+    line itself, as picks.md says, and run again (until Nov 30 the first reading with a recording was taken silently);
+  - one has a recording and another is after your newest recording (its recording may not be copied yet): it **waits**, and
+    picks.md says so. It is never cut from the night before just because tonight's recording isn't in `input` yet;
+  - one has a recording and another may be inside a file that can't be read yet (below): it **waits** for that file
+    (GR#3, Nov 30: before, the file was left out, and a bare `1:15` was cut from 01:15 while 13:15's recording was still
+    being copied).
 - **The recording** must be in `C:\AI\gta\input`. A PS5 file name is the time the recording **ended** (when it was saved), in IST:
   checked on your files on Nov 28. Read as the start, three back-to-back pairs (`_014828`/`_015444`, `_022442`/`_023422`,
   `_035639`/`_040546`) would overlap by 450-600 s, and their frames at the overlap differ; read as the end, every gap between
   recordings is 0 s or more (`_134026` ends on the pause menu and `_135610` starts on the same menu 5 s later). The `.mp4`'s own
   creation time (19:20:08 UTC) is the 00:50:08 in its name, so the names are IST. Recording seconds = the mark - (name time - length).
-- A line it can't read, a time no recording covers yet (copy the recording and run again) and a time that is the same moment as a
-  saved clip are **listed with the reason**, never skipped silently.
+- A line it can't read, a time no recording covers yet (copy the recording and run again), an unsure time (above) and a time that
+  is the same moment as a saved clip are **listed with the reason**, never skipped silently. A time on a saved clip's moment is
+  "the same" only once that clip is made into a Short (GR#13, Nov 30); while the clip can't be read or fails, the line waits for it.
+- A dated line is read against the latest save of marks.txt; only an undated line keeps the day it was first read with (GR#4,
+  Nov 30: a line dated after it was first seen stayed "later than marks.txt was saved" for good).
+- **A file that can't be read** (since Nov 30, G#8): a saved clip or a recording that ffprobe can't read (still being copied, or
+  broken), or whose picture or sound stops more than 1 s before the part it needs (half copied), is listed in picks.md with the
+  reason and tried again by the next run. The run goes on with everything else (until Nov 30 one such file ended the whole run, or
+  a half-copied clip was cut from whatever part was there). A mark in a recording that can't be read waits for it. Such a file's
+  name still says when it ended, so a mark up to 4 hours before that may be in it and waits too (GR#3). Since R2#11
+  (Nov 30) picks.md names the folder each such file is in (`input` or `marked`), saved clips too, and says what to do
+  with one that is broken for good: copy it again, or move it out of that folder (or delete it), and run again.
+  Nothing runs by itself.
 
 ### What `meme_short.py marked` does with each new clip or line
 
@@ -96,12 +181,25 @@ One line a moment: the clock time (IST, as the PS5 or your phone shows it) and a
    then every moment not made, with the reason.
 
 The record `C:\AI\gta\marked\marked_record.json` keeps what is done: a moment that was made is never made again (a clip by its
-name and size, a line by its text: the same text twice is two moments, the second keyed "#2"; a date line added above old lines
-later doesn't make them new, as their times were kept the first time); one that failed or is waiting is tried again by the next
-run, in the same folder (a render that failed a check after writing its file leaves it as `short.FAILED.mp4`, so it is
-never uploaded by mistake). Editing a line's words makes it a new moment. If the record can't be
-read, the run stops with an ERROR and changes nothing (never read as empty: that would make everything again). Marked mode
-writes nothing to `_used_footage.json`, `posted_topics.json`, the bank or the index.
+file name, a line by its text: the same text twice is two moments, the second keyed "#2"; a date line added above a made line
+doesn't make it new). Until Nov 30 a clip was keyed by its name **and size**, so the same clip copied again was made a second time
+(G#8); an entry from before still counts. One that failed, is waiting or is unsure is tried again by the next run, in the same
+folder. Since Nov 30 (G#8):
+
+- **any** error in one moment's render is listed and the run goes on (before, only a few kinds were; any other ended the run);
+- a render that failed after writing its file leaves it as `short.FAILED.mp4`, so it is never uploaded by mistake;
+- the Short's folder is written to the record **before** its render starts, so a run stopped half way (Ctrl+C, a crash) is tried
+  again in that same folder, and a `short.mp4` there that the record never called made is renamed `short.FAILED.mp4` first
+  (before, the next run made the moment again in a new numbered folder, next to a finished-looking `short.mp4`);
+- since GR#1 (Nov 30): Ctrl+C during a render renames that `short.mp4` at once and writes picks.md before the run stops
+  (before, both waited for the next run). A moment that isn't made for any reason (its clip can't be read, its cut no longer
+  fits) has a `short.mp4` left in its folder renamed too. picks.md is written whole or not at all (GR#10);
+- only a problem with the whole run stops it with an ERROR: no Whisper in this Python, or the vision model not running. What is
+  done stays done.
+
+Editing a line's words makes it a new moment. If the record can't be read, the run stops with an ERROR and changes nothing (never
+read as empty: that would make everything again). Marked mode writes nothing to `_used_footage.json`, `posted_topics.json`, the
+bank or the index.
 
 ## The rules, and where they are checked
 

@@ -13,6 +13,7 @@ Usage:  python shorttest.py
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -895,8 +896,9 @@ def short_script(**changes):
     return script
 
 
-def short_run(tmp, script, pacing=None, visuals=None, today="2026-11-11", facts_used=None, **more):
-    """make_short on a script, with made-up facts and tags, tiny real pictures and a stand-in for the render."""
+def short_run(tmp, script, pacing=None, visuals=None, today="2026-11-11", facts_used=None, log_extra=None, **more):
+    """make_short on a script, with made-up facts and tags, tiny real pictures and a stand-in for the render (its
+    log.json: the pacing, the visuals, and log_extra's fields)."""
     tmp = Path(tmp)
     tags = fake_tags()
     for rel in (AIRBOAT, GATOR, DEER, HELI):
@@ -912,7 +914,8 @@ def short_run(tmp, script, pacing=None, visuals=None, today="2026-11-11", facts_
         rendered.append(json.loads(Path(resolved_path).read_text(encoding="utf-8")))
         (out / "short.mp4").write_bytes(b"not a real video")
         report = {"length_s": 36.0, "length_ok": True, "target_s": [34, 39], "warnings": [], **(pacing or {})}
-        run_log = {"pacing": report, "warnings": [], **({"visuals": visuals} if visuals is not None else {})}
+        run_log = {"pacing": report, "warnings": [], **({"visuals": visuals} if visuals is not None else {}),
+                   **(log_extra or {})}
         (out / "log.json").write_text(json.dumps(run_log), encoding="utf-8")
         return lambda p: [f"  Pacing check: {p['length_s']} s"]
     path = tmp / "script.json"
@@ -984,8 +987,8 @@ def picks_sheet_shows_each_named_shot_at_its_own_time():
         {"beat": "full", "file": "input/rec.webm", "at": "0:01.0"}, {"beat": "full", "file": "input/rec.webm", "at": "0:25.0"}]}])
     _, picks, _, _ = picker.resolve_script(script, {})
     ats = [p.get("at") for p in picks]
-    visuals = [{"source": "input/rec.webm@0:01.0, focus 0.5", "source_start_s": 1.0, "seconds": 1.2},
-               {"source": "input/rec.webm@0:25.0, focus 0.5", "source_start_s": 25.0, "seconds": 2.3}]
+    visuals = [{"line": 1, "source": "input/rec.webm@0:01.0, focus 0.5", "source_start_s": 1.0, "seconds": 1.2},
+               {"line": 1, "source": "input/rec.webm@0:25.0, focus 0.5", "source_start_s": 25.0, "seconds": 2.3}]
     own = [[v["seconds"] for v in make_short.pick_visuals(p, visuals)] for p in picks]
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -1166,21 +1169,23 @@ def every_picture_on_the_picks_sheet_must_get_on_screen():
     of a NOT READY Short is logged as used; and when every picture has its time the Short is READY, each picture's
     seconds are known for picks.jpg, and all of them are logged as used"""
     with tempfile.TemporaryDirectory() as tmp:
-        missing = [{"source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.6},
-                   {"source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0}]
+        missing = [{"line": 1, "source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.6},
+                   {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0}]
         run = short_run(tmp, short_script(), visuals=missing)
         why = [line for line in run["lines"] if line.startswith("NOT READY")]
-        only_in_the_ending = [{"source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0},
-                              {"source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0},
-                              {"source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.5, "loop_tail": True}]
+        only_in_the_ending = [{"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0},
+                              {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0},
+                              {"line": 7, "source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.5,
+                               "loop_tail": True}]
         ending = short_run(tmp, short_script(title="GTA 6 launch day is CLOSER than you think"),
                            visuals=only_in_the_ending)
         ending_why = [line for line in ending["lines"] if line.startswith("NOT READY")]
         sheet_made = (run["out"] / "picks.jpg").is_file()
         nothing_logged = picker.load_used(run["shorts"] / "_used_media.json") == []
     with tempfile.TemporaryDirectory() as tmp:
-        every = missing + [{"source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0},
-                           {"source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.5, "loop_tail": True}]
+        every = missing + [{"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0},
+                           {"line": 7, "source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.5,
+                            "loop_tail": True}]
         good = short_run(tmp, short_script(), visuals=every)
         used = picker.load_used(good["shorts"] / "_used_media.json")
         text = make_short.pick_row_text({"line": 7, "shot": 1, "picked": False, "say": "So.", "file": GATOR,
@@ -1250,7 +1255,8 @@ class GameChecker:
         self.unloaded.append(model)
 
 
-def gameplay_run(tmp, segments=None, used=None, never=(), checker=None, hear=None, indexed=True, sheets=()):
+def gameplay_run(tmp, segments=None, used=None, never=(), checker=None, hear=None, indexed=True, sheets=(), script=None,
+                 visuals=None, **more):
     """make_short on a script whose first shot is 1.6 s of the owner's recording at 0:10, the loop ending 1.5 s before it:
     a tiny real video, a made-up index (segments: (activity, start, end), default driving 0-20 s), _used_footage.json
     (used), the bank's never_used, and stand-ins for the safety question (checker) and Whisper (hear)."""
@@ -1274,17 +1280,20 @@ def gameplay_run(tmp, segments=None, used=None, never=(), checker=None, hear=Non
         (tmp / "shorts" / "_used_footage.json").write_text(json.dumps(used), encoding="utf-8")
     bank = tmp / "content_bank.json"
     bank.write_text(json.dumps({"moments": [], "never_used": list(never)}), encoding="utf-8")
-    script = short_script()
-    script["lines"][0]["beats"][0] = {"beat": "full", "file": GAME, "at": "0:10.0"}
-    visuals = [{"line": 1, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.6, "start_s": 0.0},
+    if script is None:
+        script = short_script()
+        script["lines"][0]["beats"][0] = {"beat": "full", "file": GAME, "at": "0:10.0"}
+    visuals = visuals if visuals is not None else [{"line": 1, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.6, "start_s": 0.0},
                {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 1.6},
                {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5},
                {"line": 7, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 8.5, "seconds": 1.5, "loop_tail": True,
                 "start_s": 34.5}]
     checker = checker if checker is not None else GameChecker()
     run = short_run(tmp, script, visuals=visuals,
-                    checker=(lambda game: checker) if isinstance(checker, GameChecker) else checker,
-                    hear=hear or (lambda path: {"words": 40, "early": [], "later": []}), library_dir=lib, bank_file=bank)
+                    checker=(None if checker == "default" else (lambda game: checker) if isinstance(checker, GameChecker)
+                             else checker),
+                    hear=hear or (lambda path: {"words": 40, "early": [], "later": []}), library_dir=lib, bank_file=bank,
+                    **more)
     run["used"] = json.loads((tmp / "shorts" / "_used_footage.json").read_text(encoding="utf-8")) \
         if (tmp / "shorts" / "_used_footage.json").is_file() else None
     run["why"] = " ".join(line for line in run["lines"] if line.startswith(("NOT READY", "FLAG")))
@@ -1367,14 +1376,668 @@ def make_short_takes_the_heavy_lock_and_leaves_shorts_without_gameplay_alone():
     tail = text[text.index('if __name__ == "__main__":'):]
     asked = []
     with tempfile.TemporaryDirectory() as tmp:
-        every = [{"source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.6},
-                 {"source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0},
-                 {"source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0}]
+        every = [{"line": 1, "source": f"rockstar/{AIRBOAT}@0.3,0.6", "behind": None, "seconds": 1.6},
+                 {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0},
+                 {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0}]
         run = short_run(tmp, short_script(), visuals=every, checker=lambda game: asked.append(game),
                         hear=lambda p: asked.append(p))
         none_written = not (Path(tmp) / "shorts" / "_used_footage.json").exists()
     return ('heavy.main_guard("make_short.py")' in tail and tail.index("main_guard") < tail.index("main()")
             and run["ready"] and not asked and none_written), (run["lines"][-1:], asked)
+
+
+# --- Payoff first (Nov 30): an info Short opens at 0:00 on the result it promises ---
+
+PAYOFF_BEAT = {"beat": "full", "file": GAME, "at": "0:12.0", "payoff_at": "0:14.5", "payoff": True}
+FLASH = {"line": 1, "source": f"{GAME}@0:14.5", "source_start_s": 14.5, "seconds": 2.0, "start_s": 0.0}
+WORDS = [{"text": "THE", "start_s": 0.05, "end_s": 0.2}]
+
+
+def payoff_script(beat=None, **changes):
+    """short_script with the owner's recording in line 1 (0:10) and the payoff (0:12, the result on screen at 0:14.5) as
+    line 6's shot; line 7 (the gator) closes."""
+    script = short_script(**changes)
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": GAME, "at": "0:10.0"}
+    script["lines"][5]["beats"] = [dict(beat or PAYOFF_BEAT)]
+    return script
+
+
+def payoff_visuals(first=FLASH, loop=False):
+    """A payoff-first render's log: the flash, line 1's own shots, the full payoff, the closing gator (and a loop
+    ending only if asked)."""
+    out = [first, {"line": 1, "source": f"{GAME}@0:10.0", "source_start_s": 10.0, "seconds": 1.6, "start_s": 2.0},
+           {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 3.6},
+           {"line": 6, "source": f"{GAME}@0:12.0", "source_start_s": 12.0, "seconds": 2.0, "start_s": 28.0},
+           {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 3.0, "start_s": 33.0}]
+    return out + ([{"line": 7, "source": f"{GAME}@0:14.5", "source_start_s": 13.0, "seconds": 1.5, "loop_tail": True,
+                    "start_s": 34.5}] if loop else [])
+
+
+@check
+def payoff_first_opens_on_the_payoff_and_ends_without_the_loop_ending():
+    """Nov 30 (the owner: open on the action). A beat marked "payoff": true is the shot of the result; the Short opens at
+    0:00 on 2 s of it (from payoff_at, the second the result is on screen), with the hook line over it, then line 1's own
+    shots; the full payoff stays where the script has it; there is no loop ending (it would repeat the payoff straight
+    after the full payoff). explainer.py never sees make_short's own keys. log.json says how it opened, and the READY
+    Short records the flash's seconds like any other footage"""
+    with tempfile.TemporaryDirectory() as tmp:
+        run = gameplay_run(Path(tmp), script=payoff_script(), visuals=payoff_visuals(), log_extra={"word_times": WORDS})
+        note = json.loads((run["out"] / "log.json").read_text(encoding="utf-8")).get("payoff_first", {})
+    resolved = run["rendered"][0] if run["rendered"] else {}
+    lines = resolved.get("lines", [])
+    first = lines[0]["beats"][0] if lines else {}
+    text = json.dumps(resolved)
+    mine = [e for e in (run["used"] or {}).get("shorts", []) if e["name"] == run["out"].name]
+    return (run["ready"] and first == {"beat": "full", "file": GAME, "at": "0:14.5", "seconds": 2.0}
+            and lines[0]["beats"][1] == {"beat": "full", "file": GAME, "at": "0:10.0"}
+            and lines[5]["beats"] == [{"beat": "full", "file": GAME, "at": "0:12.0"}]
+            and resolved.get("loop_ending") is False and '"payoff' not in text
+            and note.get("used") is True and note.get("at") == "0:14.5" and note.get("flash_s") == 2.0
+            and any("payoff first" in line for line in run["lines"])
+            and mine and [GAME_STEM, 14.5, 16.5] in mine[0]["spans"]), (run["lines"][-3:], first, note, mine)
+
+
+@check
+def a_script_with_no_payoff_keeps_the_old_opening_and_says_so_loudly():
+    """Nov 30: a script with no beat marked "payoff" keeps the old opening (line 1's own shots, the loop ending), and
+    says so: a NO PAYOFF BEAT warning before the render, again next to the verdict, and in log.json. Never silently"""
+    with tempfile.TemporaryDirectory() as tmp:
+        run = gameplay_run(Path(tmp))
+        note = json.loads((run["out"] / "log.json").read_text(encoding="utf-8")).get("payoff_first", {})
+    resolved = run["rendered"][0] if run["rendered"] else {}
+    warned = [line for line in run["lines"] if "NO PAYOFF BEAT" in line]
+    return (run["ready"] and "loop_ending" not in resolved
+            and resolved["lines"][0]["beats"][0] == {"beat": "full", "file": GAME, "at": "0:10.0"}
+            and len(warned) >= 2 and any(line.startswith("WARNING: NO PAYOFF BEAT") for line in warned)
+            and note.get("used") is False and "NO PAYOFF BEAT" in note.get("why", "")), (warned, note)
+
+
+@check
+def a_payoff_marking_that_breaks_a_rule_stops_the_short_before_the_render():
+    """Nov 30: two payoffs; a payoff that is a picture or a text card (it must be footage of the result); a payoff in line
+    1 (the hook); a flash outside 1.5-2.5 s; payoff_at with no payoff; a payoff with no time: each stops the Short with
+    the reason, nothing rendered. (A payoff as the last shot was stopped here too until the owner's D2 of Nov 30: the
+    tool now adds the closing shot itself, d2_a_script_that_ends_on_the_payoff_gets_its_closing_shot_from_the_tool.)"""
+    def stopped(script):
+        with tempfile.TemporaryDirectory() as tmp:
+            got = short_run(Path(tmp), script)
+        return (got["error"] or "") if not got["rendered"] else "RENDERED"
+    two = payoff_script()
+    two["lines"][4]["beats"] = [dict(PAYOFF_BEAT, at="0:05.0", payoff_at="0:05.5")]
+    in_hook = payoff_script()
+    in_hook["lines"][0]["beats"][0] = dict(PAYOFF_BEAT)
+    in_hook["lines"][5]["beats"] = [{"beat": "card", "card": "WAIT"}]
+    stray = payoff_script()
+    stray["lines"][4]["beats"] = [{"beat": "full", "file": GAME, "at": "0:05.0", "payoff_at": "0:06.0"}]
+    got = {"two": stopped(two), "picture": stopped(payoff_script({"beat": "card", "file": "rockstar/" + GATOR,
+                                                                  "payoff": True})),
+           "card": stopped(payoff_script({"beat": "card", "card": "WAIT", "payoff": True})),
+           "hook": stopped(in_hook), "long": stopped(payoff_script(payoff_flash_s=3.0)),
+           "stray": stopped(stray), "untimed": stopped(payoff_script({"beat": "full", "file": GAME, "payoff": True})),
+           "not true": stopped(payoff_script(dict(PAYOFF_BEAT, payoff="yes"))),
+           "closing": stopped(payoff_script(closing_s=2.5))}
+    want = {"two": "2 shots are marked", "picture": "must be footage", "card": "must be footage", "hook": "line 1, the hook",
+            "long": "payoff_flash_s", "stray": "payoff_at goes with", "untimed": "needs its time",
+            "not true": "payoff is true", "closing": "closing_s"}
+    return all(want[k] in got[k] for k in want), got
+
+
+@check
+def a_payoff_first_render_that_does_not_open_on_the_payoff_is_not_ready():
+    """Nov 30: the render is checked against its own log: the payoff first, at 0:00, from its own second, 1.5-2.5 s up;
+    the hook's first word by 0.3 s; no loop ending. Each missed is NOT READY"""
+    def verdict(visuals, words=WORDS):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = gameplay_run(Path(tmp), script=payoff_script(), visuals=visuals, log_extra={"word_times": words})
+        return run["ready"], run["why"]
+    good = verdict(payoff_visuals())
+    late_shot = verdict(payoff_visuals(first={"line": 1, "source": f"{GAME}@0:10.0", "source_start_s": 10.0,
+                                              "seconds": 2.0, "start_s": 0.0}))
+    long_flash = verdict(payoff_visuals(first=dict(FLASH, seconds=3.2)))
+    late_word = verdict(payoff_visuals(), words=[{"text": "THE", "start_s": 0.45, "end_s": 0.6}])
+    looped = verdict(payoff_visuals(loop=True))
+    return (good[0] and not late_shot[0] and "doesn't open on the payoff" in late_shot[1]
+            and not long_flash[0] and "up 3.2 s" in long_flash[1] and not late_word[0] and "0.45 s" in late_word[1]
+            and not looped[0] and "loop ending" in looped[1]), (good, late_shot, long_flash, late_word, looped)
+
+
+@check
+def the_flash_can_frame_the_result_and_the_last_shot_never_repeats_it():
+    """Nov 30: the result can sit at the side of the frame (the gym's "+11%" notice is at the right): "payoff_focus" frames
+    the flash there. And the loop must never run payoff into payoff: a Short whose last shot shows any of the flash's
+    seconds of the same footage is NOT READY (the gym's posted last shot, 18:28.6, is the notice itself)"""
+    framed = payoff_script(dict(PAYOFF_BEAT, payoff_focus=0.88))
+    repeat = payoff_visuals()
+    repeat[-1] = dict(repeat[-1], seconds=1.5)
+    repeat.append({"line": 7, "source": f"{GAME}@0:15.0", "source_start_s": 15.0, "seconds": 1.5, "start_s": 34.5})
+    with tempfile.TemporaryDirectory() as tmp:
+        run = gameplay_run(Path(tmp) / "framed", script=framed, visuals=payoff_visuals(), log_extra={"word_times": WORDS})
+        looped = gameplay_run(Path(tmp) / "looped", script=payoff_script(), visuals=repeat,
+                              log_extra={"word_times": WORDS})
+        bad = short_run(Path(tmp) / "bad", payoff_script(dict(PAYOFF_BEAT, payoff_focus="middle-ish")))
+    first = run["rendered"][0]["lines"][0]["beats"][0] if run["rendered"] else {}
+    return (run["ready"] and first.get("focus") == 0.88 and '"payoff' not in json.dumps(run["rendered"][0])
+            and not looped["ready"] and "last shot" in looped["why"] and "0:15" in looped["why"]
+            and bad["error"] and "payoff_focus" in bad["error"]), (first, looped["why"], bad["error"])
+
+
+@check
+def a_review_render_keeps_its_safety_answers_in_its_own_folder():
+    """Nov 30 (found before the PR): the safety question caches its new answers where it is told, and make_short's own
+    default is the library's cache (C:\\AI\\gta\\library\\_cache). A review render must write nothing outside its
+    folder, so its answers are cached in <folder>\\_safety_cache; a real render keeps the library's cache"""
+    import safety
+    made = []
+
+    class Spy(GameChecker):
+        def __init__(self, game, cache_dir, log=print, **kw):
+            super().__init__()
+            made.append(Path(cache_dir))
+    real = safety.Checker
+    safety.Checker = Spy
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            review = gameplay_run(t / "review", script=payoff_script(), visuals=payoff_visuals(),
+                                  log_extra={"word_times": WORDS}, checker="default", review_dir=t / "rv" / "x-after",
+                                  review_root=t / "rv", measure=False)
+            plain = gameplay_run(t / "plain", script=payoff_script(), visuals=payoff_visuals(),
+                                 log_extra={"word_times": WORDS}, checker="default")
+            folder = (t / "rv" / "x-after").resolve()
+            text = (folder / "NOT-POSTABLE.txt").read_text(encoding="utf-8")
+    finally:
+        safety.Checker = real
+    return (review["ready"] and plain["ready"] and len(made) == 2 and made[0] == folder / "_safety_cache"
+            and made[1] == t / "plain" / "library" / "_cache" and "_safety_cache" in text), (made, review["lines"][-1:])
+
+
+@check
+def a_hook_line_squeezed_by_the_flash_is_warned_about_not_stopped():
+    """Nov 30: the flash takes 2 s of the hook line, so a short hook line with two shots of its own leaves each under
+    1 s (the gym: about 0.6 s, too short to read its card). That is a visible WARNING and a log.json note, not NOT READY:
+    the author's fix is fewer shots in line 1"""
+    squeezed = payoff_visuals()
+    squeezed[1] = dict(squeezed[1], seconds=0.6)
+    with tempfile.TemporaryDirectory() as tmp:
+        run = gameplay_run(Path(tmp) / "squeezed", script=payoff_script(), visuals=squeezed, log_extra={"word_times": WORDS})
+        note = json.loads((run["out"] / "log.json").read_text(encoding="utf-8")).get("payoff_first", {})
+        fine = gameplay_run(Path(tmp) / "fine", script=payoff_script(), visuals=payoff_visuals(),
+                            log_extra={"word_times": WORDS})
+    warned = [line for line in run["lines"] if line.startswith("WARNING: payoff first") and "0.6 s" in line]
+    return (run["ready"] and warned and note.get("squeezed") and fine["ready"]
+            and not any("payoff first: line 1" in line for line in fine["lines"])), (warned, note, run["lines"][-2:])
+
+
+@check
+def the_opening_flash_is_checked_like_every_other_second_of_footage():
+    """Nov 30: the flash at 0:00 is the owner's footage like any shot: posted footage in it, or blood in it (the Short's
+    first 7 s), makes the Short NOT READY; nothing about payoff first skips a check"""
+    with tempfile.TemporaryDirectory() as tmp:
+        posted = gameplay_run(Path(tmp) / "posted", script=payoff_script(), visuals=payoff_visuals(),
+                              log_extra={"word_times": WORDS},
+                              used={"shorts": [{"name": "old", "spans": [[GAME_STEM, 15.0, 15.5]], "status": "posted"}]})
+        gore = gameplay_run(Path(tmp) / "gore", script=payoff_script(), visuals=payoff_visuals(),
+                            log_extra={"word_times": WORDS}, checker=GameChecker({15.0: {"blood_or_gore": True}}))
+    return (not posted["ready"] and "posted or rejected" in posted["why"] and "0:14" in posted["why"]
+            and not gore["ready"] and "first 7 s" in gore["why"]), (posted["why"], gore["why"])
+
+
+@check
+def a_review_render_writes_only_its_own_folder_and_records_nothing():
+    """Nov 30: make_short.py --review renders into a folder that must be inside C:\\AI\\gta\\review, runs every check a
+    real render runs (posted footage is still NOT READY), writes NOT-POSTABLE.txt and opening.json, and records nothing:
+    no footage lock, no _used_footage.json, no _used_media.json, even when READY. A folder outside it is refused"""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        root = t / "review"
+        good = gameplay_run(t / "good", script=payoff_script(), visuals=payoff_visuals(), log_extra={"word_times": WORDS},
+                            review_dir=root / "x-after", review_root=root, measure=False)
+        opening = json.loads((root / "x-after" / "opening.json").read_text(encoding="utf-8"))
+        files = sorted(p.name for p in (root / "x-after").iterdir())
+        shorts = sorted(p.name for p in (t / "good" / "shorts").iterdir())
+        posted = gameplay_run(t / "posted", script=payoff_script(), visuals=payoff_visuals(),
+                              log_extra={"word_times": WORDS}, review_dir=root / "y-after", review_root=root, measure=False,
+                              used={"shorts": [{"name": "old", "spans": [[GAME_STEM, 15.0, 15.5]], "status": "posted"}]})
+        posted_used = json.loads((t / "posted" / "shorts" / "_used_footage.json").read_text(encoding="utf-8"))
+        outside = gameplay_run(t / "outside", script=payoff_script(), visuals=payoff_visuals(),
+                               log_extra={"word_times": WORDS}, review_dir=t / "elsewhere", review_root=root)
+    return (good["ready"] and good["out"] == (root / "x-after").resolve() and "NOT-POSTABLE.txt" in files
+            and "opening.json" in files and opening["payoff_on_screen_s"] == 0.0 and opening["first_word_s"] == 0.05
+            and shorts == [] and good["used"] is None and good["lines"][-1].startswith("REVIEW ONLY")
+            and not posted["ready"] and "NOT READY" in posted["lines"][-1] and "posted or rejected" in posted["lines"][-1]
+            and [e["name"] for e in posted_used["shorts"]] == ["old"]
+            and outside["error"] and "only inside" in outside["error"] and not outside["rendered"]), (
+        good["lines"][-2:], files, shorts, opening, posted["lines"][-1:], outside["error"])
+
+
+@check
+def gr5_a_hook_line_the_flash_leaves_no_time_is_not_ready():
+    """GR#5 (Gemini, Nov 30): explainer.py gives the flash its 2 s first and line 1's own shots share what is left of the
+    hook line; when the hook line is no longer than the flash they get 0 s and are dropped without a word. A dropped shot
+    with a picture was caught ("never gets on screen"), but a text card was not, and the Short said READY. Now a line-1
+    shot missing from the render is NOT READY and says the flash took the hook line's time. The flash's own length is
+    read from the render's log (what was on screen), so a flash cut short by a short hook line is NOT READY too"""
+    script = payoff_script()
+    script["lines"][0]["beats"] = [{"beat": "count", "card": "19 NOV"}]
+    rest = [{"line": 2, "source": f"rockstar/{DEER}", "behind": None, "seconds": 2.0, "start_s": 3.2},
+            *payoff_visuals()[3:]]
+    card = {"line": 1, "source": "card:19 NOV", "behind": None, "seconds": 1.2, "start_s": 2.0}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        dropped = gameplay_run(t / "dropped", script=script, visuals=[FLASH, *rest], log_extra={"word_times": WORDS})
+        kept = gameplay_run(t / "kept", script=script, visuals=[FLASH, card, *rest], log_extra={"word_times": WORDS})
+        cut = gameplay_run(t / "cut", script=script, visuals=[dict(FLASH, seconds=1.3), *rest],
+                           log_extra={"word_times": WORDS})
+    return (not dropped["ready"] and "line 1" in dropped["why"] and "flash" in dropped["why"]
+            and "0 got on screen" in dropped["why"] and kept["ready"]
+            and not cut["ready"] and "up 1.3 s" in cut["why"]), (dropped["why"], kept["why"], cut["why"])
+
+
+@check
+def gr10_log_json_opening_json_and_the_compare_are_never_left_half_written():
+    """GR#10 (Gemini, Nov 30): make_short rewrote log.json in place after the render (bank.py posted reads it to lock the
+    footage) and wrote opening.json and the --compare text in place, so a write that broke off left half a file. Each is
+    now written whole beside it and swapped in. R2#10 (Nov 30): this check broke only writes to the final names, and the
+    fix writes "<name>.tmp" first, so its break never happened and it couldn't fail. Now each write breaks half way
+    whatever name it goes to, and the earlier whole file must still be there: the render's own log.json, and the
+    opening.json and compare text of a whole run before"""
+    import pathlib
+    real_write = pathlib.Path.write_text
+    breaks = {"name": None}
+
+    def half(self, text, *args, **kwargs):
+        target = breaks["name"]
+        if target and self.name in (target, target + ".tmp") and (target != "log.json" or "payoff_first" in text):
+            real_write(self, text[:len(text) // 2], *args, **kwargs)
+            raise OSError("the disk is full")
+        return real_write(self, text, *args, **kwargs)
+    errors, kept = {}, {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        root = t / "review"
+        run = lambda folder: gameplay_run(t / folder, script=payoff_script(), visuals=payoff_visuals(),
+                                          log_extra={"word_times": WORDS}, review_dir=root / "x-after",
+                                          review_root=root, measure=False)
+        run("whole")
+        before = root / "x-before"
+        before.mkdir(parents=True)
+        real_write(before / "log.json", json.dumps({"visuals": payoff_visuals()[1:], "word_times": WORDS}),
+                   encoding="utf-8")
+        make_short.compare_openings(before, root / "x-after", review_root=root)
+        whole = {name: (root / name).read_text(encoding="utf-8") for name in ("x-after/opening.json",
+                                                                              "x-opening-compare.txt")}
+        pathlib.Path.write_text = half
+        try:
+            for name, target in (("x-after/log.json", "log.json"), ("x-after/opening.json", "opening.json"),
+                                 ("x-opening-compare.txt", "x-opening-compare.txt")):
+                breaks["name"] = target
+                try:
+                    if target == "x-opening-compare.txt":
+                        make_short.compare_openings(before, root / "x-after", review_root=root)
+                    else:
+                        run(f"broken-{target}")
+                    errors[name] = "no error"
+                except OSError as e:
+                    errors[name] = str(e)
+                breaks["name"] = None
+                text = (root / name).read_text(encoding="utf-8")
+                if name in whole:
+                    kept[name] = text == whole[name]
+                else:                    # the render's own log.json, whole, without make_short's payoff_first
+                    try:
+                        kept[name] = "payoff_first" not in json.loads(text)
+                    except ValueError as e:
+                        kept[name] = f"half a file: {e}"
+        finally:
+            pathlib.Path.write_text = real_write
+    return (all(e == "the disk is full" for e in errors.values()) and len(errors) == 3
+            and all(v is True for v in kept.values())), (errors, kept)
+
+
+@check
+def gr6_the_last_shot_check_matches_whole_paths_and_both_halves_of_a_compare():
+    """GR#6 (Gemini, Nov 30): the check that the last shot doesn't show the flash's seconds again matched the payoff's
+    file name as a piece of the log's text (another recording whose name ends the same matched), and for a compare it
+    read only the top card's start (the bottom card showing the payoff passed). It now compares whole paths, and a
+    compare's two cards each"""
+    other = f"input/Grand Theft Auto {GAME_STEM}.mp4"         # its name ends with the payoff's file name
+    lookalike = payoff_visuals()
+    lookalike[-1] = dict(lookalike[-1], seconds=1.5)
+    lookalike.append({"line": 7, "source": f"{other}@0:15.0", "source_start_s": 15.0, "seconds": 1.5, "start_s": 34.5})
+    compare = payoff_visuals()
+    compare[-1] = dict(compare[-1], seconds=1.5)
+    compare.append({"line": 7, "source": f"compare: {GATOR.split('/')[-1]} / {Path(GAME).name}", "kind": "compare",
+                    "source_start_s": None, "seconds": 1.5, "start_s": 34.5,
+                    "halves": [{"source": f"rockstar/{GATOR}", "start_s": None},
+                               {"source": f"{GAME}@0:15.0", "start_s": 15.0}]})
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / "look" / "gta" / other).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(gameplay_video(t / "seed"), t / "look" / "gta" / other)
+        look = gameplay_run(t / "look", script=payoff_script(), visuals=lookalike, log_extra={"word_times": WORDS})
+        comp = gameplay_run(t / "comp", script=payoff_script(), visuals=compare, log_extra={"word_times": WORDS})
+    return (not any("last shot" in r for r in look["why"].split("; ")) and not comp["ready"]
+            and "last shot" in comp["why"]), (look["why"], comp["why"])
+
+
+@check
+def a_compares_bottom_card_counts_as_on_screen():
+    """Found re-rendering the cops Short for GR#11 (Nov 30): a compare's bottom picture was looked for at the top card's
+    start, so it "never got on screen" and the Short was NOT READY (hud_2icons.mp4, in the first cops review render
+    too). With each card's start in the log ("halves", GR#6), both cards count"""
+    pick = {"line": 3, "shot": 3, "file": None, "path": "shorts/_samples/x/bottom.mp4", "at": "1.0"}
+    top = {"line": 3, "shot": 3, "file": None, "path": "shorts/_samples/x/top.mp4", "at": "3.0"}
+    halves = [{"source": "shorts/_samples/x/top.mp4@3.0", "start_s": 3.0},
+              {"source": "shorts/_samples/x/bottom.mp4@1.0", "start_s": 1.0}]
+    visual = {"line": 3, "source": "compare: top.mp4 / bottom.mp4", "source_start_s": 3.0, "seconds": 2.0, "halves": halves}
+    wrong = dict(visual, halves=[halves[0], dict(halves[1], start_s=4.0)])
+    return (make_short.pick_visuals(pick, [visual]) == [visual] and make_short.pick_visuals(top, [visual]) == [visual]
+            and make_short.pick_visuals(pick, [wrong]) == []), (make_short.pick_visuals(pick, [visual]),)
+
+
+@check
+def gr7_a_hook_line_with_no_shots_is_a_script_problem_not_a_crash():
+    """GR#7 (Gemini, Nov 30): with a payoff marked, the flash goes first in line 1's shots; a line 1 with no "beats" (or
+    "beats": null) crashed check_script with a KeyError or TypeError instead of saying what is wrong. It is now a problem
+    with the script, before anything renders"""
+    gone, null = payoff_script(), payoff_script()
+    del gone["lines"][0]["beats"]
+    null["lines"][0]["beats"] = None
+    got = {}
+    for case, script in (("no beats", gone), ("null", null)):
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                run = short_run(Path(tmp), script)
+                got[case] = run["error"] or "RENDERED"
+            except Exception as e:                  # a crash, not a ShortError
+                got[case] = f"CRASH {type(e).__name__}: {e}"
+    return all(v.startswith("the script needs fixing") and "line 1" in v for v in got.values()), got
+
+
+def gameplay_video(tmp):
+    """The tiny made-up recording gameplay_run uses, made in tmp."""
+    video = Path(tmp) / "v.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    if not video.is_file():
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x36:d=20:r=5", "-c:v", "libx264",
+                        "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)], check=True)
+    return video
+
+
+@check
+def gr11_a_cut_of_a_recording_is_checked_as_that_recording():
+    """GR#11 (Gemini, Nov 30): a clip cut from a recording (shorts/_samples/heat-zoom/hud_stars_go.mp4) was lock-checked
+    under its own name, which no lock ever names, so posted footage in it passed; and its safety question was asked about
+    "GTA V" (its name has no "VI_"). A cut is now checked as the recording it was cut from, at those seconds, from the
+    _sources.json beside it ({"<file>": {"recording": "<stem>", "from_s": <second>}}); a cut with no such line is NOT
+    READY (its locks can't be checked). And a payoff that is a 16:9 card flashes as that card, not cropped to the middle
+    of the frame (the cops Short's stars sit at the right and were cut off)"""
+    cut = "shorts/_samples/heat/cut.mp4"
+    asked = []
+
+    def ask(game):
+        asked.append(game)
+        return GameChecker()
+    visuals = [{"line": 1, "source": f"{cut}@1.0", "source_start_s": 1.0, "seconds": 1.6, "start_s": 0.0},
+               {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 1.6},
+               {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+    script = short_script()
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": cut, "at": "1.0"}
+    used = {"shorts": [{"name": "old", "spans": [[GAME_STEM, 6.5, 7.0]], "status": "posted"}]}
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        for case in ("mapped", "unmapped"):
+            (t / case / "gta" / cut).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(gameplay_video(t / "seed"), t / case / "gta" / cut)
+            if case == "mapped":
+                (t / case / "gta" / cut).with_name("_sources.json").write_text(
+                    json.dumps({"cut.mp4": {"recording": GAME_STEM, "from_s": 5.0}}), encoding="utf-8")
+            runs[case] = gameplay_run(t / case, script=script, visuals=visuals, used=used, checker=ask)
+        card_payoff = payoff_script({"beat": "card", "file": GAME, "at": "0:12.0", "payoff_at": "0:14.5",
+                                     "card_aspect": "16:9", "payoff": True})
+        flash_run = gameplay_run(t / "flash", script=card_payoff, visuals=payoff_visuals(),
+                                 log_extra={"word_times": WORDS})
+    flash = flash_run["rendered"][0]["lines"][0]["beats"][0] if flash_run["rendered"] else {}
+    mapped, unmapped = runs["mapped"], runs["unmapped"]
+    return (not mapped["ready"] and "posted or rejected" in mapped["why"] and "0:06" in mapped["why"]
+            and [GAME_STEM, 6.0, 7.6] not in ((mapped["used"] or {}).get("shorts") or [{}])[0].get("spans", [])
+            and not unmapped["ready"] and "_sources.json" in unmapped["why"]
+            and asked and set(asked) == {"GTA 6"}
+            and flash.get("beat") == "card" and flash.get("card_aspect") == "16:9" and flash.get("seconds") == 2.0), (
+        mapped["why"], unmapped["why"], asked, flash)
+
+
+COMPARE = {"line": 3, "kind": "compare", "source": f"compare: {Path(GATOR).name} / {Path(GAME).name}",
+           "source_start_s": None, "seconds": 2.0, "start_s": 10.0,
+           "halves": [{"source": f"rockstar/{GATOR}", "start_s": None}, {"source": f"{GAME}@0:15.0", "start_s": 15.0}]}
+
+
+def compare_run(tmp, compare=COMPARE, **more):
+    """gameplay_run with line 3's shot a compare: a Rockstar picture on top, the owner's recording at 0:15 below (the
+    recording is line 1's too)."""
+    script = short_script()
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": GAME, "at": "0:10.0"}
+    script["lines"][2]["beats"] = [{"beat": "compare", "top": {"file": "rockstar/" + GATOR},
+                                    "bottom": {"file": GAME, "at": "0:15.0"}}]
+    visuals = [{"line": 1, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.6, "start_s": 0.0},
+               {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 1.6},
+               dict(compare),
+               {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+    return gameplay_run(tmp, script=script, visuals=visuals, **more)
+
+
+@check
+def r2_2_a_compares_cards_are_checked_like_every_other_piece_of_footage():
+    """R2#2 (Gemini's second review, Nov 30): footage_short.shown_spans looked for each file's name in a log entry's
+    "source" and "behind", and a compare's "source" names its files without their folders ("compare: a.jpg / b.mp4"), so
+    its cards were never found. make_short then asked only that each FILE was found somewhere: a recording also shown in
+    another shot passed, the compare's own seconds (posted footage here) were never checked, and the Short was READY.
+    Every piece is now found by its whole path, each card of a compare by "halves"; a piece whose seconds the log doesn't
+    give is NOT READY; a READY Short records the cards' seconds too"""
+    unplaced = dict(COMPARE, halves=[COMPARE["halves"][0], dict(COMPARE["halves"][1], start_s=None)])
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        posted = compare_run(t / "posted", used={"shorts": [{"name": "old", "spans": [[GAME_STEM, 15.5, 16.0]],
+                                                             "status": "posted"}]})
+        blind = compare_run(t / "blind", compare=unplaced)
+        good = compare_run(t / "good")
+    mine = [e for e in (good["used"] or {}).get("shorts", []) if good["out"] and e["name"] == good["out"].name]
+    return (not posted["ready"] and "posted or rejected" in posted["why"] and "0:15" in posted["why"]
+            and not blind["ready"] and "which seconds" in blind["why"]
+            and good["ready"] and mine and [GAME_STEM, 15.0, 17.0] in mine[0]["spans"]), (
+        posted["why"], blind["why"], good["ready"], good["why"], mine)
+
+
+@check
+def gr12_compare_writes_only_inside_the_review_folder():
+    """GR#12 (Gemini, Nov 30): `make_short.py --compare BEFORE AFTER` took any two folders and wrote its text next to the
+    second, so it could write anywhere. Both must now be inside C:\\AI\\gta\\review (as --review's folder must), read with
+    their real paths (".." doesn't get out)"""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        root = t / "review"
+        for folder in (root / "x-before", root / "x-after", t / "elsewhere-after"):
+            folder.mkdir(parents=True)
+            (folder / "log.json").write_text(json.dumps({"visuals": payoff_visuals(), "word_times": WORDS}), encoding="utf-8")
+            (folder / "opening.json").write_text(json.dumps({"payoff_first": {"file": GAME, "at_s": 14.5}}),
+                                                 encoding="utf-8")
+        got = {}
+        for case, (a, b) in {"inside": (root / "x-before", root / "x-after"),
+                             "outside": (root / "x-before", t / "elsewhere-after"),
+                             "dotdot": (root / "x-before", root / ".." / "elsewhere-after")}.items():
+            try:
+                make_short.compare_openings(a, b, review_root=root)
+                got[case] = "written"
+            except make_short.ShortError as e:
+                got[case] = str(e)
+        stray = (t / "elsewhere-opening-compare.txt").exists()
+    return (got["inside"] == "written" and "only inside" in got["outside"] and "only inside" in got["dotdot"]
+            and not stray), got
+
+
+@check
+def d1_an_info_short_may_say_its_result_in_the_hook():
+    """D1 (the owner, Nov 30): an info Short opens on its result (payoff first) and may say it in the hook line: nothing in
+    make_short.py refuses a result word there ("the stars vanish", "+11%"). A guard: make_short never ran the result-word
+    rule, so this passes on the old code too; the rule's own scope is checked in editortest"""
+    script = payoff_script()
+    script["lines"][0]["say"] = "The cops gave up and the stars vanish. Here is how that happens."
+    with tempfile.TemporaryDirectory() as tmp:
+        run = gameplay_run(Path(tmp), script=script, visuals=payoff_visuals(), log_extra={"word_times": WORDS})
+    return run["ready"] and "result" not in run["why"].lower(), (run["error"], run["why"])
+
+
+@check
+def d2_a_script_that_ends_on_the_payoff_gets_its_closing_shot_from_the_tool():
+    """D2 (the owner, Nov 30): with no loop ending, a Short whose last shot is the payoff runs payoff into payoff on the
+    loop, and the script had to add a closing shot itself (a payoff as the last shot was refused; the gym's last shot,
+    18:28.6, is the notice itself and was NOT READY). Now the tool adds it: 1.5 s (closing_s, 1.0-2.0) of the same
+    recording, running on from where the last shot stops and never inside the flash's seconds. It is checked after the
+    render like any shot (locks, index, safety), and it is NOT READY only when there is no such shot: the recording runs
+    out under it. A script that already ends on another shot gets nothing added"""
+    marked = payoff_script()
+    marked["lines"][-1]["beats"] = [dict(PAYOFF_BEAT)]
+    marked["lines"][5]["beats"] = [{"beat": "card", "card": "WAIT"}]
+    gym = payoff_script()
+    gym["lines"][-1]["beats"] = [{"beat": "full", "file": GAME, "at": "0:14.5", "focus": 0.88}]
+    base = payoff_visuals()[:3] + [{"line": 6, "source": "card:WAIT", "behind": None, "seconds": 2.0, "start_s": 28.0}]
+    marked_log = base + [{"line": 7, "source": f"{GAME}@0:12.0", "source_start_s": 12.0, "seconds": 1.5, "start_s": 33.0},
+                         {"line": 7, "source": f"{GAME}@16.500", "source_start_s": 16.5, "seconds": 1.5, "start_s": 34.5,
+                          "fill": "play"}]
+    gym_log = payoff_visuals()[:4] + [
+        {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 2.0, "start_s": 33.0},
+        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.5, "start_s": 35.0,
+         "fill": "play"}]
+    ran_out = [dict(v) for v in gym_log]
+    ran_out[-1].update(source_start_s=19.0, fill="hold")
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        for case, script, visuals in (("marked", marked, marked_log), ("gym", gym, gym_log), ("ran out", gym, ran_out),
+                                      ("plain", payoff_script(), payoff_visuals())):
+            runs[case] = gameplay_run(t / case.replace(" ", "_"), script=script, visuals=visuals,
+                                      log_extra={"word_times": WORDS})
+            if runs[case]["out"]:
+                runs[case]["note"] = json.loads((runs[case]["out"] / "log.json").read_text(encoding="utf-8")).get(
+                    "payoff_first", {})
+    last = lambda run: run["rendered"][0]["lines"][-1]["beats"] if run["rendered"] else []
+    closing = {"beat": "full", "file": GAME, "at": "16.500", "follows": True, "seconds": 1.5,
+               "min_seconds": 1.0}                    # R2#3: it may give back time down to 1.0 s
+    return (runs["marked"]["ready"] and last(runs["marked"])[-1] == closing
+            and runs["gym"]["ready"] and last(runs["gym"])[-1] == dict(closing, focus=0.88)
+            and runs["gym"]["note"].get("closing", {}).get("shown_from_s") == 16.5
+            and [GAME_STEM, 16.5, 18.0] in [e for e in (runs["gym"]["used"] or {}).get("shorts", [])
+                                            if e["name"] == runs["gym"]["out"].name][0]["spans"]
+            and not runs["ran out"]["ready"] and "no closing shot" in runs["ran out"]["why"]
+            and runs["plain"]["ready"] and len(last(runs["plain"])) == 1 and "closing" not in runs["plain"]["note"]), (
+        {k: (r["ready"], r["error"], r["why"], last(r)[-1:]) for k, r in runs.items()})
+
+
+@check
+def r2_3_the_closing_shot_never_takes_the_last_lines_own_shots_off_screen():
+    """R2#3 (Gemini's second review, Nov 30): D2's closing shot is a fixed 1.5 s, and explainer.py gives a fixed shot its
+    frames first, so a short last line left its own shots none and they were dropped: here the shot of the result (0:14.5,
+    the gym's notice) never got on screen at the end. It still said READY: the pick check took the opening flash (line 1,
+    the same file from the same second) as that shot. A pick is now only its own line's shots (a picture blurred behind
+    another line's card still counts), every shot of the last line must get on screen, and the closing shot may give
+    back time down to 1.0 s ("min_seconds") so they do"""
+    gym = payoff_script()
+    gym["lines"][-1]["beats"] = [{"beat": "full", "file": GAME, "at": "0:14.5", "focus": 0.88}]
+    starved = payoff_visuals()[:4] + [
+        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.5, "start_s": 33.0,
+         "fill": "play"}]
+    fits = payoff_visuals()[:4] + [
+        {"line": 7, "source": f"{GAME}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 0.5, "start_s": 33.0},
+        {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.0, "start_s": 33.5,
+         "fill": "play"}]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        bad = gameplay_run(t / "starved", script=gym, visuals=starved, log_extra={"word_times": WORDS})
+        good = gameplay_run(t / "fits", script=gym, visuals=fits, log_extra={"word_times": WORDS})
+    closing = good["rendered"][0]["lines"][-1]["beats"][-1] if good["rendered"] else {}
+    return (not bad["ready"] and "never gets on screen" in bad["why"] and "last line" in bad["why"]
+            and good["ready"] and closing.get("seconds") == 1.5 and closing.get("min_seconds") == 1.0), (
+        bad["why"], good["why"], closing)
+
+
+@check
+def r2_8_only_a_file_in_input_is_a_recording_and_a_cut_must_name_one_plainly():
+    """R2#8 (Gemini's second review, Nov 30): footage_origin failed open. Any file whose name ends in _<14 digits> (a saved
+    clip in marked\\, a cut someone named that way), or any file in a folder called "input" anywhere, was taken as a whole
+    recording from 0.0 s, so a clip's seconds were checked as the recording's first seconds. And _sources.json's
+    "recording" was used as written: with ".webm" or a folder in it, or a negative or NaN "from_s", every lock check
+    missed. Now only a file directly in root's input folder is a recording (any spelling of that folder); "recording" is
+    a file name in input (".webm" and the like are taken off; a folder or ".." is refused) and "from_s" a real second
+    from 0 up. Anything else is NOT READY, as a cut that isn't listed"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "gta"
+        side = root / "shorts" / "_samples" / "x"
+        side.mkdir(parents=True)
+        (side / "_sources.json").write_text(json.dumps({
+            "ext.mp4": {"recording": f"{GAME_STEM}.webm", "from_s": 5.0},
+            "path.mp4": {"recording": f"input/{GAME_STEM}", "from_s": 5.0},
+            "back.mp4": {"recording": f"..\\{GAME_STEM}", "from_s": 5.0},
+            "neg.mp4": {"recording": GAME_STEM, "from_s": -2.0},
+            "nan.mp4": {"recording": GAME_STEM, "from_s": float("nan")},
+            "good.mp4": {"recording": GAME_STEM, "from_s": 5.0}}), encoding="utf-8")
+        origin = lambda f: make_short.footage_origin(f, root)
+        got = {"input": origin(f"input/{GAME_STEM}.mp4"), "input, whole path": origin(str(root / "input" / f"{GAME_STEM}.mp4")),
+               "Input": origin(f"Input\\{GAME_STEM}.mp4"), "a stamped clip in marked": origin(f"marked/{GAME_STEM}.mp4"),
+               "another input folder": origin("shorts/old/input/clip.mp4"),
+               **{k: origin(f"shorts/_samples/x/{k}.mp4") for k in ("ext", "path", "back", "neg", "nan", "good")}}
+    plain = (GAME_STEM, 0.0, None)
+    refused = ("a stamped clip in marked", "another input folder", "path", "back", "neg", "nan")
+    return (got["input"] == got["input, whole path"] == got["Input"] == plain
+            and got["ext"] == got["good"] == (GAME_STEM, 5.0, None)
+            and all(got[k][0] is None and got[k][1] is None and "_sources.json" in str(got[k][2]) for k in refused)), got
+
+
+@check
+def r2_13_the_closing_shot_knows_one_recording_spelled_two_ways():
+    """R2#13 (Gemini's second review, Nov 30): closing_shot compared the last shot's file with the payoff's without the
+    root the script's paths start from, so the same recording spelled "input/..." in one shot and as a whole path in
+    the other was two files: no closing shot was added, and the Short failed later (the last shot repeats the flash).
+    check_script now passes the root through, and the closing shot is added"""
+    with tempfile.TemporaryDirectory() as tmp:
+        whole = str(Path(tmp) / "gta" / GAME)                 # gameplay_run's root is <tmp>\\gta
+        gym = payoff_script()
+        gym["lines"][-1]["beats"] = [{"beat": "full", "file": whole, "at": "0:14.5", "focus": 0.88}]
+        visuals = payoff_visuals()[:4] + [
+            {"line": 7, "source": f"{whole}@0:14.5, focus 0.88", "source_start_s": 14.5, "seconds": 2.0, "start_s": 33.0},
+            {"line": 7, "source": f"{GAME}@16.500, focus 0.88", "source_start_s": 16.5, "seconds": 1.5, "start_s": 35.0,
+             "fill": "play"}]
+        run = gameplay_run(Path(tmp), script=gym, visuals=visuals, log_extra={"word_times": WORDS})
+    last = run["rendered"][0]["lines"][-1]["beats"][-1] if run["rendered"] else {}
+    return run["ready"] and last.get("follows") is True and last.get("at") == "16.500", (run["error"], run["why"], last)
+
+
+@check
+def r2_16_the_first_7_s_and_the_opening_numbers_see_every_piece_of_footage():
+    """R2#16 (Gemini's second review, Nov 30): the first-7-s blood/swearing check (first_stretches) and opening_numbers
+    found a recording in the log by a piece of its name in "source" alone: footage blurred behind a text card or on a
+    compare's card in the first 7 s was never asked about (blood there was only a flag, and the Short READY), and a file
+    whose name merely ends the same counted as the payoff. Both now read every piece (shown_pieces: halves and behind)
+    and match whole paths"""
+    behind = {"line": 1, "source": "card:19 NOV", "behind": f"{GAME}@0:15.0", "source_start_s": 15.0, "seconds": 2.0,
+              "start_s": 1.6}
+    card = {"line": 1, "source": f"compare: {Path(GATOR).name} / {Path(GAME).name}", "kind": "compare",
+            "source_start_s": None, "seconds": 2.0, "start_s": 1.6,
+            "halves": [{"source": f"rockstar/{GATOR}", "start_s": None}, {"source": f"{GAME}@0:15.0", "start_s": 15.0}]}
+    rest = [{"line": 2, "source": f"rockstar/{DEER}", "behind": None, "seconds": 2.0, "start_s": 3.6},
+            {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+    first = {"line": 1, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.6, "start_s": 0.0}
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for case, piece in (("behind a card", behind), ("a compare's card", card)):
+            runs[case] = gameplay_run(Path(tmp) / case.replace(" ", "_").replace("'", ""), visuals=[first, piece, *rest],
+                                      checker=GameChecker({15.5: {"blood_or_gore": True}}))
+    lookalike = {"line": 1, "source": f"input/x{Path(GAME).name}@14.0", "source_start_s": 14.0, "seconds": 2.0,
+                 "start_s": 1.0}
+    on_card = dict(card, start_s=3.0, halves=[card["halves"][0], {"source": f"{GAME}@14.0", "start_s": 14.0}])
+    numbers = make_short.opening_numbers(Path("-"), {"visuals": [lookalike, on_card]}, GAME, 14.5)
+    return (all(not r["ready"] and "first 7 s" in r["why"] for r in runs.values())
+            and numbers["payoff_on_screen_s"] == 3.5), ({k: r["why"] for k, r in runs.items()}, numbers)
 
 
 def main():

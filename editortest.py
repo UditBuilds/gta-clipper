@@ -809,6 +809,39 @@ def a_hook_title_or_open_card_that_tells_the_result_is_refused():
             and has(title, "title:") and has(card, "open card:") and not problems_of(short()))
 
 
+
+@check
+def d1_an_info_short_may_tell_its_result_and_a_stunt_short_still_may_not():
+    """D1 (the owner, Nov 30): "hooks never reveal the result" holds for meme and stunt Shorts only. An info Short opens on
+    its result (payoff first) and may say it ("the stars vanish", "Strength Workout +11%"). In code the rule lived in
+    cutplan.hook_text_problems, which /launch ran on every Short; a /launch topic Short (a moment with a "topic": an info
+    Short with the footage as proof) is now exempt from the result words, and an action Short, or a narrated one about
+    a moment with no topic (a crash told by the voice), is still refused. The open card's word count holds for all"""
+    told = dict(hooks=["Watch this crash", "This GTA 6 motorbike ride ends BADLY", "x"],
+                title="The black SUV crashes in GTA 6", open_card="He dies")
+    info = dict(moment(), type="narrated", topic={"id": "wanted-stars", "shot": "x", "why": "made up", "at_s": 20.0})
+    narrated = dict(moment(), type="narrated")
+    stunt, info_p, narr_p = (problems_of(short(**told), m) for m in (moment(), info, narrated))
+    long_card = problems_of(short(open_card="one two three four five six"), info)
+    result = lambda ps: [p for p in ps if "tells the result" in p]
+    return (len(result(stunt)) == 3 and not result(info_p) and len(result(narr_p)) == 3
+            and has(long_card, "open card:") and has(long_card, "6 words")), (result(stunt), result(info_p), result(narr_p))
+
+@check
+def r2_7_only_a_narrated_short_with_a_topic_may_tell_its_result():
+    """R2#7 (Gemini's second review, Nov 30): D1's exemption asked only whether the moment had a topic, so a /launch
+    action Short whose moment has a topic (launch.py keeps a topic on an action moment when narrated doesn't fit) told
+    its result in the hook, title and open card unchecked. Only a narrated Short with a topic (an info Short, the footage
+    as proof) is exempt now; an action Short is spoiler-checked with or without a topic"""
+    told = dict(hooks=["Watch this crash", "This GTA 6 motorbike ride ends BADLY", "x"],
+                title="The black SUV crashes in GTA 6", open_card="He dies")
+    topic = {"id": "wanted-stars", "shot": "x", "why": "made up", "at_s": 20.0}
+    action = problems_of(short(**told), dict(moment(), type="action", topic=topic))
+    info = problems_of(short(**told), dict(moment(), type="narrated", topic=topic))
+    result = lambda ps: [p for p in ps if "tells the result" in p]
+    return len(result(action)) == 3 and not result(info), (result(action), result(info))
+
+
 def suv_moment(at=13.0, to=14.5, extra=()):
     m = moment()
     m["evidence"] = m["evidence"] + [{"id": "E3", "kind": "seen", "value": "A black SUV waits at the lights.",

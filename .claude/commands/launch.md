@@ -112,7 +112,9 @@ blurry first frame, a slow AI-sounding voice). Code refuses what breaks them (cu
      lead-in is trimmed). If the first frame moves later (rule 3), line 1 moves with it.
    - **The spoken hook (line 1) has ended by 3.5 s; line 2 starts by 4.0 s.** In an action Short both come before the
      payoff (which starts 1.5 s in at the earliest and has no voice over it): plan the setup shot for that.
-   - **No hook, title or open card tells the result**: "ends badly", "crashes", "dies", "explodes", "gets busted",
+   - **No hook, title or open card tells the result** (action Shorts, and narrated ones about a moment with no topic;
+     since Nov 30 a topic Short, an info Short, may tell its result, and cutplan.py lets it): "ends badly", "crashes",
+     "dies", "explodes", "gets busted",
      "wiped out", "fails", "survives", "doesn't make it", "blows up", "gets away" ... are refused. Name what to watch,
      or ask: a question may ("Can you survive jumping off this bridge in GTA 6?"). "Watch this crash" names a thing
      to watch and is fine. This holds for all 3 hooks, since `--hook N` can use any of them.

@@ -1280,6 +1280,87 @@ is that kind of Short, as a separate mode: /launch and the narrated Shorts don't
 
 The rules with their functions, the Nov 27 candidates and the samples are in [docs/meme-shorts.md](meme-shorts.md).
 
+## Marked-mode fixes and payoff-first info Shorts (Nov 30)
+
+Gemini's whole-repo review of Nov 29 made two claims this session handled. Each was checked in the code first; each fix
+came after a check that failed on the code before it.
+
+- **Marked mode G#6 (dates): confirmed.** A time after midnight under the evening's date line was read as the date
+  line's own day. So "00:40" under "2026-11-29" was cut from the night before whenever that night's recording was in
+  `input`, silently.
+  - Now a time from 00:00 to 05:59 can be either day; after an afternoon or evening line in the same block, it is the
+    next day.
+  - A date line written above a waiting mark is used by the next run (before, the first guess was kept for good).
+- **G#7 (am/pm): partly.** The parsing was right ("1:15 pm", "1:15pm", "13:15", "12:05 am" and "12:30 pm" all read
+  correctly). The bug was the bare time: "1:15" was cut from whichever reading had a recording first, even when both
+  had one. Now a mark is placed only when exactly one reading has a recording and no other reading is after the newest
+  recording. Two with a recording is "unsure", listed for the owner; one with another still to come waits.
+- **G#8 (failed clips): confirmed.**
+  - An unreadable saved clip or input recording ended the whole run (a KeyError).
+  - Any render error outside a few kinds ended it too, leaving `short.mp4`.
+  - A run stopped mid-render made the moment again in a new folder.
+  - A clip copied again (a new size) was made twice.
+  - A half-copied clip was cut from whatever part was there.
+  - Now each is listed and retried, the folder is in the record before the render, clips are keyed by name, and a decode
+    that stops short of its window is refused.
+- **Payoff first (claim b: confirmed on the posted files).** The gym, robbery and cops Shorts show their payoff 23.8-30.4
+  s in, and their first second is alive only by the voice. `make_short.py` now opens a Short whose payoff shot is marked
+  on 2 s of it, with the hook spoken over it. There is no loop ending, and the last shot can't repeat the payoff.
+  - A script with no payoff keeps the old opening and says so: twice in the output, and in log.json.
+  - `--review` renders write only inside `C:\AI\gta\review` and record nothing.
+  - The before/after re-renders of posted Shorts were not made: their footage is in `C:\AI\gta\input`, which this session
+    was told not to read. `C:\AI\gta\review\2026-11-30\payoff-first\run.ps1` makes them.
+  - Details and numbers: [docs/payoff-first.md](payoff-first.md). The marks.txt rules: [docs/meme-shorts.md](meme-shorts.md).
+
+## A review of the review: Gemini on PR 45, the owner's D1/D2, the PS5 import (Nov 30, evening)
+
+- **Gemini's read-only review of PR 45** said "not safe to merge". Of the 12 claims the owner picked, 11 were confirmed
+  and fixed, each after a check that failed on the old code. GR#2 was taken only partly: the fix it proposed would have
+  brought back the morning's G#6 bug (a mark cut from the night before), so a date on the line itself pins the day
+  instead, and the owner decides. Details: [docs/fixes-2026-11-30.md](fixes-2026-11-30.md).
+- **Two of its findings were the kind that only show on real data:**
+  - a clip cut from a recording was lock-checked under its own name, so posted footage in it passed;
+  - the cops Short's opening flash cropped a 16:9 close-up to the middle, so the result (its stars, at the right) was
+    off screen.
+  - Re-rendering the cops Short confirmed both fixes and found a third false NOT READY: a compare's bottom card was
+    read at the top card's start.
+- **D1:** "hooks never reveal the result" now holds for meme and stunt Shorts only.
+- **D2:** a payoff-first Short that ends on the payoff gets its closing shot from the tool, running on from the last
+  shot. On the gym the 3.5 s last shot became 2.0 s plus a 1.5 s closing shot.
+- **`import_ps5.py`:** sorts the PS5 stick's files by a rule read off the real files. None of the 11 lay inside another,
+  and 5 were exactly 3, 5, 15, 15 and 30 minutes long, a length no recording in `input` had. Those go to an unsure
+  folder for the owner, never guessed.
+- **The gym Short** was posted but in neither record. It is now locked, through `bank.py posted`.
+
+## A second Gemini review of PR 45 (Nov 30, night)
+
+- **A second read-only review of 7bf88fb..1171f6a** said "not safe to merge" again. All 14 claims the owner picked
+  (R2#1-#13 and #16) were confirmed in the code; none was refuted. Each got a check that failed on the old code before
+  its fix. Details, with each old-code failure: [docs/fixes-2026-11-30b.md](fixes-2026-11-30b.md).
+- **The theme: the first fixes' own seams.** GR#6 and GR#11 added compare halves, cuts of recordings and
+  `_sources.json`. Most of these findings are places that didn't read them yet:
+  - posting locked a cut under its own name and skipped a compare's cards (R2#1);
+  - the safety and lock checks never found a compare's cards (R2#2), nor footage behind a card in the first 7 s (R2#16);
+  - a `_sources.json` line with ".webm" in it, or a stamped clip outside `input`, failed open (R2#8);
+  - the closing shot of D2 could take the last line's own shots off screen while the flash stood in for them (R2#3).
+  The fixes share one reader: `make_short.shown_sources` gives every piece of footage a log entry put on screen (its
+  own, behind a card, each card of a compare) in the log's own spelling. Matching goes through the normalised path,
+  never the lower-cased one as a name.
+- **Three checks from the first round couldn't fail (R2#10).** They broke writes to a file's final name, but the fix
+  writes `<name>.tmp` first. Each now breaks the temp write and asserts the earlier whole file survives. Each was shown
+  to fail when `index.write_text` is swapped back to an in-place write.
+- **The PS5 import (R2#4-#6):**
+  - two files with one name are listed and never copied;
+  - a file still being written into the folder waits (10 s stable, and its picture decodes near its end);
+  - one file's error doesn't stop the rest;
+  - a file inside another is a clip only at a saved length, and a "Save recent gameplay" length is always unsure.
+  - A lone 15 s or 60 s file is now unsure too, from the owner's note that the PS5 saves 30 s clips. That is a call
+    made in this session, written in the doc.
+- **Tests:** 15 new checks, and 3 repaired. On the laptop: `--full` 715/715 PASS (9.6 min), `--quick` 656/656, `--ci`
+  638/638. The cops and gym re-renders (review only) still open on the payoff at 0.0 s (it was at 30.43 s and 23.83 s
+  before). The gym still gets its 1.5 s closing shot, and both are NOT READY for the same posted-footage reasons as
+  before.
+
 ## Tests (PR 31, Nov 23)
 
 ```powershell
@@ -1301,6 +1382,7 @@ The rules with their functions, the Nov 27 candidates and the samples are in [do
 | the night of Nov 28: `--ci`, on GitHub's Windows machine | not run that night (597 as GitHub ran it on 6a85d70) | 3.9 min |
 | Nov 29, the review fixes (PR 43): `--full` / `--quick` / `--ci` | 723 / 643 / 625 | 10.0 / 3.1 / - min |
 | Nov 29, after the archive (67 checks of archived code retired, docs/archive.md): `--full` / `--quick` / `--ci` | 657 / 599 / 581 | 7.9 / 2.7 / 2.6 min (all three on the laptop) |
+| Nov 30, marked-mode fixes and payoff first (memetest +6, shorttest +9, explainertest +2): `--full` / `--quick` / `--ci` | 674 / 615 / 597 | 8.4 / 2.8 / 2.6 min (all three on the laptop) |
 
 Counts per suite as they were by Nov 27 (PR 39); on Nov 29 hooktest, storytest, spreadtest, topictest and launchtest
 lost the checks of the code archived that day (docs/archive.md); run_tests.py's `SUITES` has the counts now.
