@@ -19,9 +19,10 @@ length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15, 30 or 60 min ("S
     inside another at any other length it is unsure (R2#6, Nov 30: any length was a clip);
   - a file exactly 30 s long is a clip: the owner's PS5 saves 30 s clips (set on Nov 30). A lone 15 s or 60 s file is
     unsure (R2#6: they were clips, and a manual recording of that length would have gone to marked);
-  - a file exactly 3, 5, 15, 30 or 60 min long is unsure, even when another file lies inside its time (R2#6: then it was
-    a recording): "Save recent gameplay" makes those lengths, and so can a recording that stops at its limit. On Nov 30,
-    5 of the 11 were (3:00, 5:00, 15:00, 15:00, 30:00), and none of the 33 recordings in input;
+  - a file exactly 3, 5, 15, 30 or 60 min long is a clip, even when another file lies inside its time: the owner's "Save
+    recent gameplay" saves, taken right after a funny moment (Dec 1, the owner; from R2#6 to then it was unsure, and
+    before R2#6 a recording when it held another file). On Nov 30, 5 of the 11 were (3:00, 5:00, 15:00, 15:00, 30:00),
+    and none of the 33 recordings in input;
   - a file that holds another file's time is a recording;
   - any other file up to 61 s is unsure (a short recording, or a clip of a part-full buffer);
   - any other file is a recording (the 33 in input are 0:40-29:14, none a whole number of minutes).
@@ -57,7 +58,7 @@ TEMP_SUFFIX = ".importing"                                # a copy in progress; 
 STAMP = re.compile(r"_(\d{14})$")
 SHORT_SAVES_S = (15.0, 30.0, 60.0)                       # "Save short video clip" lengths
 CLIP_SAVE_S = 30.0                                        # the one the owner's PS5 saves (set on Nov 30): alone, a clip
-LONG_SAVES_S = (180.0, 300.0, 900.0, 1800.0, 3600.0)     # "Save recent gameplay" lengths (and recording limits?)
+LONG_SAVES_S = (180.0, 300.0, 900.0, 1800.0, 3600.0)     # "Save recent gameplay" lengths: clips (Dec 1)
 LENGTH_TOL_S = 0.5                                       # Nov 30: the saved lengths seen were 0.02-0.35 s short
 SHORT_MAX_S = 61.0
 INSIDE_SLACK_S = 1.0
@@ -206,8 +207,8 @@ def classify(new, known=()):
         outer, inner = inside(f), holds(f)
         short, long_ = nearest(d, SHORT_SAVES_S), nearest(d, LONG_SAVES_S)
         saved = short or long_
-        # R2#6 (Nov 30): inside another file is a clip only at a saved length; a "Save recent gameplay" length is unsure
-        # even when it holds another file; a lone file is a clip only at the owner's save length (30 s since Nov 30)
+        # R2#6 (Nov 30): inside another file is a clip only at a saved length; a lone file is a clip only at the owner's
+        # save length (30 s since Nov 30). Dec 1: a "Save recent gameplay" length is a clip, even when it holds another
         if outer and saved:
             out[key] = ("clip", f"its time ({span}) lies inside {outer['name']}'s and it is {d:.2f} s long, a saved "
                                 f"length ({hms(saved) if saved >= 60 else f'{saved:g} s'}): a clip saved while recording")
@@ -218,9 +219,10 @@ def classify(new, known=()):
             out[key] = ("clip", f"it is {d:.2f} s long, the \"Save short video clip\" length your PS5 saves "
                                 f"({CLIP_SAVE_S:g} s)")
         elif long_:
-            out[key] = ("unsure", f"it is {hms(d)} long ({d:.2f} s), a \"Save recent gameplay\" length"
-                        + (f", and {inner['name']} lies inside its time" if inner else ", and nothing overlaps its time "
-                           "to tell") + ": a saved clip, or a recording that stopped at its limit?")
+            # Dec 1 (the owner): these are their "Save recent gameplay" saves, taken right after a funny moment (until
+            # then unsure: a recording that stopped at its limit would be the same length)
+            out[key] = ("clip", f"it is {hms(d)} long ({d:.2f} s), a \"Save recent gameplay\" length: your save of what "
+                                "you just played" + (f" ({inner['name']} lies inside its time)" if inner else ""))
         elif inner:
             out[key] = ("recording", f"{inner['name']} lies inside its time ({span})")
         elif short:
