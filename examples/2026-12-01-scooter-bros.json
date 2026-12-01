@@ -30,7 +30,7 @@
         "own-scooter-bros-app-repair"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:44.3", "focus": 0.52}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:44.2", "focus": 0.55}
       ],
       "green": [
         "PHONE"
@@ -59,8 +59,8 @@
         "own-scooter-bros-app-repair"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:42.05", "focus": 0.36, "seconds": 1.6},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:45.4", "focus": 0.52}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:42.05", "focus": 0.16, "seconds": 1.75},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:45.32", "focus": 0.52}
       ],
       "green": [
         "SCOOTER BROS"
@@ -74,8 +74,8 @@
         "own-scooter-bros-delivered"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:47.95", "focus": 0.47, "seconds": 1.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:55.0", "focus": 0.52, "payoff": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:47.65", "focus": 0.47, "seconds": 1.3},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:55.0", "focus": 0.55, "payoff": true},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:57.75", "focus": 0.35, "seconds": 1.85}
       ],
       "green": [

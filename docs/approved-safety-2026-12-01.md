@@ -46,3 +46,31 @@ owner ever made one, would go to `input`. Docs: import_ps5.py's docstring, CLAUD
   had its lone 60:00 file (3600.2 s) as a clip in marked; it is a recording now. Nothing else in it changed.
 
 Counts: shorttest 79, importtest 11; `MINIMUM` quick 670, ci 659. `--quick` 670/670 PASS after this step.
+
+## The Short: "Your PHONE Fixes Wrecked Cars in GTA 6"
+
+Script `examples/2026-12-01-scooter-bros.json`, rendered with this branch's code into
+`C:\AI\gta\shorts\2026-12-01-your-phone-fixes-wrecked-cars-in-gta-6\` (`--folder-date 2026-12-01`): **READY**, 19.0 s,
+76 words, 12 shots (11 cuts, 5.8 per 10 s, longest 2.3 s). Not posted; `bank.py posted` not run.
+
+- **Facts.** Six own-footage facts, added unverified and confirmed by the owner (`facts.py confirm`):
+  own-scooter-bros-crash, -app-repair, -daily-credits, -delivered, -courier-kick-scooter, and own-car-is-a-95-cheetah
+  (not in the owner's list; added because "'95" in line 2 counts as a number).
+- **Lines.** The owner's five lines, plus "It was badly damaged." (line 2), "Just pick your car and hit repair." (line 3)
+  and "Right onto the highway." (line 4), the owner's choice ("confirmed + B"): the five lines alone are 15.2 s at 1.20,
+  under the 18 s floor. Whisper on short.mp4 heard all 76 words as written.
+- **Title.** "Your PHONE Fixes Wrecked Cars in GTA 6": the title rule needs one or two ALL CAPS words; the owner agreed.
+- **Opening.** Payoff first, 1.7 s of 2:55.0: the delivered '95 Cheetah on the highway, the courier beside it, Jason
+  running to it. The owner's "roof, then the delivered car" can't be done: payoff first makes the first shot the payoff.
+- **Shots** (file seconds of `_20261130131254`, Short seconds): flash 175.0-176.7 (0-1.7); phone home screen
+  164.2-165.4 (1.7-2.9); guardrail hit and flip 153.7-155.2, nose to roof 155.9-157.37, Jason crawls out of the wreck
+  159.45-160.68 (2.9-7.1); the game's tip "Use the Scooter Bros app ... repair your vehicle." 162.05-163.78 (focus 0.16,
+  so the whole tip is in the crop); home, splash, My Vehicles 165.32-167.59 (7.1-11.1); list, then "Repair 2 / 3,
+  Credits refresh daily." 167.65-168.95 (11.1-12.4, on screen at "repair credits every day"); the payoff again
+  175.0-177.03; Jason on the highway 177.75-179.62 (12.4-16.3); Jason looking down the road after the courier
+  179.85-180.98; the car catches up with the courier on his kick scooter 190.6-192.2 (16.3-19.03, the last shot).
+- **Flags** (safety.txt): six APPROVED index-label flags and three APPROVED "phone on screen" flags (this branch's fix a),
+  all inside the owner's approvals. No blocks: the safety question saw no menu, map, loading screen, gore or swearing
+  on any planned second, and nothing never-shown.
+- **Known nits.** Line 1's shot and line 3's second shot share 0.08 s of the static home screen (164.20-165.40 and
+  165.32-167.59). At the end the courier is medium-sized and clear (teal helmet, kick scooter), not close up.
