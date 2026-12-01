@@ -410,23 +410,24 @@ def r2_6_inside_another_is_a_clip_only_at_a_saved_length_and_a_saved_length_is_n
 
 @check
 def dec1_4_a_save_recent_gameplay_length_goes_to_marked_and_a_lone_15_or_60_s_file_stays_unsure():
-    """Dec 1 (the owner): a file of exactly 3, 5, 15, 30 or 60 minutes (within 0.5 s) is the owner's "Save recent
+    """Dec 1 (the owner): a file of exactly 3, 5, 15 or 30 minutes (within 0.5 s) is the owner's "Save recent
     gameplay" save, taken right after a funny moment: it is a clip and goes to marked, alone or holding another file's
     time (until Dec 1: import-unsure). A lone 15 s or 60 s file still goes to import-unsure, a lone 30 s file to marked as
-    before, and a file of any other length (20:00, 5:00.8) is a recording"""
+    before, and a file of any other length (20:00, 5:00.8) is a recording. 60:00 (Dec 1 b, the owner): a recording that
+    hit the 1-hour limit, no longer a clip (dec1b_b_...)"""
     files = {gta("20261201100300"): 179.98,            # alone, 3:00
              gta("20261201101000"): 299.65,            # alone, 4:59.65: 5 min within 0.5 s
              gta("20261201113000"): 899.7,             # 15:00, holds the next one
              gta("20261201112900"): 30.0,              # inside it, 30 s: a clip
              gta("20261201130000"): 1799.93,           # alone, 30:00
-             gta("20261201150000"): 3600.2,            # alone, 60:00
+             gta("20261201150000"): 3600.2,            # alone, 60:00: a recording since Dec 1 b
              gta("20261201160000"): 15.0,              # alone, 15 s: unsure
              gta("20261201170000"): 59.9,              # alone, 60 s: unsure
              gta("20261201180000"): 30.1,              # alone, 30 s: a clip
              gta("20261201190000"): 1200.0,            # 20:00: a recording
              gta("20261201200000"): 300.8}             # 5:00.8, not within 0.5 s of 5 min: a recording
     clips = {gta(s) for s in ("20261201100300", "20261201101000", "20261201113000", "20261201112900", "20261201130000",
-                              "20261201150000", "20261201180000")}
+                              "20261201180000")}
     with tempfile.TemporaryDirectory() as tmp:
         src = stick(tmp, files)
         s = import_ps5.run(src, root=Path(tmp) / "gta", **FAST, probe=lengths(files), free=lambda r: 100 * 1024 ** 3,
@@ -436,9 +437,39 @@ def dec1_4_a_save_recent_gameplay_length_goes_to_marked_and_a_lone_15_or_60_s_fi
     kind = {line.split(" (")[0]: k for k in ("clip", "recording", "unsure") for line in s[k]}
     why = {line.split(" (")[0]: line for k in ("clip", "recording", "unsure") for line in s[k]}
     want = {**{n: "clip" for n in clips}, gta("20261201160000"): "unsure", gta("20261201170000"): "unsure",
-            gta("20261201190000"): "recording", gta("20261201200000"): "recording"}
+            gta("20261201190000"): "recording", gta("20261201200000"): "recording", gta("20261201150000"): "recording"}
     return (kind == want and marked == sorted(clips) and "Save recent gameplay" in why[gta("20261201130000")]
             and gta("20261201112900") in why[gta("20261201113000")]), (kind, marked)
+
+
+@check
+def dec1b_b_a_60_minute_file_is_a_recording_that_hit_the_limit_and_3_to_30_minute_saves_stay_clips():
+    """Dec 1 b (the owner): a file of exactly 60:00 (within 0.5 s) is a Start New Recording that hit the PS5's 1-hour
+    limit: a recording, copied to input, alone or holding another file's time (from Dec 1 to then: a clip, to marked).
+    Files of exactly 3, 5, 15 and 30 minutes are still "Save recent gameplay" saves in marked, a clip inside the 60:00
+    recording is still a clip, and a lone 60 s file is still unsure"""
+    files = {gta("20261202100000"): 3599.8,            # alone, 60:00: a recording
+             gta("20261202120000"): 3600.3,            # 60:00, holds the next one: a recording
+             gta("20261202113000"): 30.0,              # inside it, 30 s: a clip
+             gta("20261202130300"): 180.1,             # 3:00: a clip
+             gta("20261202131000"): 299.7,             # 5:00: a clip
+             gta("20261202133000"): 900.2,             # 15:00: a clip
+             gta("20261202141000"): 1799.9,            # 30:00: a clip
+             gta("20261202150000"): 59.9}              # alone, 60 s: unsure
+    with tempfile.TemporaryDirectory() as tmp:
+        src = stick(tmp, files)
+        s = import_ps5.run(src, root=Path(tmp) / "gta", **FAST, probe=lengths(files), free=lambda r: 100 * 1024 ** 3,
+                           log=quiet)
+        listed = {k: sorted(p.name for p in (Path(tmp) / "gta" / k).iterdir()) if (Path(tmp) / "gta" / k).is_dir()
+                  else [] for k in ("input", "marked")}
+    kind = {line.split(" (")[0]: k for k in ("clip", "recording", "unsure") for line in s[k]}
+    why = {line.split(" (")[0]: line for k in ("clip", "recording", "unsure") for line in s[k]}
+    recordings = sorted([gta("20261202100000"), gta("20261202120000")])
+    clips = sorted(gta(x) for x in ("20261202113000", "20261202130300", "20261202131000", "20261202133000",
+                                    "20261202141000"))
+    want = {**{n: "recording" for n in recordings}, **{n: "clip" for n in clips}, gta("20261202150000"): "unsure"}
+    return (kind == want and listed == {"input": recordings, "marked": clips}
+            and all("1-hour" in why[n] for n in recordings)), (kind, listed, why)
 
 
 def main():

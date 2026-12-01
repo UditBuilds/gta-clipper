@@ -31,8 +31,9 @@ The menu names below were written from memory, not checked on a console: each st
 
 1. Right after the funny moment, press the **Create** button, choose **Save recent gameplay**, then **Save short video clip** and
    **the last 30 seconds**. **(check on your PS5)** Since R2#6 (Nov 30) only a lone 30 s file is taken as a short clip; a
-   15 s or 1 minute one goes to `import-unsure` for you to move. A "Save recent gameplay" save of 3, 5, 15, 30 or 60
-   minutes, right after the moment, goes to `marked` too (since Dec 1). The clip ends just after the moment; the tool
+   15 s or 1 minute one goes to `import-unsure` for you to move. A "Save recent gameplay" save of 3, 5, 15 or 30
+   minutes, right after the moment, goes to `marked` too (since Dec 1); a file of exactly 60:00 is a recording that hit
+   the 1-hour limit and goes to `input` (Dec 1 b). The clip ends just after the moment; the tool
    looks for the moment in the clip's last 25 s.
 2. After playing: open the **Media Gallery**, select the saved clips and recordings, **... > Copy to USB drive**. **(check
    on your PS5)**
@@ -74,14 +75,17 @@ already in `input`:
 
 So:
 
-A saved length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15, 30 or 60 min ("Save recent gameplay"), within
+A saved length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15 or 30 min ("Save recent gameplay"), within
 0.5 s. Since R2#6 (Nov 30, [fixes-2026-11-30b.md](fixes-2026-11-30b.md)) and Dec 1:
+
+0. a file exactly 60:00 long is a **recording** and goes to `input`: a Start New Recording that stopped at the PS5's
+   1-hour limit (Dec 1 b, the owner; from Dec 1 to then it was a clip in `marked`);
 
 1. a file whose time lies inside a longer file's time is a **clip** (saved while recording) when it is a saved length,
    and **unsure** at any other length (before: a clip at any length);
 2. a file 30 s long is a **clip**: the owner's PS5 saves 30 s clips since Nov 30. A lone 15 s or 60 s file is
    **unsure** (before: a clip, so a manual recording of that length went to `marked`);
-3. a file 3, 5, 15, 30 or 60 min long is a **clip** and goes to `marked`, even when another file lies inside its time:
+3. a file 3, 5, 15 or 30 min long is a **clip** and goes to `marked`, even when another file lies inside its time:
    the owner's "Save recent gameplay" saves, taken right after a funny moment (Dec 1, the owner; marked mode looks for
    the moment in its last 25 s). From R2#6 to Dec 1 it was **unsure** (a recording that stops at its limit would be the
    same length), and before R2#6 holding another file made it a recording. 3 min is in the list because a 3:00.0 file
