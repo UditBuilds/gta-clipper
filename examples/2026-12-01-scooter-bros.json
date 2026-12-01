@@ -46,8 +46,7 @@
       "say": "Open the Scooter Bros app, and they repair it for you.",
       "facts": ["own-scooter-bros-app-repair"],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:44.3", "focus": 0.55},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:45.55", "focus": 0.48}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:44.3", "focus": 0.52}
       ],
       "green": ["SCOOTER BROS"],
       "red": []
@@ -56,8 +55,7 @@
       "say": "It gives you a few repair credits every day, and the car comes right back to you.",
       "facts": ["own-scooter-bros-daily-credits", "own-scooter-bros-delivered"],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:46.95", "focus": 0.47, "seconds": 0.95},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:48.0", "focus": 0.48, "seconds": 0.95},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:46.95", "focus": 0.47, "seconds": 1.9},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261130131254.webm", "at": "2:55.0", "focus": 0.52, "payoff": true}
       ],
       "green": ["REPAIR CREDITS", "RIGHT BACK"],
