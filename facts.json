@@ -699,7 +699,7 @@
 
     {"id": "own-scooter-bros-crash",
      "kind": "own footage",
-     "claim": "The owner's car hits the highway guardrail at 2:29-2:34 of _131254 (the game's crash cam from 2:30), stands on its nose at 2:35 and lands on its roof at 2:37, badly damaged; Jason climbs out at 2:39-2:41.",
+     "claim": "The game shows the owner's car hitting the highway guardrail at 2:29-2:34 of _131254 (its crash cam from 2:30), standing on its nose at 2:35 and landing on its roof at 2:37, badly damaged; Jason climbs out at 2:39-2:41.",
      "safe_wording": "my car was badly damaged in a crash",
      "status": "confirmed",
      "time_sensitive": false,
@@ -712,7 +712,7 @@
 
     {"id": "own-scooter-bros-app-repair",
      "kind": "own footage",
-     "claim": "After the crash the game shows the tip \"Use the Scooter Bros app or check the engine to tow and repair your vehicle.\" (2:42-2:49 of _131254). Jason opens the Scooter Bros app on his phone (2:44-2:49), picks his car, and its page offers \"Repair\"; the car is then delivered back repaired (2:53).",
+     "claim": "The game shows, after the crash, the tip \"Use the Scooter Bros app or check the engine to tow and repair your vehicle.\" (2:42-2:49 of _131254). Jason opens the Scooter Bros app on his phone (2:44-2:49), picks his car, and its page offers \"Repair\"; the car is then delivered back repaired (2:53).",
      "safe_wording": "I repaired it with the Scooter Bros app",
      "status": "confirmed",
      "time_sensitive": false,
@@ -725,7 +725,7 @@
 
     {"id": "own-scooter-bros-daily-credits",
      "kind": "own footage",
-     "claim": "The Scooter Bros app's page for the owner's car shows \"Repair\" with \"2 / 3\" and \"Credits refresh daily.\" (2:48 of _131254).",
+     "claim": "The game's Scooter Bros app, on the owner's car's page, shows \"Repair\" with \"2 / 3\" and \"Credits refresh daily.\" (2:48 of _131254).",
      "safe_wording": "the app gives a few repair credits every day",
      "status": "confirmed",
      "time_sensitive": false,
@@ -751,7 +751,7 @@
 
     {"id": "own-scooter-bros-courier-kick-scooter",
      "kind": "own footage",
-     "claim": "A rider in a teal helmet stands beside the delivered car (2:54.5-2:55 of _131254) and rides off down the highway on a kick scooter (2:55.5-3:01); Jason's car passes the rider at 3:12.",
+     "claim": "The game shows a rider in a teal helmet standing beside the delivered car (2:54.5-2:55 of _131254), who rides off down the highway on a kick scooter (2:55.5-3:01); Jason's car passes the rider at 3:12.",
      "safe_wording": "a Scooter Bros courier rode away on a kick scooter right after",
      "status": "confirmed",
      "time_sensitive": false,
