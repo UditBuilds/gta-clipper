@@ -8,14 +8,21 @@ again at every start, about 1.9 s each time before ffmpeg does anything (its own
 starts in 0.02 s. A byte-identical copy in another folder starts in 0.03 s. A v4 Short starts ffmpeg about 60 times.
 
 The copy is kept in FOLDER, in a folder named after the installed file's size and time, with its SHA-256 in sha256.json.
-use() puts that folder first on this process's own PATH (its child processes inherit it), so every command stays as it
-is, apart from which ffmpeg.exe answers to "ffmpeg". Nothing outside this process changes. When the copy is missing, its
-hash is wrong, or the installed ffmpeg was updated since, the installed one is used as before and a warning says so.
-Only a program's main() calls use(): importing a module changes nothing.
+When the copy starts faster than the installed ffmpeg, use() puts its folder first on this process's own PATH (its child
+processes inherit it), so every command stays as it is, apart from which ffmpeg.exe answers to "ffmpeg". Nothing outside
+this process changes. When the copy is missing, its hash is wrong, or the installed ffmpeg was updated since, the
+installed one is used as before and a warning says so. Only a program's main() calls use(): importing a module changes
+nothing.
+
+Which one is faster changes (Dec 1): whatever looks through the file moved from the installed ffmpeg to the copy, which
+then took 1.9 s to start while the installed one took 0.03 s. So use() times both, once a run (the first program; its
+children read the choice from CHECKED), and uses the faster; one line says which, with both times. run_tests.py does the
+same for the suites.
 """
 import argparse
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -25,7 +32,8 @@ from pathlib import Path
 
 FOLDER = Path(os.environ.get("GTA_FFMPEG", r"C:\AI\tools\ffmpeg"))
 MANIFEST = "sha256.json"
-CHECKED = "GTA_FFMPEG_CHECKED"   # the folder a parent process already checked: its children don't hash it again
+CHECKED = "GTA_FFMPEG_CHECKED"   # what the run's first program chose: the copy's folder (checked: its children don't
+INSTALLED = "installed"          # hash it again) or INSTALLED (the installed ffmpeg started faster: nothing to change)
 SLOW_START_S = 0.5               # an ffmpeg that takes this long to say its version is being looked through at every start
 NAMES = ("ffmpeg", "ffprobe")
 MAKE = r".\.venv\Scripts\python.exe fastff.py --make"
@@ -33,8 +41,32 @@ MAKE = r".\.venv\Scripts\python.exe fastff.py --make"
 
 def start_seconds(exe):
     t = time.perf_counter()
-    subprocess.run([str(exe), "-version"], capture_output=True)
+    try:
+        subprocess.run([str(exe), "-version"], capture_output=True)
+    except OSError:                  # not a program that runs here: never the faster one
+        return math.inf
     return time.perf_counter() - t
+
+
+def timed(paths, start=None):
+    """{path: seconds it takes to start}, each timed once. When every one is slow, each is timed once more and its faster
+    time kept: a file's first start can be looked through (Dec 1: a fresh copy took 2.3 s, then 0.03 s)."""
+    start = start or start_seconds
+    got = {p: start(p) for p in paths}
+    if got and min(got.values()) >= SLOW_START_S:
+        got = {p: min(s, start(p)) for p, s in got.items()}
+    return got
+
+
+def choose(copy, exe, start=None, log=print):
+    """True when the copy starts faster than the installed exe (each timed once, timed()); one line says which is used,
+    with both times. Equal times keep the installed one."""
+    t = timed([copy, exe], start)
+    faster = t[copy] < t[exe]
+    used, other = (copy, exe) if faster else (exe, copy)
+    log(f"ffmpeg: the {'copy' if faster else 'installed one'} is used: it starts in {t[used]:.2f} s, the "
+        f"{'installed one' if faster else 'copy'} in {t[other]:.2f} s ({used})")
+    return faster
 
 
 def sha(path):
@@ -124,16 +156,24 @@ def find(folder=None):
     return mine, None
 
 
-def use(log=print, folder=None):
-    """Put the checked copy first on this process's PATH; returns its folder. Without one the installed ffmpeg is used,
-    with a warning, and None comes back. Every program's main() calls this before anything else."""
+def use(log=print, folder=None, start=None):
+    """The faster of the checked copy and the installed ffmpeg (choose(), timed once a run): the copy goes first on this
+    process's PATH and its folder comes back, or PATH stays and None comes back. The choice goes to child processes in
+    CHECKED, so they neither time nor say it again. Without a good copy the installed ffmpeg is used, with a warning, and
+    None comes back. Every program's main() calls this before anything else."""
     checked = os.environ.get(CHECKED)
+    if checked == INSTALLED:                        # the run's first program found the installed one faster
+        return None
     if checked and Path(checked).is_dir():          # the parent process checked it and it is on our PATH
         mine = Path(checked)
     else:
         mine, why = find(folder)
         if mine is None:
             log(f"WARNING: using the installed ffmpeg, which can be slow to start: {why}")
+            return None
+        exe = installed("ffmpeg", folder)
+        if not choose(mine / exe.name, exe, start, log):
+            os.environ[CHECKED] = INSTALLED
             return None
         os.environ["PATH"] = str(mine) + os.pathsep + os.environ.get("PATH", "")
         os.environ[CHECKED] = str(mine)
@@ -152,11 +192,10 @@ def main():
     for name in NAMES:
         exe = installed(name)
         print(f"installed {name}: " + (f"{min(start_seconds(exe) for _ in range(2)):.2f} s to start  {exe}" if exe else "none"))
-    mine = use()
-    if mine:
-        for name in NAMES:
-            exe = shutil.which(name)
-            print(f"used {name}: {min(start_seconds(exe) for _ in range(3)):.2f} s to start  {exe}")
+    use()
+    for name in NAMES:
+        exe = shutil.which(name)
+        print(f"used {name}: {min(start_seconds(exe) for _ in range(3)):.2f} s to start  {exe}")
 
 
 if __name__ == "__main__":

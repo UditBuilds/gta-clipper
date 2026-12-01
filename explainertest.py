@@ -393,16 +393,27 @@ def dollar_amounts_warn():
 
 @check
 def speed_and_length_warn():
-    """a voice faster than 1.4 warns (1.4 itself doesn't; PR 30, it was 1.1); the target is 25-39 s since Nov 28 (the owner's call; PR 18 made it 34-39 s, it was 40-50 s): a Short over 39 s warns, one under 25 s warns (a 24 s info Short is still NOT READY: its pacing report's length_ok is false), and 25-39 s doesn't"""
+    """a voice faster than 1.4 warns (1.4 itself doesn't; PR 30, it was 1.1); the target is 18-39 s since Dec 1 (the owner's call; 25-39 from Nov 28, PR 18 made it 34-39 s, it was 40-50 s): a Short over 39 s warns, one under 18 s warns (a 17 s info Short is still NOT READY: its pacing report's length_ok is false), and 18-39 s doesn't"""
     fast = ex.script_warnings({"speed": 1.45, "lines": []})
     edge = ex.script_warnings({"speed": 1.4, "lines": []})
     return (len(fast) == 1 and "faster than 1.4" in fast[0] and not edge and ex.runtime_warnings(39.5)
-            and "over" in ex.runtime_warnings(39.5)[0] and ex.runtime_warnings(24) and "under" in ex.runtime_warnings(24)[0]
-            and ex.runtime_warnings(24.9) and not ex.runtime_warnings(25) and not ex.runtime_warnings(30.3)
+            and "over" in ex.runtime_warnings(39.5)[0] and ex.runtime_warnings(17) and "under" in ex.runtime_warnings(17)[0]
+            and ex.runtime_warnings(17.9) and not ex.runtime_warnings(18) and not ex.runtime_warnings(30.3)
             and not ex.runtime_warnings(34) and not ex.runtime_warnings(37.6) and not ex.runtime_warnings(39)
-            and "under" in ex.runtime_note(24) and "inside" in ex.runtime_note(30.3) and "over" in ex.runtime_note(39.5)
-            and not ex.pacing_report([], 24.0, 70)["length_ok"] and ex.pacing_report([], 30.3, 115)["length_ok"]
-            and (ex.MIN_TOTAL_S, ex.MAX_TOTAL_S) == (25, 39))
+            and "under" in ex.runtime_note(17) and "inside" in ex.runtime_note(30.3) and "over" in ex.runtime_note(39.5)
+            and not ex.pacing_report([], 17.0, 70)["length_ok"] and ex.pacing_report([], 30.3, 115)["length_ok"]
+            and (ex.MIN_TOTAL_S, ex.MAX_TOTAL_S) == (18, 39))
+
+
+@check
+def dec1_2_an_info_short_of_18_s_is_long_enough_and_17_9_s_is_not():
+    """Dec 1 (the owner): info Shorts may be shorter. The runtime target is 18-39 s (25-39 since Nov 28; the maximum
+    stays): 18 s is inside it (no warning, length_ok, so make_short can call it READY), 17.9 s is under it (a warning
+    that names 18-39 s, and length_ok is false: NOT READY)"""
+    under = ex.runtime_warnings(17.9)
+    return ((ex.MIN_TOTAL_S, ex.MAX_TOTAL_S) == (18, 39) and ex.runtime_warnings(18) == []
+            and ex.pacing_report([], 18.0, 55)["length_ok"] and not ex.pacing_report([], 17.9, 55)["length_ok"]
+            and len(under) == 1 and "under the 18-39 s target" in under[0] and "inside" in ex.runtime_note(18)), under
 
 
 @check
@@ -1484,15 +1495,15 @@ def captions_follow_the_real_speech():
 @check
 @testkit.full
 def log_says_what_happened():
-    """the log has the durations and target, the shot count, a visual for every second, each image's move, and its warnings (the runtime under 25 s; no speed warning at 1.18, under PR 30's 1.4); the console prints the runtime and the shots"""
+    """the log has the durations and target, the shot count, a visual for every second, each image's move, and its warnings (the runtime under 18 s; no speed warning at 1.18, under PR 30's 1.4); the console prints the runtime and the shots"""
     folder, log, stdout = main_run()
     images = [v for v in log["visuals"] if v["kind"] == "image"]
     return (len(log["per_second"]) == math.ceil(log["durations"]["frames"] / FPS) and log["per_second"][0]["visual"] == "a.mp4@0:03"
             and all(v["motion"] for v in images) and log["voice"] == "am_puck" and log["speed"] == 1.18
-            and any("under the 25-39 s target" in w for w in log["warnings"])
+            and any("under the 18-39 s target" in w for w in log["warnings"])
             and not any("faster than" in w for w in log["warnings"]) and "WARNING" in stdout
-            and log["durations"]["target_s"] == [25, 39] and log["shots"]["count"] == len(log["visuals"])
-            and re.search(r"Runtime \d+\.\d s \(target 25-39 s", stdout)
+            and log["durations"]["target_s"] == [18, 39] and log["shots"]["count"] == len(log["visuals"])
+            and re.search(r"Runtime \d+\.\d s \(target 18-39 s", stdout)
             and re.search(rf"Shots: {len(log['visuals'])} \({len(log['visuals']) - 1} plus the 1.5 s loop ending\), average", stdout)
             and {"voice_lufs", "final_lufs"} <= set(log["loudness"]))
 
@@ -2635,7 +2646,7 @@ def beats_render_never_ends_frozen_and_still_loops():
 @check
 @testkit.full
 def beats_render_prints_the_pacing_check():
-    """in the same render: the console prints the pacing check (length, changes, rate, longest gap), the log holds the same numbers with every change it counted (the compare's second card and the pill among them; the lock-on box and the marker count with their cuts), and a Short this short gets the under-25 s warning without failing"""
+    """in the same render: the console prints the pacing check (length, changes, rate, longest gap), the log holds the same numbers with every change it counted (the compare's second card and the pill among them; the lock-on box and the marker count with their cuts), and this 18.5 s Short is inside the 18-39 s target since Dec 1 (until then it got the under-25 s warning without failing)"""
     folder, log, stdout = beats_run()
     pacing = log["pacing"]
     what = " | ".join(e["what"] for e in pacing["events"])
@@ -2645,14 +2656,14 @@ def beats_render_prints_the_pacing_check():
     print(f"       {pacing['changes']} changes ({cuts} cuts) in {pacing['length_s']} s: {pacing['per_10_s']} per 10 s, longest "
           f"gap {pacing['longest_gap_s']} s; warnings {[w[:40] for w in log['warnings']]}")
     return ("Pacing check:" in stdout and f"Changes       {pacing['changes']} visual changes" in stdout
-            and re.search(r"Length\s+\d+\.\d s\s+\(target 25-39 s\)\s+WARN", stdout)
+            and re.search(r"Length\s+\d+\.\d s\s+\(target 18-39 s\)\s+ok", stdout)
             and re.search(r"Rate\s+\d+\.\d per 10 s\s+\(target 4-6\)", stdout) and re.search(r"Longest gap\s+\d+\.\d s, from", stdout)
             and pacing["changes"] == len(pacing["events"]) and 4 <= pacing["changes"] <= cuts + 2
             and abs(pacing["length_s"] - log["durations"]["video_s"]) < 0.05
             and abs(pacing["per_10_s"] - pacing["changes"] / pacing["length_s"] * 10) < 0.02
             and all(k in what for k in ("second card slides in", "subscribe pill pops in", "loop ending"))
             and "lock-on box lands" not in what and "marker sweeps" not in what
-            and any("under the 25-39 s target" in w for w in log["warnings"])
+            and not any("under the 18-39 s target" in w for w in log["warnings"])
             and again.returncode == 0 and "Pacing check:" in again.stdout and "the second card slides in" in again.stdout)
 
 

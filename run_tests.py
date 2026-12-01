@@ -5,16 +5,21 @@ Standard library only.
   .\\.venv\\Scripts\\python.exe run_tests.py --full      before calling anything safe to merge: every check
   python run_tests.py --ci                            GitHub: the quick checks that need no GPU, voice or footage
 
-  --only launchtest editortest   just these suites      --installed-ffmpeg   don't use the copy of ffmpeg (below)
+  --only launchtest editortest   just these suites      --installed-ffmpeg   use the installed ffmpeg, untimed (below)
+  --frozen                       also the suites that test only /launch (frozen since Dec 1): left out of the local
+                                 --quick and --full otherwise; GitHub's --ci always runs them; --only can name them
 
 One line per suite: checks passed, seconds, interpreter; then a total. Exit code 0 only when every suite said RESULT:
 PASS, no check failed, and as many checks passed as are expected (a suite that checks nothing, or loses a check, fails
-the run). --quick and --full write their part of docs/test-timings-after.md.
+the run). --quick and --full write their part of docs/test-timings-after.md (not with --frozen or --only).
 
-Why a copy of ffmpeg: on the owner's laptop the installed ffmpeg.exe (211 MB) takes about 1.9 s to start, every time, and
-the full tier starts it over a thousand times; a byte-identical copy starts in 0.03 s (fastff.py says why). So when the
-installed one is slow to start, the suites get the copy production uses (fastff.FOLDER, its SHA-256 checked, made here
-when it is missing or the installed file changed) first on their own PATH. Nothing else on the PC changes.
+Which ffmpeg: on the owner's laptop one ffmpeg.exe (211 MB) can take about 1.9 s to start, every time, and the full
+tier starts it over a thousand times; until Dec 1 that was the installed one and a byte-identical copy started in 0.03 s,
+and on Dec 1 it was the other way round (fastff.py says why). So when the installed one is slow to start, the copy
+production uses is made (fastff.FOLDER, its SHA-256 checked, made here when it is missing or the installed file
+changed); then both are timed once and the faster one is used for the whole run, said in one line: the copy first on
+the suites' own PATH, or the installed one as it is. The suites get the choice in fastff.CHECKED, so the programs they
+start don't time it again. Nothing else on the PC changes.
 
 A suite can always be run on its own, and then runs every check:  .\\.venv-tts\\Scripts\\python.exe editortest.py
 """
@@ -42,15 +47,16 @@ LOGS = Path(tempfile.gettempdir()) / "gta-clipper-tests"
 CHECK_LINE = re.compile(r"\s+(PASS|FAIL|SKIP)\s+(.+)")   # how every suite prints a check
 
 
-def suite(name, venv, checks, tiers=testkit.TIERS):
+def suite(name, venv, checks, tiers=testkit.TIERS, frozen=False):
     """checks: how many the full tier runs (fewer fails the run). tiers: where the suite runs at all; inside it, the
-    checks' own tags (testkit.py) decide."""
-    return SimpleNamespace(name=name, venv=venv, checks=checks, tiers=tiers)
+    checks' own tags (testkit.py) decide. frozen: it tests only /launch, frozen since Dec 1 (CLAUDE.md): left out of the
+    local --quick and --full unless --frozen is given or --only names it; GitHub's --ci always runs it."""
+    return SimpleNamespace(name=name, venv=venv, checks=checks, tiers=tiers, frozen=frozen)
 
 
 # Light ones first, so a plain mistake shows in seconds.
 SUITES = [
-    suite("runnertest", ".venv", 12),
+    suite("runnertest", ".venv", 14),
     suite("evaltest", ".venv", 21),
     suite("spreadtest", ".venv", 8),
     suite("vlmtest", ".venv", 39),
@@ -58,36 +64,60 @@ SUITES = [
     suite("banktest", ".venv", 75),
     suite("memetest", ".venv", 71),
     suite("indextest", ".venv", 50),
-    suite("shorttest", ".venv", 75),
+    suite("shorttest", ".venv", 78),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
-    suite("importtest", ".venv", 9),
+    suite("importtest", ".venv", 10),
+    suite("backuptest", ".venv", 7),
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings
     suite("footagetest", ".venv-tts", 32),
     suite("launchtest", ".venv-tts", 47),
     suite("topictest", ".venv-tts", 21),
-    suite("storytest", ".venv-tts", 7),
+    suite("storytest", ".venv-tts", 7, frozen=True),        # /launch's story rules and gate (Dec 1: frozen)
     suite("editortest", ".venv-tts", 83),
-    suite("explainertest", ".venv-tts", 101),
+    suite("explainertest", ".venv-tts", 102),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 661, "ci": 643}      # fewer checks than this in all, and the run fails (the real counts after
-                                         # the Nov 29 archive: docs/archive.md lists every retired check)
+MINIMUM = {"quick": 668, "ci": 657}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
+                                         # clean-up's 14 new checks in, storytest's 7 out of --quick; docs/archive.md
+                                         # lists every check retired on Nov 29)
+FROZEN_MINIMUM = {"quick": 7}            # what --frozen adds to --quick's minimum (storytest); --ci has it already
+
+
+def chosen(tier, only=None, frozen=False):
+    """The suites a run takes, in SUITES' order: those of its tier (and of --only); a frozen one only on GitHub (--ci),
+    with --frozen, or named in --only."""
+    return [s for s in SUITES if tier in s.tiers and (not only or s.name in only)
+            and (not s.frozen or tier == "ci" or frozen or bool(only and s.name in only))]
 
 
 start_seconds = fastff.start_seconds
 
 
 def fast_ffmpeg(log=print):
-    """The folder to put first on the suites' PATH, or None to use the installed ffmpeg as it is (see the top). The copy
-    is the one production uses (fastff.py); it is made here when it is missing."""
-    folder = fastff.make(CACHE, log, start_seconds)
-    for copy in sorted(Path(folder).glob("ff*.exe")) if folder else []:
-        now = min(start_seconds(copy) for _ in range(3))
-        log(f"{copy.stem}: a copy that starts in {now:.2f} s ({copy})")
-        if now > fastff.SLOW_START_S:
-            log(f"WARNING: the copy of {copy.stem} is slow to start too, so the times below are slow ones")
-    return folder
+    """The folder of the copy of ffmpeg, or None when the installed one starts fast and there is no copy (see the top).
+    The copy is the one production uses (fastff.py); it is made here when it is missing. Which one runs is
+    ffmpeg_for_suites'."""
+    return fastff.make(CACHE, log, start_seconds)
+
+
+def ffmpeg_for_suites(tier, installed=False, log=print, start=None):
+    """(the folder to put first on the suites' PATH or None, what they get in fastff.CHECKED or None). The copy and the
+    installed ffmpeg are timed once for the whole run and the faster is used (fastff.choose, Dec 1: the copy had become
+    the slow one). --installed-ffmpeg: the installed one, untimed. --ci: as before, nothing (GitHub has no copy)."""
+    if tier == "ci":
+        return None, None
+    if installed:
+        log("ffmpeg: the installed one is used (--installed-ffmpeg)")
+        return None, fastff.INSTALLED
+    folder = fast_ffmpeg(log)
+    exe = fastff.installed("ffmpeg", CACHE)
+    if folder is None or exe is None or not (Path(folder) / exe.name).is_file():
+        log("ffmpeg: the installed one is used: it starts fast, so there is no copy")
+        return None, fastff.INSTALLED
+    if fastff.choose(Path(folder) / exe.name, exe, start or start_seconds, log):
+        return folder, str(folder)
+    return None, fastff.INSTALLED
 
 
 def run_suite(s, env, log_file):
@@ -129,9 +159,10 @@ def run_suite(s, env, log_file):
     return out
 
 
-def failures(tier, results, only=False):
+def failures(tier, results, only=False, frozen=False):
     """What makes this run fail, a line each: a suite with a problem; in the full tier a suite with fewer checks passed
-    than SUITES says; fewer checks in all than MINIMUM (unless only some suites were asked for)."""
+    than SUITES says; fewer checks in all than MINIMUM (unless only some suites were asked for), plus FROZEN_MINIMUM
+    when --frozen added the frozen suites back."""
     expected = {s.name: s.checks for s in SUITES}
     out = []
     for r in results:
@@ -141,8 +172,9 @@ def failures(tier, results, only=False):
         if not r.ok:
             out.append(r.name)
     n = sum(r.passed for r in results)
-    if not only and n < MINIMUM.get(tier, 0):
-        out.append(f"only {n} checks passed (--{tier} has at least {MINIMUM[tier]})")
+    need = MINIMUM.get(tier, 0) + (FROZEN_MINIMUM.get(tier, 0) if frozen and tier != "ci" else 0)
+    if not only and n < need:
+        out.append(f"only {n} checks passed (--{tier}{' --frozen' if frozen else ''} has at least {need})")
     return out
 
 
@@ -182,10 +214,13 @@ def main():
     for t in testkit.TIERS:
         which.add_argument(f"--{t}", dest="tier", action="store_const", const=t)
     ap.add_argument("--only", nargs="+", metavar="SUITE", help="just these suites")
-    ap.add_argument("--installed-ffmpeg", action="store_true", help="use the installed ffmpeg however slow it starts")
+    ap.add_argument("--installed-ffmpeg", action="store_true", help="use the installed ffmpeg, untimed")
+    ap.add_argument("--frozen", action="store_true", help="also run the suites that test only /launch (frozen): "
+                                                          + ", ".join(s.name for s in SUITES if s.frozen))
     args = ap.parse_args()
-    suites = [s for s in SUITES if args.tier in s.tiers and (not args.only or s.name in args.only)]
+    suites = chosen(args.tier, args.only, args.frozen)
     unknown = [n for n in args.only or [] if n not in {s.name for s in suites}]
+    left_out = [s.name for s in SUITES if s.frozen and args.tier in s.tiers and s not in suites and not args.only]
     if unlisted():
         ap.error(f"add to SUITES: {', '.join(unlisted())}")
     if unknown:
@@ -196,9 +231,13 @@ def main():
     heavy.main_guard(f"run_tests.py --{args.tier}")      # one heavy job at a time; the suites inherit it
     LOGS.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, GTA_TEST_TIER=args.tier, PYTHONIOENCODING="utf-8")
-    folder = None if args.installed_ffmpeg or args.tier == "ci" else fast_ffmpeg()
+    folder, checked = ffmpeg_for_suites(args.tier, args.installed_ffmpeg)      # timed once for the whole run (Dec 1)
     if folder:
         env["PATH"] = str(folder) + os.pathsep + env.get("PATH", "")
+    if checked:
+        env[fastff.CHECKED] = checked
+    if left_out:
+        print(f"Left out, /launch only (frozen; --frozen runs them, GitHub's --ci always does): {', '.join(left_out)}")
     t0, results = time.perf_counter(), []
     for s in suites:
         r = run_suite(s, env, LOGS / f"{args.tier}_{s.name}.log")
@@ -210,10 +249,10 @@ def main():
         for line in r.problems:
             print(f"    {line}", flush=True)
     total_s = time.perf_counter() - t0
-    n, bad = sum(r.passed for r in results), failures(args.tier, results, bool(args.only))
+    n, bad = sum(r.passed for r in results), failures(args.tier, results, bool(args.only), args.frozen)
     print(f"TOTAL: {n} checks passed in {len(results)} suites, {total_s / 60:.1f} min ({total_s:.0f} s)"
           + (f"; FAILED: {', '.join(bad)}" if bad else ""))
-    if not args.only and args.tier != "ci" and not bad and not args.installed_ffmpeg:
+    if not args.only and args.tier != "ci" and not bad and not args.installed_ffmpeg and not args.frozen:
         write_timings(args.tier, results, total_s)
     print(f"RESULT: {'FAIL' if bad else 'PASS'} (logs: {LOGS})")
     sys.exit(1 if bad else 0)

@@ -4,7 +4,8 @@
   play, or confirm the facts a Short may state. The pipeline finds the footage, cuts it, captions it and checks it.
 - **How:** everything runs locally on one Windows laptop: ffmpeg, a local vision model (Qwen3-VL through Ollama),
   faster-whisper and the Kokoro voice, and many plain code rules that decide what may ship.
-- **Checked:** 720 automated checks in the full test run, and GitHub runs 643 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
+- **Checked:** 734 automated checks, 727 of them in the laptop's full test run (7 more check only the frozen /launch),
+  and GitHub runs 657 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
 
 ## How it works
 
@@ -84,7 +85,8 @@ is weak evidence: 14 rated clips from 2 videos. Details in [eval/BASELINE.md, v8
 9,866. These are three posted Shorts, not a controlled test. The narrated Shorts that followed got 203-1,241 views,
 which is why the pipeline changed (below).
 
-**4. Tests:** 720 checks in the full run (about 9.6 min on the laptop), 661 in the quick run, and 643 on GitHub's
+**4. Tests:** 727 checks in the full run (about 10 min on the laptop; 734 with `--frozen`, which adds the suite that
+checks only the frozen /launch), 668 in the quick run, and 657 on GitHub's
 Windows machines for every pull request. Before the ffmpeg fix below, 522 checks took 75.5 min.
 
 ## How it got here
@@ -119,7 +121,8 @@ Windows machines for every pull request. Before the ffmpeg fix below, 522 checks
   - *ffmpeg's start.* The installed ffmpeg.exe took 1.9 s to start, every time, even for `-version`. Windows held the new
     process for 1.88 s before ffmpeg ran, most likely the virus scanner reading the 211 MB file at each start (the repo
     never proved which program it was). A byte-identical copy in another folder, checked by SHA-256 at every start (`fastff.py`), starts in
-    0.03 s. The full test run went from 75.5 min to about 8 min, with more checks.
+    0.03 s. The full test run went from 75.5 min to about 8 min, with more checks. On Dec 1 the slow start moved to the
+    copy (1.9 s, the installed one 0.03 s), so now each run times both once and uses the faster, and says which.
   - *Memory.* Launch night's prepare was stopped twice for low memory on the 24 GB laptop. `heavy.py` now lets one
     heavy job run at a time (renders, the voice, Whisper, the vision model), takes over a lock whose process is gone,
     and prints the free memory at every start.
@@ -151,7 +154,7 @@ renders or listens. The index and the safety question need Ollama with `qwen3-vl
 .\.venv-tts\Scripts\python.exe meme_short.py marked          # my marked moments -> meme Shorts, and picks.md
 .\.venv-tts\Scripts\python.exe make_short.py examples\shorts\gta6-drawbridge.json --check   # an info Short: checks only
 .\.venv\Scripts\python.exe bank.py posted ID --name "..."    # after I post it: its footage is locked
-.\.venv\Scripts\python.exe run_tests.py --quick              # about 3 min; --full before calling anything safe to merge
+.\.venv\Scripts\python.exe run_tests.py --quick              # about 4 min; --full once at the end (CLAUDE.md)
 .\.venv\Scripts\python.exe eval\gta6_mini_eval.py --part b   # the GTA 6 mini-eval's payoff part: no footage needed
 .\.venv\Scripts\python.exe eval\eval.py <clip.py run folder> # the GTA V clipper: score a run against its answer key
 ```
@@ -176,7 +179,8 @@ Live entry points:
 Shared parts: `explainer.py`, `assemble.py`, `cutplan.py`, `steady.py`, `proof.py` (rendering); `truth.py`, `facts.py`,
 `safety.py`, `speech.py`, `payoffs.py` (the gates); `vlm.py`, `tag_media.py`, `picker.py` (the vision model and
 Rockstar's pictures); `calibrate.py`, `calibrate_guided.py` (HUD profiles); `fastff.py`, `heavy.py` (ffmpeg and the
-one-job lock). Tests: `run_tests.py`, `testkit.py` and the `*test.py` suites. Evals: `eval/`. Dead code: `archive/`.
+one-job lock); `import_ps5.py` (the PS5 stick), `backup.py` (a nightly copy of my records to OneDrive). Tests:
+`run_tests.py`, `testkit.py` and the `*test.py` suites. Evals: `eval/`. Dead code: `archive/`.
 
 ## How it was built
 

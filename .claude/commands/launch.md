@@ -3,6 +3,10 @@ description: Launch night - turn the owner's new gameplay recordings into finish
 argument-hint: "[--count N] or --dry-run --game gta5 --videos <files>"
 ---
 
+**FROZEN since Dec 1, 2026 (CLAUDE.md).** Don't run any of this. Tell the owner /launch is frozen, and point to today's
+workflow in CLAUDE.md (meme Shorts from `meme_short.py marked`, info Shorts from `make_short.py`). Run it only if the
+owner says, in this conversation, that /launch is unfrozen.
+
 Make **3** Shorts (or `--count N`) from the owner's **new gameplay recordings**, start to finish, and **ask
 the owner nothing**. **Fewer is right when fewer moments have a clear payoff** (the payoff bar below, the owner, Nov 22):
 never fill a night with a weak clip. If not one moment qualifies, `prepare` stops with an `ERROR:` saying so. The owner reviews and uploads them on `review.html`; you never upload anything. Extra arguments:
