@@ -1425,7 +1425,9 @@ def dec1_1_approved_seconds_let_the_index_s_cutscene_and_phone_labels_through_in
     Inside them only, the index's "cutscene" and "phone" labels are let through (flagged APPROVED); the same seconds
     without the approval are NOT READY; a menu or a loading screen inside an approved span is NOT READY; seconds just
     outside a span, where the label goes on, are NOT READY (the Short shows 8.5-11.6 s: its loop ending's 8.5-10.0 and
-    its shot's 10.0-11.6); and the safety question and the footage locks still stop it inside an approved span"""
+    its shot's 10.0-11.6); and the safety question and the footage locks still stop it inside an approved span (Dec 1 b:
+    the safety question's "menu or map" answer; its cutscene and phone answers are flags there now, checked by
+    dec1b_a_inside_approved_seconds_the_safety_question_s_phone_and_cutscene_answers_are_flags_not_blocks)"""
     cut = [("driving", 0.0, 8.0), ("cutscene", 8.0, 12.0), ("driving", 12.0, 20.0)]
     long_cut = [("driving", 0.0, 5.0), ("cutscene", 5.0, 15.0), ("driving", 15.0, 20.0)]
     with tempfile.TemporaryDirectory() as tmp:
@@ -1444,7 +1446,7 @@ def dec1_1_approved_seconds_let_the_index_s_cutscene_and_phone_labels_through_in
             "before": gameplay_run(t / "b", segments=long_cut, script=approved_script((8.6, 15.0))),
             "after": gameplay_run(t / "f", segments=long_cut, script=approved_script((5.0, 11.5))),
             "safety": gameplay_run(t / "s", segments=cut, script=approved_script((8.0, 12.0)),
-                                   checker=GameChecker({10.5: {"cutscene": True}})),
+                                   checker=GameChecker({10.5: {"menu_or_map": True}})),
             "posted": gameplay_run(t / "x", segments=cut, script=approved_script((8.0, 12.0)),
                                    used={"shorts": [{"name": "old", "spans": [[GAME_STEM, 10.5, 11.0]], "status": "posted"}]}),
         }
@@ -1454,7 +1456,7 @@ def dec1_1_approved_seconds_let_the_index_s_cutscene_and_phone_labels_through_in
                if runs[k]["ready"] is False and runs[k]["error"] is None]
     return (passed == ["approved", "phone"] and len(stopped) == 7
             and all("not clean" in why[k] for k in ("unapproved", "menu", "loading", "before", "after"))
-            and "cutscene" in why["safety"] and "posted or rejected" in why["posted"]), why
+            and "menu or map" in why["safety"] and "posted or rejected" in why["posted"]), why
 
 
 @check
@@ -1489,6 +1491,54 @@ def dec1_1_approvals_are_printed_before_the_render_written_down_and_a_wrong_one_
             and "APPROVED BY YOU" in claims and WHY_CRASH in claims and "approved" not in run["rendered"][0]
             and any(line.startswith("  APPROVED by you:") for line in checked["lines"]) and checked["rendered"] == []
             and all("approved" in e and rendered == [] for e, rendered in wrong)), (lines, log.get("approved"), wrong)
+
+
+class BlankChecker(GameChecker):
+    """GameChecker whose sheet holding second `at` has no usable answer (the model's reply didn't fit)."""
+
+    def __init__(self, at, answers=None):
+        super().__init__(answers)
+        self.at = at
+
+    def look(self, path, a, b, every, work):
+        return [dict(s, answer=None, error="not json") if s["from_s"] <= self.at < s["to_s"] else s
+                for s in super().look(path, a, b, every, work)]
+
+
+@check
+def dec1b_a_inside_approved_seconds_the_safety_question_s_phone_and_cutscene_answers_are_flags_not_blocks():
+    """Dec 1 b (the owner): inside seconds the owner approved, the safety question's "phone on screen" and "cutscene"
+    answers become FLAGs instead of blocks, like meme mode's approved_side_encounter. A menu or map, a loading or black
+    screen, a sheet with no usable answer, a child near shooting and blood in the first 7 s still block there. Outside
+    approved seconds nothing changes: no approval, or a sheet that reaches outside the approval (the loop ending's
+    8.5-9.5 s against an approval from 9.0 s), still blocks. The Short shows 8.5-11.6 s; its first 7 s are 10.0-11.6 s"""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        inside = approved_script((8.0, 12.0))
+        runs = {
+            "phone": gameplay_run(t / "p", script=inside, checker=GameChecker({10.5: {"phone_screen": True}})),
+            "cutscene": gameplay_run(t / "c", script=inside, checker=GameChecker({9.0: {"cutscene": True}})),
+            "unapproved": gameplay_run(t / "u", script=approved_script(),
+                                       checker=GameChecker({10.5: {"phone_screen": True}})),
+            "edge": gameplay_run(t / "e", script=approved_script((9.0, 12.0)),
+                                 checker=GameChecker({8.7: {"phone_screen": True}})),
+            "menu": gameplay_run(t / "m", script=inside, checker=GameChecker({10.5: {"menu_or_map": True}})),
+            "loading": gameplay_run(t / "l", script=inside, checker=GameChecker({9.0: {"loading_or_black": True}})),
+            "blank": gameplay_run(t / "b", script=inside, checker=BlankChecker(9.0)),
+            "child": gameplay_run(t / "k", script=inside, checker=GameChecker({10.0: {"note": "A child stands by the road."},
+                                                                               11.0: {"shooting": True}})),
+            "gore": gameplay_run(t / "g", script=inside, checker=GameChecker({10.5: {"blood_or_gore": True}})),
+        }
+    why = {k: r["why"] for k, r in runs.items()}
+    flagged = [k for k, what in (("phone", "phone on screen"), ("cutscene", "cutscene")) if runs[k]["ready"]
+               and any(line.startswith("FLAG") and "APPROVED" in line and what in line and WHY_CRASH in line
+                       for line in runs[k]["lines"])]
+    stopped = [k for k in ("unapproved", "edge", "menu", "loading", "blank", "child", "gore")
+               if runs[k]["ready"] is False and runs[k]["error"] is None]
+    return (flagged == ["phone", "cutscene"] and len(stopped) == 7
+            and "phone on screen" in why["unapproved"] and "phone on screen" in why["edge"]
+            and "menu or map" in why["menu"] and "loading or black" in why["loading"]
+            and "no usable answer" in why["blank"] and "child" in why["child"] and "first 7 s" in why["gore"]), why
 
 
 # --- Payoff first (Nov 30): an info Short opens at 0:00 on the result it promises ---
