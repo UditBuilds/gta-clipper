@@ -147,9 +147,10 @@ wanted for about 86.5 s, and the head icon was lit for 80.8 s.
 **Best payoff shot: #1, 10:31.5-10:34.0.** Jason in the helmet, with no stars, rides right past a police car and two
 officers.
 
-Shot #6 is a menu in the frames, but the index calls it "cutscene". The approved list lets through only the index's
-cutscene and phone labels, never menus. Whether this span may be used is **the owner's call**. I have not added or
-suggested an approval.
+Shot #6 is a menu in the frames, but the index calls it "cutscene". An owner approval would let the index's
+"cutscene" label through. The safety question that make_short asks of the frames would still block them if it
+answers "menu", because menus block even inside approved seconds. Whether this span may be used is **the owner's
+call**. I have not added or suggested an approval.
 
 ## f. Draft facts (unconfirmed; only the owner confirms)
 
