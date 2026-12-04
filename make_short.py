@@ -14,7 +14,8 @@ The script is an explainer.py script with a few more settings:
   each shot:  "query": "swamp airboat", "region": "Grassrivers"   instead of "file" (see picker.py)
   "approved"     [{"file": "input/....webm", "from_s": 148, "to_s": 161, "why": "my crash in the crash cam"}]: seconds of
                  your recording you watched whose index label "cutscene" or "phone" is wrong. Inside them only, those two
-                 labels are let through; a menu or loading screen never is, and every other check still runs (Dec 1)
+                 labels, and the safety question's phone and cutscene answers (Dec 1 b), are let through as flags; a menu,
+                 map or loading screen never is, and every other check still runs (Dec 1)
 
 What it does, in order, stopping at the first step that finds a problem:
   1. checks the title, description, hashtags and word count, and every line's facts against facts.json (facts.py);
@@ -733,12 +734,17 @@ def footage_origin(f, root=GTA_ROOT):
 # The index labels seconds "cutscene" or "phone" from the HUD and the vision model, and a Short may not show them. Some
 # are neither: a crash in the game's crash cam, the Scooter Bros repair app. A script may list seconds the owner watched
 # ("approved"): inside them only, those two labels are let through, as meme mode's approved_side_encounter lets the index's
-# "cutscene" through (Nov 28). A menu or map and a loading screen never are, and everything else still runs: the safety
-# question (its own phone and cutscene answers too), the footage locks, the bank's never-shown list, blood and swearing.
+# "cutscene" through (Nov 28). Since Dec 1 b (the owner), the safety question's own "phone on screen" and "cutscene"
+# answers there are flags too, on a sheet wholly inside the approval. A menu or map and a loading screen never are, and
+# everything else still runs: the safety question's other answers (a sheet with no usable answer too), the footage locks,
+# the bank's never-shown list (a child near harm, a body with blood), blood and swearing.
 APPROVED_KEYS = ("file", "from_s", "to_s", "why")
 APPROVED_LABELS = ("cutscene", "phone")
-APPROVED_ONLY = ("only the index's \"cutscene\" and \"phone\" labels are let through, in these seconds only; menus, "
-                 "loading screens, the safety question, the footage locks and the blood and swearing checks still run")
+APPROVED_SAFETY = ("phone_screen", "cutscene")       # the safety question's answers that are flags inside (Dec 1 b)
+APPROVED_ONLY = ("only the index's \"cutscene\" and \"phone\" labels and the safety question's phone and cutscene "
+                 "answers are let through (as flags), in these seconds only; menus, maps, loading screens, the safety "
+                 "question's other answers, the footage locks, the never-shown rules and the blood and swearing checks "
+                 "still run")
 
 
 def clock(seconds):
@@ -833,7 +839,8 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     Whisper hears ({"early": [(t, word)], "later": [...]}, speech.swearing), or None where it can't listen. Nothing that
     can't be checked passes: footage the log can't place, a recording that isn't there, a safety question that can't
     run. No faster-whisper is /launch's "listen once" flag. approved: approvals_of()'s list (Dec 1): inside those
-    seconds of their file only, the index's "cutscene" and "phone" labels are let through (approved_index), and flagged."""
+    seconds of their file only, the index's "cutscene" and "phone" labels are let through (approved_index), and flagged;
+    so are the safety question's "phone on screen" and "cutscene" answers on a sheet wholly inside one (Dec 1 b)."""
     import footage_short
     import index
     import library
@@ -913,11 +920,26 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
             if game not in checkers:
                 checkers[game] = (checker or (lambda g: safety.Checker(g, library_dir / "_cache", log=log)))(game)
             ck = checkers[game]
+            # The owner's approvals of this file in its own seconds, as the safety sheets are (Dec 1 b)
+            here = [(x["from_s"], x["to_s"], x) for x in approved if x["path"] == footage_path(f, root)]
             for s in spans:
                 a, b = float(s["start_s"]), float(s["end_s"])
                 where = f"line {s['line']}: {path.name} {library.hms(a)}-{library.hms(b)}"
                 sheets = ck.look(str(path), a, b, safety.EVERY_S, work)
-                not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(sheets, safety.BLOCKING))]
+                # A sheet with an answer, wholly inside an approval: its phone and cutscene answers are flags; a sheet
+                # reaching outside, or with no usable answer, blocks as before
+                ok = [(x, [y for lo, hi, y in here if lo - 1e-6 <= x["from_s"] and x["to_s"] <= hi + 1e-6])
+                      for x in sheets if x.get("answer") is not None]
+                ok = [(x, by) for x, by in ok if by]
+                inside = [x for x, _ in ok]
+                rest = [x for x in sheets if not any(x is y for y in inside)]
+                not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(rest, safety.BLOCKING))]
+                not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(
+                    inside, tuple(k for k in safety.BLOCKING if k not in APPROVED_SAFETY)))]
+                flags += [f"APPROVED: {where}: the safety question saw {what} at {library.hms(x['from_s'])}-"
+                          f"{library.hms(x['to_s'])}, inside seconds you approved, so a flag, not a block: "
+                          + "; ".join(approval_line(y) for y in by) + ". Look at it"
+                          for x, by in ok for _, _, what in safety.found([x], APPROVED_SAFETY)]
                 not_ready += [f"{where}: never shown: {w}" for w in safety.never_shown(rec, sheets, a, b)]
                 flags += [f"BLOOD at {path.name} {library.hms(x)}-{library.hms(y)}: look at it"
                           for x, y, _ in safety.found(sheets, ("blood_or_gore",))]

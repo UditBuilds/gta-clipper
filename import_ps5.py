@@ -14,12 +14,14 @@ Recordings and "Save recent gameplay" clips come off the PS5 onto one stick, mix
                              to marked or input yourself.
 
 How it tells them apart (measured on the 11 files of Nov 30 and the 33 already in input; docs/meme-shorts.md). A saved
-length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15, 30 or 60 min ("Save recent gameplay"), within 0.5 s:
+length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15 or 30 min ("Save recent gameplay"), within 0.5 s:
+  - a file exactly 60:00 long is a recording: a Start New Recording that stopped at the PS5's 1-hour limit (Dec 1 b, the
+    owner; from Dec 1 to then it was a "Save recent gameplay" clip);
   - a file whose time lies inside a longer file's time is a clip saved while recording, when it is a saved length;
     inside another at any other length it is unsure (R2#6, Nov 30: any length was a clip);
   - a file exactly 30 s long is a clip: the owner's PS5 saves 30 s clips (set on Nov 30). A lone 15 s or 60 s file is
     unsure (R2#6: they were clips, and a manual recording of that length would have gone to marked);
-  - a file exactly 3, 5, 15, 30 or 60 min long is a clip, even when another file lies inside its time: the owner's "Save
+  - a file exactly 3, 5, 15 or 30 min long is a clip, even when another file lies inside its time: the owner's "Save
     recent gameplay" saves, taken right after a funny moment (Dec 1, the owner; from R2#6 to then it was unsure, and
     before R2#6 a recording when it held another file). On Nov 30, 5 of the 11 were (3:00, 5:00, 15:00, 15:00, 30:00),
     and none of the 33 recordings in input;
@@ -58,7 +60,8 @@ TEMP_SUFFIX = ".importing"                                # a copy in progress; 
 STAMP = re.compile(r"_(\d{14})$")
 SHORT_SAVES_S = (15.0, 30.0, 60.0)                       # "Save short video clip" lengths
 CLIP_SAVE_S = 30.0                                        # the one the owner's PS5 saves (set on Nov 30): alone, a clip
-LONG_SAVES_S = (180.0, 300.0, 900.0, 1800.0, 3600.0)     # "Save recent gameplay" lengths: clips (Dec 1)
+LONG_SAVES_S = (180.0, 300.0, 900.0, 1800.0)            # "Save recent gameplay" lengths: clips (Dec 1)
+RECORDING_LIMIT_S = 3600.0                                # a Start New Recording stops at 1 hour: a recording (Dec 1 b)
 LENGTH_TOL_S = 0.5                                       # Nov 30: the saved lengths seen were 0.02-0.35 s short
 SHORT_MAX_S = 61.0
 INSIDE_SLACK_S = 1.0
@@ -208,8 +211,12 @@ def classify(new, known=()):
         short, long_ = nearest(d, SHORT_SAVES_S), nearest(d, LONG_SAVES_S)
         saved = short or long_
         # R2#6 (Nov 30): inside another file is a clip only at a saved length; a lone file is a clip only at the owner's
-        # save length (30 s since Nov 30). Dec 1: a "Save recent gameplay" length is a clip, even when it holds another
-        if outer and saved:
+        # save length (30 s since Nov 30). Dec 1: a "Save recent gameplay" length is a clip, even when it holds another.
+        # Dec 1 b (the owner): exactly 60:00 is a Start New Recording that hit the PS5's 1-hour limit
+        if nearest(d, (RECORDING_LIMIT_S,)):
+            out[key] = ("recording", f"it is {hms(d)} long ({d:.2f} s): a Start New Recording that stopped at the PS5's "
+                                     "1-hour limit" + (f" ({inner['name']} lies inside its time)" if inner else ""))
+        elif outer and saved:
             out[key] = ("clip", f"its time ({span}) lies inside {outer['name']}'s and it is {d:.2f} s long, a saved "
                                 f"length ({hms(saved) if saved >= 60 else f'{saved:g} s'}): a clip saved while recording")
         elif outer:
