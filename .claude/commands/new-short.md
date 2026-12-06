@@ -60,7 +60,7 @@ to Short" in `README.md`) with these parts:
 ```
 
 **The words** (18-60 s since Dec 6, 18-39 from Dec 1; 55-200 spoken words are allowed with no word-count warning, and
-outside 55-200 nothing renders; a 50-60 s Short such as "5 things I tested in GTA 6" is about 170-200 words):
+outside 55-200 nothing renders):
 
 1. Seconds 0-2: a claim that is true and surprising. It must be literally true. No bait-and-switch, no "just kidding".
    An info Short may say its result here, and with a shot marked `"payoff": true` it opens on that result
