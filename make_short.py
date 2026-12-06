@@ -30,7 +30,7 @@ What it does, in order, stopping at the first step that finds a problem:
        claims.txt   every line with its fact IDs, their status and their sources
        picks.jpg    each shot's words next to the picture chosen for it, and how long it is on screen
        pacing.txt   the pacing check
-The Short is READY when its length is 18-39 s (25-39 until Dec 1, 34-39 until Nov 28), the pacing check has no warning and every picture
+The Short is READY when its length is 18-60 s (18-39 until Dec 6, 25-39 until Dec 1, 34-39 until Nov 28), the pacing check has no warning and every picture
 on picks.jpg gets on screen. Otherwise the files are still written, the last line says NOT READY and why, and the exit code is 1.
 Nothing is ever uploaded.
 
@@ -64,8 +64,10 @@ ACRONYMS = {"GTA", "VI", "PS", "PC", "GB", "TB", "AM", "PM", "TV", "UK", "US", "
             "FPS", "XP", "ESRB", "PEGI", "GMT", "HDR", "SSD", "ID", "OK"}
 HASHTAGS = (3, 5)
 HASH_MARKS = ("#", "＃", "﹟")   # #, full-width ＃ and small ﹟: none of them ever goes in a title
-WORDS_TARGET = (95, 105)                  # about what fills 34-39 s; outside it warns
-WORDS_LIMIT = (55, 115)                   # outside it nothing renders (Dec 1, the owner: from 85, for 18-39 s Shorts)
+WORDS_TARGET = (55, 200)                  # outside it warns; since Dec 6 the same as WORDS_LIMIT (the owner: no warning
+                                          # on word count alone; it was 95-105, what fills 34-39 s)
+WORDS_LIMIT = (55, 200)                   # outside it nothing renders (Dec 6, the owner: from 115, for 18-60 s Shorts;
+                                          # Dec 1: from 85)
 OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
             "closing_s", "approved")      # settings explainer.py doesn't know
 MIN_TOPIC_SCORE = 3
@@ -416,11 +418,10 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
     warnings = []
     words = spoken_words(script)
     if not WORDS_LIMIT[0] <= words <= WORDS_LIMIT[1]:
-        problems.append(f"the script has {words} spoken words; {WORDS_TARGET[0]}-{WORDS_TARGET[1]} fills a "
-                        f"34-39 s Short at speed 1.1, and outside {WORDS_LIMIT[0]}-{WORDS_LIMIT[1]} it can't fit the "
-                        "18-39 s bar")
+        problems.append(f"the script has {words} spoken words; outside {WORDS_LIMIT[0]}-{WORDS_LIMIT[1]} it can't fit "
+                        "the 18-60 s bar")
     elif not WORDS_TARGET[0] <= words <= WORDS_TARGET[1]:
-        warnings.append(f"the script has {words} spoken words; about {WORDS_TARGET[0]}-{WORDS_TARGET[1]} fills 34-39 s")
+        warnings.append(f"the script has {words} spoken words; about {WORDS_TARGET[0]}-{WORDS_TARGET[1]} fills 18-60 s")
     score = script.get("topic_score")
     if isinstance(score, dict) and isinstance(score.get("score"), int) and score["score"] < MIN_TOPIC_SCORE:
         warnings.append(f"topic score {score['score']} of 5: this topic doesn't matter to most players on day one "
