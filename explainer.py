@@ -61,8 +61,8 @@ FONT_FILES = (FONT_FILE, CHUNKY_FILE)
 FFMPEG, FFPROBE = shutil.which("ffmpeg"), shutil.which("ffprobe")
 
 W, H, FPS = 1080, 1920, 30
-MIN_TOTAL_S, MAX_TOTAL_S = 18, 39    # the target runtime since Dec 1 (the owner: 18-39; 25-39 from Nov 28, PR 18 made it
-                                     # 34-39, it was 40-50); outside it warns
+MIN_TOTAL_S, MAX_TOTAL_S = 18, 60    # the target runtime since Dec 6 (the owner: 18-60, for 50-60 s Shorts; 18-39 from
+                                     # Dec 1, 25-39 from Nov 28, PR 18 made it 34-39, it was 40-50); outside it warns
 DEFAULT_VOICE, DEFAULT_SPEED = "am_puck", 1.0
 MAX_SPEED = 1.4                      # faster than this warns (PR 30: was 1.1; engine v4 speaks at 1.2, Whisper
                                      # heard every word up to 1.25 and misheard words from 1.3)
@@ -238,7 +238,7 @@ PILL_PRESS = "\\fscx91\\fscy91\\t(0,150,\\fscx100\\fscy100)"
 # make a script look busier than a channel counted by its cuts. The targets come from a top GTA 6 Shorts channel:
 # 4-5 changes every 10 s, never 3 s without one.
 CHANGE_MERGE_S, MIN_CHANGES_PER_10_S, MAX_CHANGES_PER_10_S, MAX_GAP_S = 0.5, 4.0, 6.0, 3.0
-TARGET_WORDS = (95, 105)
+TARGET_WORDS = (55, 200)             # Dec 6: make_short's word band for the 18-60 s target (it was 95-105, for 34-39 s)
 
 # Timeline.
 LOOP_FRAMES = 45                     # the last 1.5 s shows the first visual again
@@ -3445,8 +3445,8 @@ def runtime_note(seconds):
 
 
 def runtime_warnings(seconds):
-    """Outside the target warns (18-39 s since Dec 1, 25-39 from Nov 28, PR 18 made it 34-39; both ways). A long Short
-    loses people before the loop."""
+    """Outside the target warns (18-60 s since Dec 6, 18-39 from Dec 1, 25-39 from Nov 28, PR 18 made it 34-39; both
+    ways). A long Short loses people before the loop."""
     if seconds > MAX_TOTAL_S:
         return [f"the Short is {seconds:.1f} s, over the {MIN_TOTAL_S}-{MAX_TOTAL_S} s target: cut words rather than "
                 f"speed the voice past {MAX_SPEED:g}"]
@@ -3493,7 +3493,7 @@ def visual_changes(slots, pill_frames_total=None):
 def pacing_report(changes, total_s, words=None):
     """The pacing of a finished timeline: its length, how many visual changes it has, how many that is every 10 s,
     and the longest stretch without one (from the first frame, between changes, and to the last frame). warnings
-    lists what misses the targets: 18-39 s is checked by runtime_warnings(), so here it is the rate and the gaps."""
+    lists what misses the targets: 18-60 s is checked by runtime_warnings(), so here it is the rate and the gaps."""
     times = [0.0] + [at for at, _ in changes] + [total_s]
     gaps = sorted(((round(b - a, 2), round(a, 2), round(b, 2)) for a, b in zip(times, times[1:])), reverse=True)
     rate = len(changes) / total_s * 10 if total_s else 0.0
