@@ -1405,6 +1405,51 @@ def dec1_2_a_55_word_script_may_render_and_54_words_may_not():
         words, got[55]["problems"], too_few)
 
 
+@check
+def dec6_a_190_word_58_s_short_is_ready_and_201_words_or_60_5_s_is_not():
+    """Dec 6 (the owner): "5 things I tested in GTA 6" is 5 tests of 10-12 s, 50-60 s and about 170-200 spoken words.
+    A script of 190 spoken words passes the word check with no word warning (200 too), and rendered to 58 s it is READY:
+    explainer's own length check (pacing_report, runtime_warnings) puts 58 s and 60 s inside the 18-60 s target. 201
+    words stop it before anything renders, with a reason that names 55-200 and the 18-60 s bar; a render of 60.1 s or
+    60.5 s is outside the target (a warning that names 18-60 s) and NOT READY"""
+    import explainer
+    base = short_script()                                                      # 98 spoken words
+    filler = base["lines"][2]                                                  # 18 words
+    s190 = short_script(lines=base["lines"][:-1] + [filler] * 5 + [dict(filler, say="Plain words.")] + base["lines"][-1:])
+    s200 = short_script(lines=s190["lines"] + [dict(filler, say="These plain words only fill the time for this count.")])
+    s201 = short_script(lines=s190["lines"] + [dict(filler, say="These plain words only fill the time for this count again.")])
+    got = {n: make_short.check_script(s, FACTS, fake_tags(), today="2026-11-11") for n, s in ((190, s190), (200, s200),
+                                                                                             (201, s201))}
+    words = {n: r["words"] for n, r in got.items()}
+    about_words = {n: [m for m in r["problems"] + r["warnings"] if "spoken words" in m] for n, r in got.items()}
+
+    def cuts(total_s):                                                         # a cut every 2 s: 4-5 every 10 s
+        return [(float(t), f"cut to shot {t}") for t in range(2, int(total_s) + 1, 2) if t < total_s]
+
+    def rendered(total_s):
+        report = explainer.pacing_report(cuts(total_s), total_s, 190)
+        with tempfile.TemporaryDirectory() as tmp:
+            return report, short_run(tmp, s190, pacing=report)
+    report58, run58 = rendered(58.0)
+    report605, run605 = rendered(60.5)
+    with tempfile.TemporaryDirectory() as tmp:
+        run201 = short_run(tmp, s201)
+    over = explainer.runtime_warnings(60.1)
+    return (words == {190: 190, 200: 200, 201: 201} and about_words[190] == [] and about_words[200] == []
+            and got[190]["problems"] == [] and len(about_words[201]) == 1 and about_words[201][0] in got[201]["problems"]
+            and "201 spoken words" in about_words[201][0] and "55-200" in about_words[201][0]
+            and "18-60 s" in about_words[201][0]
+            and run201["error"] and "201 spoken words" in run201["error"] and run201["rendered"] == []
+            and explainer.runtime_warnings(58.0) == [] and explainer.runtime_warnings(60.0) == []
+            and explainer.pacing_report([], 60.0, 200)["length_ok"] and "inside" in explainer.runtime_note(58.0)
+            and report58["length_ok"] and report58["warnings"] == [] and run58["error"] is None and run58["ready"]
+            and len(over) == 1 and "over the 18-60 s target" in over[0]
+            and not explainer.pacing_report([], 60.1, 200)["length_ok"]
+            and not report605["length_ok"] and run605["error"] is None and not run605["ready"]
+            and any("60.5 s long; the target is 18-60 s" in line for line in run605["lines"])), (
+        words, about_words, report58.get("warnings"), run58["error"], run58["lines"][-2:], run605["lines"][-2:], over)
+
+
 # --- Owner-approved seconds (Dec 1): the index's "cutscene" and "phone" labels let through inside them only ---
 
 WHY_CRASH = "my crash in the crash cam, watched: not a story cutscene"
