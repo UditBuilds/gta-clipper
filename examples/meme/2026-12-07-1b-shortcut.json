@@ -1,0 +1,17 @@
+{
+ "recording": "Grand Theft Auto VI_20261206130106", "from_s": 19.15, "to_s": 43.13, "kind": "dialogue",
+ "motion_s": 19.15, "punchline_s": 41.4, "reaction_end_s": 42.62,
+ "heard": [{"from_s": 22.0, "to_s": 23.0, "text": "And now we're stuck."},
+           {"from_s": 33.0, "to_s": 35.0, "text": "You idiot! I'm busy and rich!"},
+           {"from_s": 35.0, "to_s": 36.7, "text": "Typical young 'un... no respect for property."},
+           {"from_s": 36.8, "to_s": 37.4, "text": "Okay... Shit."},
+           {"from_s": 37.3, "to_s": 38.94, "text": "Stop! Ay, fucking stop!"},
+           {"from_s": 41.3, "to_s": 42.62, "text": "Get a job, you broke bitch!"}],
+ "layout": "letterbox", "focus": [0.4, 0.5],
+ "captions": ["I know a shortcut", "Bro parked on the overpass", "Took the scenic route down"], "star": 0,
+ "title": "Trust me, I know a shortcut",
+ "slug": "shortcut",
+ "what": "The white supercar went over the overpass edge at 0:14-0:17 and hangs nose-down off it while the camera circles it ('Lucia: And now we're stuck.', on screen 0:22-0:23); it drops to the street below (0:30-0:32), and the locals shout 'You idiot! I'm busy and rich!', 'Typical young 'un... no respect for property.', 'Stop! Ay, f-ing stop!' and, as Jason drives off, 'Get a job, you broke b-tch!' (on screen 0:41.5-0:42.75, heard to 0:42.62)",
+ "why": "the owner's second brief of 2026-12-07 changed the caption to 'Me: I know a shortcut' on one line; it is 21 characters and a line holds 20 (LINE_CHARS), so the owner chose 'I know a shortcut' (17, one line). The first brief asked for 0:12-0:43, game audio only, ending right after 'Get a job, you broke b-tch!'; rule 1 caps dialogue at 24 s (and anything at 30 s), so with the end fixed at 0:43.13 (0.51 s after the line ends, rule 7) the start is 0:19.15, on the camera circling the hanging car (rule 2: motion from the first frame); letterbox: the car hangs off one side and the subtitles stay whole. The two other captions are options only, never shown",
+ "notes": "Line times: Whisper on 0:08-0:50 and 0:40-0:44.5 (scratch, under heavy.py's lock), and the game's subtitles read every 0.25 s for the lines Whisper missed under the engine noise. The next line ('I got my chiropractor!' as Whisper heard it) starts at 0:43.16"
+}
