@@ -18,9 +18,13 @@
   "sfx": true,
   "caption_style": "v4",
   "loop_ending": false,
+  "approved": [
+    {"file": "marked/Grand Theft Auto VI_20261206132045.webm", "from_s": "0:11", "to_s": "0:24", "why": "owner watched it Dec 7: my drawbridge jump, a PS5 saved clip with no recording behind it"},
+    {"file": "marked/Grand Theft Auto VI_20261206134720.webm", "from_s": "1:36", "to_s": "2:23", "why": "owner watched it Dec 7: my tow winch on the stuck-van event, a PS5 saved clip with no recording behind it"}
+  ],
   "lines": [
     {
-      "say": "If you hit the drawbridge while it's up, the barrier doesn't stop you. I flew right over the water… and landed on top of the traffic.",
+      "say": "If you hit the drawbridge while it's up, the barrier doesn't stop you. I flew right over the water… and crashed straight into the traffic.",
       "facts": [
         "own-five-tests-part-1",
         "own-drawbridge-barrier-jump"
@@ -28,8 +32,8 @@
       "beats": [
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206132045.webm", "at": "0:11.2", "focus": 0.5, "seconds": 1.75},
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206132045.webm", "at": "0:13.9", "focus": 0.5, "seconds": 1.5},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206132045.webm", "at": "0:15.7", "focus": 0.5, "seconds": 1.75},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206132045.webm", "at": "0:19.7", "focus": 0.5}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206132045.webm", "at": "0:15.7", "focus": 0.5, "seconds": 1.6},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206132045.webm", "at": "0:20.9", "focus": 0.55}
       ],
       "green": [
         "BARRIER"
@@ -37,15 +41,15 @@
       "red": []
     },
     {
-      "say": "If someone asks you to push their van out of the mud, don't push. I hooked my tow winch to it, and it still counted. I even got a reward.",
+      "say": "If someone asks you to push their van out of the mud, don't push. I hooked my tow winch to it instead, and he still gave me a reward.",
       "facts": [
         "own-tow-winch-van-mud"
       ],
       "beats": [
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206134720.webm", "at": "1:39.7", "focus": 0.6, "seconds": 1.8},
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206134720.webm", "at": "1:41.8", "focus": 0.6, "seconds": 1.8},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206134720.webm", "at": "1:44.3", "focus": 0.62, "seconds": 2.0},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206134720.webm", "at": "2:14.7", "focus": 0.5}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206134720.webm", "at": "1:44.3", "focus": 0.62, "seconds": 1.8},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261206134720.webm", "at": "2:16.8", "focus": 0.54}
       ],
       "green": [
         "TOW WINCH"
@@ -69,16 +73,15 @@
       "red": []
     },
     {
-      "say": "If you block a cop's car, he warns you. Ignore him, and you get a star. So I took his car… with him still inside.",
+      "say": "If you block a cop's car, he warns you. I put my hands up… and still got a star. So I dragged him out and took his car.",
       "facts": [
         "own-cop-car-taken-with-cop-inside"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "2:27.2", "focus": 0.52, "seconds": 1.25},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "2:31.4", "focus": 0.45, "seconds": 1.0},
-        {"beat": "card", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "2:38.7", "card_aspect": "16:9", "seconds": 1.45},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "2:43.8", "focus": 0.35, "seconds": 1.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "2:46.6", "focus": 0.4}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "2:27.2", "focus": 0.52, "seconds": 1.05},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "2:31.3", "focus": 0.42, "seconds": 2.05},
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "2:39.1", "card_aspect": "16:9", "seconds": 1.35},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "2:45.9", "focus": 0.42}
       ],
       "green": [
         "STAR"
@@ -86,7 +89,7 @@
       "red": []
     },
     {
-      "say": "And if you hook your winch to an ATM, it rips straight out of the wall. Crash it into a truck, and the cash boxes spill everywhere. Over seven thousand dollars… right before two cars ran me over.",
+      "say": "And if you hook your winch to an ATM, it rips straight out of the wall. Crash it into a truck, and the cash boxes spill everywhere. I grabbed over seven thousand dollars… while two cars ran me over.",
       "facts": [
         "own-atm-winch-cash-boxes"
       ],
@@ -95,8 +98,8 @@
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261206144345.webm", "at": "0:25.5", "focus": 0.64, "seconds": 2.0},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261206144345.webm", "at": "0:47.9", "focus": 0.5, "seconds": 1.2},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261206144345.webm", "at": "0:50.3", "focus": 0.4, "seconds": 2.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206144345.webm", "at": "1:00.0", "focus": 0.45, "seconds": 1.75},
-        {"beat": "card", "file": "input/Grand Theft Auto VI_20261206144345.webm", "at": "1:11.2", "card_aspect": "16:9"}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206144345.webm", "at": "1:00.0", "focus": 0.45, "seconds": 1.65},
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261206144345.webm", "at": "1:10.82", "card_aspect": "16:9"}
       ],
       "green": [
         "ATM"
