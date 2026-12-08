@@ -2366,6 +2366,27 @@ def dec1_c_compare_without_opening_json_is_an_error_not_a_traceback():
             and got["w"] == "written"), got
 
 
+@check
+def dec8_make_short_passes_the_top_banner_and_lines_hit_through():
+    """Dec 8: make_short.py hands "top_banner" and "sfx": "lines+hit" to explainer.py exactly as written, in a render, in
+    a --check (which renders nothing and finds nothing wrong with them) and in a --review render; neither is one of
+    make_short's own settings"""
+    banner = {"text": "5 THINGS I TESTED", "until_s": 8}
+    script = short_script(top_banner=banner, sfx="lines+hit")
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        real = short_run(t / "real", script)
+        dry = short_run(t / "dry", script, check_only=True)
+        root = t / "review"
+        review = short_run(t / "rev", script, review_dir=root / "x-after", review_root=root, measure=False)
+    given = [run["rendered"][0] if run["rendered"] else {} for run in (real, review)]
+    got = [(g.get("top_banner"), g.get("sfx")) for g in given]
+    return (real["error"] is None and real["ready"] and dry["error"] is None and dry["rendered"] == []
+            and review["error"] is None and got == [(banner, "lines+hit")] * 2
+            and "top_banner" not in make_short.OWN_KEYS and "sfx" not in make_short.OWN_KEYS), (
+        real["error"], dry["error"], review["error"], got)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
