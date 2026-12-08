@@ -9,6 +9,8 @@ how to test, and what not to touch.
 - **/launch is FROZEN** (`launch.py`, engine v4, `.claude/commands/launch.md`): kept and tested, never run, never changed.
   Code it shares with the live path (safety.py, truth.py, explainer.py, the bank's use of launch.py) may get a fix that
   unblocks posting, checked with `--frozen` too.
+  Since Dec 8 the shared modules (explainer.py, safety.py, truth.py) may also get opt-in features for the live path, as
+  long as /launch's behaviour is unchanged and `run_tests.py --quick --frozen` passes.
 
 ## Today's workflow
 
