@@ -3141,6 +3141,81 @@ def dec8_h_a_top_banner_with_nothing_to_read_is_refused():
     return not wrong and not any(good.values()), (wrong, good)
 
 
+def render_quietly(script, run_dir):
+    """explainer.render() into run_dir: (what it printed, the ScriptError's text or None)."""
+    printed = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(printed):
+            ex.render(script, ROOT, OUT, run_dir=run_dir)
+    except ex.ScriptError as e:
+        return printed.getvalue(), str(e)
+    return printed.getvalue(), None
+
+
+@check
+@testkit.full
+@testkit.needs("kokoro")
+def dec8_i_render_refuses_a_top_banner_clash_and_writes_no_short():
+    """Dec 8 b (review #3), explainer.render() itself with the Kokoro voice: a top_banner over a full shot whose top label is under it is a ScriptError naming line 1, shot 1 and the label, and the run folder gets no short.mp4, no log.json and no captions.ass (voice.wav is written before the check: a follow-up)"""
+    assets()
+    script = write_script("dec8_clash_render.json", title="Clash test", voice="am_puck", music=None, layout="full",
+                          top_banner={"text": "5 THINGS I TESTED", "until_s": 8},
+                          lines=[{"say": "This shot has a label right under the banner at the top.",
+                                  "beats": [{"beat": "full", "file": "shot.png", "label": "Top"}]}])
+    run_dir = ROOT / "dec8_clash_run"
+    _, error = render_quietly(script, run_dir)
+    files = sorted(p.name for p in run_dir.iterdir()) if run_dir.exists() else []
+    print(f"       error: {error and error[:160]!r}; the run folder holds {files}")
+    return (error is not None and "line 1, shot 1" in error and "top label 'TOP'" in error
+            and not {"short.mp4", "log.json", "captions.ass"} & set(files)), (error, files)
+
+
+@functools.cache
+def banner_run():
+    """A real render with a top banner up until 3 s and "sfx": "lines+hit": three lines on full-screen test videos and
+    a test picture, word captions, no music, no loop ending."""
+    assets()
+    script = write_script("dec8_banner_render.json", title="Banner test", voice="am_puck", speed=1.2, music=None,
+                          layout="full", caption_style="word", loop_ending=False, sfx="lines+hit",
+                          top_banner={"text": "Part 2", "until_s": 3}, lines=[
+        {"say": "The banner sits at the top from the very first frame.", "visuals": ["b.mp4@1"]},
+        {"say": "A second line starts here, with a hit on its cut.", "visuals": ["shot.png"]},
+        {"say": "And a third line ends the test, long after the banner has gone.", "visuals": ["b.mp4@3"]}])
+    run_dir = ROOT / "dec8_banner_run"
+    printed, error = render_quietly(script, run_dir)
+    assert error is None, error
+    return run_dir, json.loads((run_dir / "log.json").read_text(encoding="utf-8")), printed
+
+
+@check
+@testkit.full
+@testkit.needs("kokoro")
+def dec8_j_render_draws_the_top_banner_and_plays_the_line_hits():
+    """Dec 8 b (review #3), explainer.render() itself with the Kokoro voice, a top_banner "Part 2" until 3 s and "sfx": "lines+hit": on the Short's own frames the banner's pink is in the top band (y 370-620), centred, on frame 0, at 0.5 s and at 2.8 s, and gone from it at 3.2 s; log.json records the banner (its text, 0 to 3 s, y, size 120 and its bottom edge) and a hit with the whoosh on each line's cut after line 1, nothing on frame 0; the render says so too"""
+    run_dir, log, printed = banner_run()
+    short = run_dir / "short.mp4"
+    pink = lambda frame: box_of(np.abs(frame[370:620] - np.array(ex.PINK)).max(axis=2) <= 40)
+    boxes = {t: pink(frame_at(short, t)) for t in (0.0, 0.5, 2.8, 3.2)}
+    firsts = {}
+    for v in log["visuals"]:                                 # in time order: each line's first shot is its cut
+        firsts.setdefault(v["line"], v["start_s"])
+    starts = [s for line, s in sorted(firsts.items()) if line > 1]
+    sounds = [(e["kind"], e["at_s"]) for e in log["sfx"]]
+    paired = [t for t in starts if ("whoosh", t) in sounds and ("hit", t) in sounds]
+    banner = log.get("top_banner") or {}
+    edge = ex.load_script(ROOT / "dec8_banner_render.json", ROOT)["top_banner"]["bottom"]
+    print(f"       pink in y 370-620 (x1, x2, y1, y2 from y 370) at {boxes}; log's banner {banner}; line starts after "
+          f"line 1 {starts}, sounds {sounds}")
+    return (all(boxes[t] is not None and abs((boxes[t][0] + boxes[t][1]) / 2 - ex.CENTRE_X) <= 12
+                for t in (0.0, 0.5, 2.8)) and boxes[3.2] is None
+            and banner.get("text") == "PART 2" and banner.get("from_s") == 0.0 and banner.get("until_s") == 3.0
+            and banner.get("y") == ex.TOP_BANNER_Y and banner.get("font") == 120
+            and banner.get("bottom_y_at_peak") == round(edge, 1) and edge > ex.TOP_BANNER_Y
+            and len(starts) == 2 and paired == starts and not any(e["at_s"] < ex.SFX_EARLIEST_S for e in log["sfx"])
+            and "Top banner: 'PART 2' from the first frame to 3 s" in printed
+            and "(a hit with each new line's whoosh)" in printed), (boxes, banner, starts, sounds)
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ok = testkit.run(CHECKS)

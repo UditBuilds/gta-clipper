@@ -64,7 +64,7 @@ SUITES = [
     suite("banktest", ".venv", 75),
     suite("memetest", ".venv", 71),
     suite("indextest", ".venv", 50),
-    suite("shorttest", ".venv", 82),
+    suite("shorttest", ".venv", 83),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 11),
@@ -75,13 +75,14 @@ SUITES = [
     suite("topictest", ".venv-tts", 21),
     suite("storytest", ".venv-tts", 7, frozen=True),        # /launch's story rules and gate (Dec 1: frozen)
     suite("editortest", ".venv-tts", 83),
-    suite("explainertest", ".venv-tts", 110),
+    suite("explainertest", ".venv-tts", 112),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 681, "ci": 670}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
+MINIMUM = {"quick": 682, "ci": 671}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
                                          # clean-up's 14 new checks in, storytest's 7 out of --quick, + 2 of Dec 1 b,
-                                         # + 1 of Dec 6, + 5 of Dec 8 (top banner, line hits), + 5 of Dec 8 b (review
-                                         # fixes: facts, banner size, sound spacing, banner text);
+                                         # + 1 of Dec 6, + 5 of Dec 8 (top banner, line hits), + 6 of Dec 8 b (review
+                                         # fixes: facts, banner size, sound spacing, banner text,
+                                         # make_short's real --check; its 2 render checks are full only);
                                          # docs/archive.md lists every check retired on Nov 29)
 FROZEN_MINIMUM = {"quick": 7}            # what --frozen adds to --quick's minimum (storytest); --ci has it already
 
