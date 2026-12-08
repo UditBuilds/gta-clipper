@@ -2830,6 +2830,98 @@ def payoff_first_opens_on_the_payoff_on_real_frames():
         run_log["payoff_first"], flash_px.tolist(), own_px.tolist())
 
 
+# --- Dec 8: the top banner and item-switch hits (docs/post-freeze-plan-2026-12-07.md, a and c) ---
+
+def refusal(**fields):
+    """load_script's error for a one-line script with these fields, or None when it reads."""
+    try:
+        ex.load_script(write_script("dec8_bad.json", **one_line(**fields)), ROOT)
+    except ex.ScriptError as e:
+        return str(e)
+    return None
+
+
+@check
+def dec8_a_top_banner_is_read_and_a_bad_one_is_refused():
+    """Dec 8: "top_banner" {"text", "until_s"} is read: its text in capitals, 1-5 words, up until until_s (8 if not set; 2 and 10 are allowed); a script without one has none. Each of these is refused, saying why: 6 words, no words, until_s 1.9, 10.5, true or "8", a key it doesn't take, a bare string, words too wide to read at a glance, and a top_banner with an open_card"""
+    assets()
+    read = lambda **fields: ex.load_script(write_script("dec8.json", **one_line(**fields)), ROOT)
+    good, two = read(top_banner={"text": "5 things i  tested"}), read(top_banner={"text": "Part 2", "until_s": 2})
+    ten, none = read(top_banner={"text": "Part 2", "until_s": 10}), read()
+    words, until, shape = "top_banner: its text is 1-5 words", "top_banner: until_s is", 'top_banner is {"text"'
+    cases = {"six words": (refusal(top_banner={"text": "one two three four five six"}), words),
+             "no words": (refusal(top_banner={"text": "  "}), words),
+             "until_s 1.9": (refusal(top_banner={"text": "X", "until_s": 1.9}), until),
+             "until_s 10.5": (refusal(top_banner={"text": "X", "until_s": 10.5}), until),
+             "until_s true": (refusal(top_banner={"text": "X", "until_s": True}), until),
+             'until_s "8"': (refusal(top_banner={"text": "X", "until_s": "8"}), until),
+             "a style": (refusal(top_banner={"text": "X", "style": "info"}), shape),
+             "a bare string": (refusal(top_banner="5 THINGS"), shape),
+             "too wide": (refusal(top_banner={"text": "UNBELIEVABLY INCOMPREHENSIBLE EXTRAORDINARILY MAGNIFICENT "
+                                                      "ACHIEVEMENTS"}), "too wide to read"),
+             "with an open card": (refusal(top_banner={"text": "X"}, open_card="BIG TOPIC"), "top_banner and open_card")}
+    wrong = {name: got for name, (got, want) in cases.items() if not got or want not in got}
+    print(f"       read: {good['top_banner'] and good['top_banner']['text']!r} until {good['top_banner']['until_s']}; "
+          f"refusals that didn't say why: {wrong}")
+    return (good["top_banner"]["text"] == "5 THINGS I TESTED" and good["top_banner"]["until_s"] == 8.0
+            and two["top_banner"]["until_s"] == 2.0 and ten["top_banner"]["until_s"] == 10.0
+            and none["top_banner"] is None and not wrong), wrong
+
+
+@check
+def dec8_b_the_top_banner_is_up_from_frame_0_to_until_s_inside_the_safe_area():
+    """Dec 8, on real pixels with border and shadow: the top banner is drawn on frame 0 (popping in), stays inside the safe area at its pop's peak and settled (just under Shorts' top 380 px, inside y 380-500), never reaches below the bottom edge the clash check uses, is up 0.2 s before until_s and on the last frame before it, and is gone on the frame until_s starts; with until_s 3 it goes at 3 s"""
+    assets()
+    ok, notes = True, []
+    for until in (8, 3):
+        banner = ex.load_script(write_script("dec8_draw.json", **one_line(top_banner={"text": "5 things I tested",
+                                                                                     "until_s": until})), ROOT)["top_banner"]
+        last = (round(until * FPS) - 1) / FPS
+        times = [0.0, 0.14, 1.0, until - 0.2, last, float(until)]   # frame 0, the pop's peak, settled, ..., until_s
+        boxes = [ink_box(f) for f in render_ass(ex.top_banner_events(banner), times, f"dec8_banner{until}")]
+        notes.append(f"until {until}: ink at {times} s: {boxes}; the clash check's bottom edge {banner['bottom']:.1f}")
+        ok &= (all(b is not None for b in boxes[:5]) and boxes[5] is None and all(in_safe(b) for b in boxes[1:3])
+               and boxes[1][3] <= banner["bottom"] and boxes[2][3] <= banner["bottom"] and boxes[1][2] >= ex.SAFE_TOP
+               and boxes[2][3] < 500)
+    print("       " + "; ".join(notes))
+    return ok
+
+
+@check
+def dec8_c_overlays_under_the_top_banner_are_refused_naming_line_and_shot():
+    """Dec 8: while the top banner is up, every other overlay stays below its bottom edge and LABEL_GAP: a full shot's top label, a framed card's top-edge label, a lock-on (its box lands high), a text card whose words reach up there and a framed card whose own top does are each refused, naming the line and the shot; a plain 1:1 framed card (its top at y 510), a bottom label, a label that pops in after until_s and the same shots after until_s are not. On real pixels the text card's words reach no higher than the top the check uses"""
+    beat_assets()
+    banner = ex.load_script(write_script("dec8_clash.json", **one_line(top_banner={"text": "5 THINGS I TESTED"})),
+                            ROOT)["top_banner"]
+    top_label = {"beat": "full", "file": "shot.png", "label": "Top"}
+    low = {"text": "Low", "pos": "bottom"}
+    raws = [[top_label, {"beat": "card", "file": "shot.png", "label": "Edge"}, {"beat": "card", "file": "shot.png"}],
+            [{"beat": "lockon", "file": "shot.png", "box": LOCK_BOX}, {"card": "ONE|TWO|THREE", "label": low},
+             {"beat": "full", "file": "shot.png", "label": low}],
+            [top_label],                  # from 7.9 s: its label pops in at 8.12 s, after the banner has gone
+            [top_label]]                  # from 9 s
+    lines = [{"visuals": [settled(raw) for raw in line]} for line in raws]
+    placed, _ = ex.place_visuals(lines, "word")
+    slots = ex.plan_slots(lines, [0.0, 3.0, 7.9, 9.0], 12 * FPS)
+    got = ex.top_banner_problems(lines, slots, banner)
+    named = sorted({m.group(0) for p in got for m in [re.search(r"line \d+, shot \d+", p)] if m})
+    # A framed card whose own top is above the edge: no card shape is placed there today, so this one is moved up
+    high = settled({"beat": "card", "file": "shot.png"})
+    ex.place_visuals([{"visuals": [high]}], "word")
+    x, _, w, h = high["frame"]["outer"]
+    high["frame"] = {**high["frame"], "outer": (x, 480, w, h)}
+    card_line = [{"visuals": [high]}]
+    card_problem = ex.top_banner_problems(card_line, ex.plan_slots(card_line, [0.0], 10 * FPS), banner)
+    text = lines[1]["visuals"][1]
+    ink = ink_box(render_ass(ex.card_events([{"start": 0, "end": 60, "visual": text}], None), [0.07], "dec8_card")[0])
+    print(f"       named {named}; the framed card at y 480: {card_problem}; the text card's ink {ink}, the check's top "
+          f"{ex.card_text_top(text):.1f}, the edge {banner['bottom'] + ex.LABEL_GAP:.1f}")
+    return (not placed and named == ["line 1, shot 1", "line 1, shot 2", "line 2, shot 1", "line 2, shot 2"]
+            and len(card_problem) == 1 and "line 1, shot 1" in card_problem[0] and "framed card" in card_problem[0]
+            and ink is not None and ink[2] >= ex.card_text_top(text) - 1
+            and ex.card_text_top(text) < banner["bottom"] + ex.LABEL_GAP), got
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ok = testkit.run(CHECKS)
