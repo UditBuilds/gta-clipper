@@ -43,42 +43,42 @@ Slowest checks:
 <!-- /quick -->
 
 <!-- full -->
-## --full: 730 checks in 9.3 min (Dec 07, 2026)
+## --full: 735 checks in 9.3 min (Dec 08, 2026)
 
 | suite | interpreter | checks | seconds | slowest check |
 |---|---|---:|---:|---|
 | runnertest | .venv | 14/14 | 0.7 | a_check_that_returns_a_tuple_can_fail (0.4 s) |
 | evaltest | .venv | 21/21 | 0.1 | touch_at_clip_end_is_not_a_hit (0.0 s) |
 | spreadtest | .venv | 8/8 | 0.2 | short_wall_splits_v9_not_v10 (0.1 s) |
-| vlmtest | .venv | 39/39 | 0.6 | stars_options_stop_clip_py_at_once (0.5 s) |
-| varietytest | .venv | 14/14 | 0.6 | repick_runs_on_cached_data_and_leaves_the_run_alone (0.5 s) |
-| banktest | .venv | 75/75 | 17.5 | prepare_picks_from_the_bank_and_needs_no_new_recording (2.3 s) |
-| memetest | .venv | 71/71 | 53.2 | a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4 (13.2 s) |
-| indextest | .venv | 50/50 | 3.5 | e2e_sheets_are_cut_at_the_right_times (1.3 s) |
-| shorttest | .venv | 80/80 | 75.6 | make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed (7.0 s) |
-| calibtest | .venv | 40/40 | 29.7 | gta6_stars_on_real_frames_and_the_robbery_camera_icon (6.5 s) |
+| vlmtest | .venv | 39/39 | 0.6 | stars_options_stop_clip_py_at_once (0.4 s) |
+| varietytest | .venv | 14/14 | 0.6 | repick_runs_on_cached_data_and_leaves_the_run_alone (0.4 s) |
+| banktest | .venv | 75/75 | 17.0 | prepare_picks_from_the_bank_and_needs_no_new_recording (2.1 s) |
+| memetest | .venv | 71/71 | 52.2 | a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4 (13.0 s) |
+| indextest | .venv | 50/50 | 3.4 | e2e_sheets_are_cut_at_the_right_times (1.3 s) |
+| shorttest | .venv | 81/81 | 76.3 | make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed (7.0 s) |
+| calibtest | .venv | 40/40 | 29.0 | gta6_stars_on_real_frames_and_the_robbery_camera_icon (6.5 s) |
 | hooktest | .venv | 3/3 | 0.2 | a_normal_clip_run_still_needs_a_video (0.1 s) |
-| importtest | .venv | 11/11 | 0.4 | r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed (0.2 s) |
+| importtest | .venv | 11/11 | 0.5 | r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed (0.2 s) |
 | backuptest | .venv | 7/7 | 0.5 | it_keeps_the_14_newest_and_the_last_good_copy_and_touches_nothing_else (0.3 s) |
 | hudtest | .venv | 9/9 | 2.4 | test1 3 (0.5 s) |
-| footagetest | .venv-tts | 32/32 | 16.8 | bars_are_found_with_no_hint_and_the_hud_on_under_half_the_time (8.3 s) |
-| launchtest | .venv-tts | 47/47 | 6.1 | subtitle_sheets_cut_the_band_at_full_size (1.5 s) |
-| topictest | .venv-tts | 21/21 | 15.6 | hud6_reads_a_made_up_recording_and_finds_the_changes (5.7 s) |
-| editortest | .venv-tts | 83/83 | 140.5 | end_to_end_a_v4_short_with_its_replay (40.0 s) |
-| explainertest | .venv-tts | 102/102 | 176.8 | payoff_first_opens_on_the_payoff_on_real_frames (24.8 s) |
+| footagetest | .venv-tts | 32/32 | 16.7 | bars_are_found_with_no_hint_and_the_hud_on_under_half_the_time (8.3 s) |
+| launchtest | .venv-tts | 47/47 | 6.2 | subtitle_sheets_cut_the_band_at_full_size (1.5 s) |
+| topictest | .venv-tts | 21/21 | 15.4 | hud6_reads_a_made_up_recording_and_finds_the_changes (5.5 s) |
+| editortest | .venv-tts | 83/83 | 140.4 | end_to_end_a_v4_short_with_its_replay (39.9 s) |
+| explainertest | .venv-tts | 106/106 | 179.9 | payoff_first_opens_on_the_payoff_on_real_frames (24.5 s) |
 | selftest | .venv | 3/3 | 14.2 | 40.0 s -> clip 1 34.80-49.80 s, peak 40.00 s (off by +0.00 s) (13.7 s) |
-| **all** | | **730** | **555.3** | |
+| **all** | | **735** | **556.5** | |
 
 Slowest checks:
 
-- 40.0 s editortest: end_to_end_a_v4_short_with_its_replay
-- 38.5 s editortest: end_to_end_a_v4_short_names_its_payoff
-- 24.8 s explainertest: payoff_first_opens_on_the_payoff_on_real_frames
+- 39.9 s editortest: end_to_end_a_v4_short_with_its_replay
+- 38.3 s editortest: end_to_end_a_v4_short_names_its_payoff
+- 24.5 s explainertest: payoff_first_opens_on_the_payoff_on_real_frames
 - 17.7 s explainertest: look_render_has_no_black_screen
-- 16.6 s editortest: a_short_whose_hook_is_misheard_fails_and_one_heard_right_is_ready
-- 16.6 s editortest: the_render_fails_on_the_clean_voice_and_only_flags_the_mix
-- 14.0 s explainertest: beats_render_lock_on_follows_the_zoom
+- 16.4 s editortest: the_render_fails_on_the_clean_voice_and_only_flags_the_mix
+- 16.4 s editortest: a_short_whose_hook_is_misheard_fails_and_one_heard_right_is_ready
 - 13.7 s selftest: 40.0 s -> clip 1 34.80-49.80 s, peak 40.00 s (off by +0.00 s)
-- 13.2 s memetest: a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4
+- 13.7 s explainertest: beats_render_lock_on_follows_the_zoom
+- 13.0 s memetest: a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4
 - 10.9 s explainertest: banner_and_pill_stay_in_the_safe_area
 <!-- /full -->
