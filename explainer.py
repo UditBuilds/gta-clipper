@@ -930,7 +930,11 @@ def load_script(path, root):
             problems.append(f"end_pill {pill['text']!r} is too wide to stay small; shorten it")
     if not problems and top_banner:
         measure_labels([top_banner])
-        problems += fit_banner(top_banner, "top_banner")
+        if measure([(chunky(top_banner["font"]), escape_ass(top_banner["text"]))])[0] is None:   # measured just now
+            problems.append(f"top_banner {top_banner['text']!r} draws nothing on screen: its characters leave no ink in "
+                            "the font; use plain letters and digits")
+        else:
+            problems += fit_banner(top_banner, "top_banner")
         up, down = label_reach(top_banner)
         top_banner.update(top=top_banner["y"] - up * LABEL_POP_PEAK, bottom=top_banner["y"] + down * LABEL_POP_PEAK)
     if problems:
@@ -955,6 +959,9 @@ def parse_top_banner(value):
     if not 1 <= len(words) <= TOP_BANNER_WORDS:
         return None, (f'top_banner: its text is 1-{TOP_BANNER_WORDS} words, such as "5 THINGS I TESTED", and this has '
                       f"{len(words)}")
+    if not any(ch.isalnum() for ch in value["text"]):    # Dec 8 b (review #7): no pill with nothing to read in it
+        return None, (f'top_banner: its text needs a letter or a digit, such as "5 THINGS I TESTED", and '
+                      f"{value['text']!r} has none")
     until = value.get("until_s", TOP_BANNER_S)
     if isinstance(until, bool) or not isinstance(until, (int, float)) or not low <= until <= high:
         return None, (f"top_banner: until_s is when it goes, {low:g}-{high:g} s after the first frame "

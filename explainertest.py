@@ -3126,6 +3126,21 @@ def dec8_g_lines_hit_drops_the_whoosh_never_a_hit():
     return not wrong and not bad, (wrong, bad[:1])
 
 
+@check
+def dec8_h_a_top_banner_with_nothing_to_read_is_refused():
+    """Dec 8 b (review #7): a top_banner text with no letter or digit (a zero-width space, a blank braille cell, "!!!", a dash, an emoji) is refused, saying it needs a letter or a digit; one whose letters ink nothing (U+3164, a Hangul filler: a letter to Python, blank in every font) is refused, saying it draws nothing; so no empty pill is ever drawn. "5 things", "PART 2", "2" and "#1 TRICK!" still read"""
+    assets()
+    letter, ink = "top_banner: its text needs a letter or a digit", "draws nothing on screen"
+    cases = {name: (refusal(top_banner={"text": text}), want)
+             for name, text, want in (("a zero-width space", "​", letter), ("a blank braille cell", "⠀", letter),
+                                      ("!!!", "!!!", letter), ("a dash", "—", letter),
+                                      ("an emoji", "\U0001F525", letter), ("a Hangul filler", "ㅤ", ink))}
+    wrong = {name: got for name, (got, want) in cases.items() if not got or want not in got}
+    good = {text: refusal(top_banner={"text": text}) for text in ("5 things", "PART 2", "2", "#1 TRICK!")}
+    print(f"       refusals that didn't say why: {wrong}; good ones refused: {[t for t, g in good.items() if g]}")
+    return not wrong and not any(good.values()), (wrong, good)
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ok = testkit.run(CHECKS)
