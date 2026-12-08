@@ -64,7 +64,7 @@ SUITES = [
     suite("banktest", ".venv", 75),
     suite("memetest", ".venv", 71),
     suite("indextest", ".venv", 50),
-    suite("shorttest", ".venv", 81),
+    suite("shorttest", ".venv", 82),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 11),
@@ -78,9 +78,10 @@ SUITES = [
     suite("explainertest", ".venv-tts", 106),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 676, "ci": 665}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
+MINIMUM = {"quick": 677, "ci": 666}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
                                          # clean-up's 14 new checks in, storytest's 7 out of --quick, + 2 of Dec 1 b,
-                                         # + 1 of Dec 6, + 5 of Dec 8 (top banner, line hits);
+                                         # + 1 of Dec 6, + 5 of Dec 8 (top banner, line hits), + 1 of Dec 8 b (review
+                                         # fixes: facts);
                                          # docs/archive.md lists every check retired on Nov 29)
 FROZEN_MINIMUM = {"quick": 7}            # what --frozen adds to --quick's minimum (storytest); --ci has it already
 

@@ -11,7 +11,8 @@ explain."). check_script() refuses:
   - a reported fact whose safe wording is not in that line (said or shown);
   - a number, said or shown, that is not in the wording of a fact that line lists. For a reported fact only its safe
     wording counts, so "212 GB" fails under a fact whose safe wording is "over 200 GB".
-The title and the description are checked for numbers too, against every fact the script lists.
+The title and the description are checked for numbers too, against every fact the script lists, and so are the words
+of explainer.py's "top_banner" (Dec 8), which claims.txt lists too.
 
 It can't read meaning: a wrong claim made without a number, under a real fact ID, still passes. That is what
 claims.txt is for: it puts each line next to its facts, their status and their sources, for the owner to read.
@@ -203,14 +204,24 @@ def check_script(script, facts):
         claims.append({"line": n, "say": say, "shown": shown, "facts": used,
                        "ids": [i for i in dict.fromkeys(ids)]})
     allowed = {num for fact in cited.values() for w in wordings(fact) for num in numbers_in(w)}
-    for key in ("title", "description"):
+    for key in ("title", "description", "top_banner"):
         text = script.get(key) if isinstance(script.get(key), str) else ""
+        if key == "top_banner":          # Dec 8: explainer.py's title pill, {"text", "until_s"}, checked as the title
+            text = banner_text(script)
         for num in dict.fromkeys(numbers_in(text)):
             if num not in allowed:
                 problems.append(f"{key}: the number {num} is not in any fact the script lists")
     if lines and not cited and not problems:
         warnings.append("no line lists a fact: a Short with no checked fact in it has nothing to prove")
     return problems, warnings, claims
+
+
+def banner_text(script):
+    """The words of a script's "top_banner" (Dec 8) as explainer.py shows them, in capitals with single spaces, or ""
+    when it has none (explainer.py itself refuses a top_banner that isn't {"text": ..., "until_s": ...})."""
+    banner = script.get("top_banner")
+    text = banner.get("text") if isinstance(banner, dict) else None
+    return " ".join(text.split()).upper() if isinstance(text, str) else ""
 
 
 # --- Facts that have gone stale ---
@@ -257,6 +268,8 @@ def claims_text(script, claims, facts):
     """claims.txt: every line next to the facts it uses, their status, their source and when they were checked."""
     out = [f"Claims in: {script.get('title', '')}", "",
            "Each line of the Short, with the facts it uses. Read the line against the claim next to it.", ""]
+    if banner_text(script):              # Dec 8: on screen from the first frame, its numbers checked as the title's
+        out += [f"Top banner, on screen from the first frame: {banner_text(script)}", ""]
     for claim in claims:
         out.append(f"Line {claim['line']}: {claim['say']}")
         for text in claim["shown"]:

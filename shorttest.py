@@ -2371,7 +2371,7 @@ def dec8_make_short_passes_the_top_banner_and_lines_hit_through():
     """Dec 8: make_short.py hands "top_banner" and "sfx": "lines+hit" to explainer.py exactly as written, in a render, in
     a --check (which renders nothing and finds nothing wrong with them) and in a --review render; neither is one of
     make_short's own settings"""
-    banner = {"text": "5 THINGS I TESTED", "until_s": 8}
+    banner = {"text": "6 REGIONS I TESTED", "until_s": 8}   # a number its facts allow (review #1: checked as the title)
     script = short_script(top_banner=banner, sfx="lines+hit")
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
@@ -2385,6 +2385,32 @@ def dec8_make_short_passes_the_top_banner_and_lines_hit_through():
             and review["error"] is None and got == [(banner, "lines+hit")] * 2
             and "top_banner" not in make_short.OWN_KEYS and "sfx" not in make_short.OWN_KEYS), (
         real["error"], dry["error"], review["error"], got)
+
+
+@check
+def dec8_top_banner_numbers_are_checked_like_the_title_and_listed_in_claims():
+    """Dec 8 (review #1): the top banner's numbers are checked as the title's are, against every fact the script lists:
+    "7 THINGS" and "SEVEN THINGS" are refused when no listed fact says 7, "6 REGIONS" passes when a line lists the
+    six-regions fact, and so do "GTA 6 ON NOV 19" (GTA 6 is a name) and words with no number; make_short.py --check
+    refuses the 7 too. claims.txt lists the banner's words as they show on screen; a script without a banner gets the
+    same claims.txt as before, word for word"""
+    lines = [{"say": "GTA 6 launches on November 19.", "facts": ["date"]},
+             {"say": "It has six regions.", "facts": ["regions"]}]
+    problems = lambda banner: facts.check_script({"title": "A test Short", "lines": lines, "top_banner": banner},
+                                                 FACTS)[0]
+    digits, word = problems({"text": "7 THINGS", "until_s": 8}), problems({"text": "SEVEN THINGS"})
+    good = [problems({"text": t}) for t in ("6 REGIONS", "GTA 6 ON NOV 19", "NO NUMBERS HERE")]
+    script = {"title": "A test Short", "lines": lines, "top_banner": {"text": "6 regions  I tested", "until_s": 8}}
+    claims = facts.check_script(script, FACTS)[2]
+    text = facts.claims_text(script, claims, FACTS)
+    before = facts.claims_text({"title": "A test Short", "lines": lines}, claims, FACTS)
+    shown = "Top banner, on screen from the first frame: 6 REGIONS I TESTED"
+    with tempfile.TemporaryDirectory() as tmp:
+        dry = short_run(tmp, short_script(top_banner={"text": "7 THINGS I TESTED"}), check_only=True)
+    want = "top_banner: the number 7 is not in any fact the script lists"
+    return (digits == [want] and word == [want] and good == [[], [], []] and shown in text
+            and text.replace(shown + "\n\n", "", 1) == before and "Top banner" not in before
+            and dry["error"] is not None and want in dry["error"]), (digits, word, good, text, dry["error"])
 
 
 def main():
