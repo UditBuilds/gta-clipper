@@ -3,13 +3,14 @@
 Turns the owner's PS5 GTA 6 recordings into YouTube Shorts. README.md says how it works; this file is what is used today,
 how to test, and what not to touch.
 
-## Build freeze: 2026-12-01 to about 2026-12-15
+## Build freeze: ended 2026-12-08
 
-- **Only fixes that unblock posting Shorts.** No new features, refactors, clean-ups or new tools. A fix comes with its
-  failing check (seen failing first) and nothing else. Unsure whether something unblocks posting: ask the owner first.
+- The build freeze that began on 2026-12-01 ended on 2026-12-08, by the owner's decision.
 - **/launch is FROZEN** (`launch.py`, engine v4, `.claude/commands/launch.md`): kept and tested, never run, never changed.
   Code it shares with the live path (safety.py, truth.py, explainer.py, the bank's use of launch.py) may get a fix that
   unblocks posting, checked with `--frozen` too.
+  Since Dec 8 the shared modules (explainer.py, safety.py, truth.py) may also get opt-in features for the live path, as
+  long as /launch's behaviour is unchanged and `run_tests.py --quick --frozen` passes.
 
 ## Today's workflow
 

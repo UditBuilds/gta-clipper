@@ -18,6 +18,10 @@ stacked cards), snippet (a text card with a marker sweep), count and banner (a p
 shots "beats" instead of "visuals". "end_pill" adds a small subscribe pill with a cursor click to the last 2 s. After
 a render the pacing check prints the length, the visual changes, how many that is every 10 s and the longest gap.
 
+Dec 8 (both opt-in): "top_banner": {"text": "5 THINGS I TESTED", "until_s": 8} keeps a title pill of 1-5 words at the
+top of the safe area from the first frame to until_s (2-10 s), and refuses any overlay that would reach under it then;
+"sfx": "lines+hit" adds a hit to the whoosh on each new line's cut.
+
 Writes short.mp4, voice.wav, captions.ass and log.json to C:\\AI\\gta\\explainers\\<slug>\\<YYYYMMDD-HHMMSS>\\.
 
 Needs .venv-tts (requirements-explainer.txt), the two Kokoro model files and ffmpeg/ffprobe on PATH; see the README.
@@ -107,6 +111,7 @@ HIT_S, HIT_DB = 0.5, -15.0
 WHOOSH_PITCH = {"low": 0.62, "high": 1.5}                 # a compare's two whooshes, next to the usual one
 LOCK_SFX_S, LOCK_DB, CLICK_SFX_S, CLICK_DB = 0.3, -17.0, 0.25, -13.0  # the lock-on click and the subscribe pill's click
 SFX_LOWPASS_HZ, SFX_SPACING_S, SFX_EARLIEST_S = 8000, 0.3, 0.1
+LINE_HITS = "lines+hit"              # "sfx": "lines+hit" (Dec 8): a hit with the whoosh on each new line's cut too
 
 # Captions. Shorts covers the top 380, bottom 380, right 120 and left 60 px (the same zones as hooks.py), so x centres
 # on 510. Anton has one weight, so bold stays 0: bold would ask libass for a faked one.
@@ -226,6 +231,15 @@ SNIPPET_PAD_X, SNIPPET_PAD_Y, SNIPPET_RADIUS, SNIPPET_TOP, SNIPPET_MIDDLE_Y = 56
 SWEEP_DELAY_S, SWEEP_PX_PER_S, SWEEP_MIN_S, SWEEP_GAP_S = 0.4, 1500, 0.25, 0.1
 # "banner": a pill of 1-3 words over full-screen footage, up for BANNER_S (or the whole shot, if that is shorter).
 BANNER_WORDS, BANNER_SIZE, BANNER_MIN_SIZE, BANNER_Y, BANNER_S, BANNER_DELAY_S = 3, 124, 48, 800, 1.5, 0.1
+# The script's "top_banner" (Dec 8, opt-in): a pink pill of 1-5 words just under Shorts' top 380 px, from the first
+# frame to "until_s" (TOP_BANNER_UNTIL, TOP_BANNER_S if not set), popping in and fading out. While it is up, every other
+# overlay keeps below its bottom edge at its pop's peak and LABEL_GAP more, or the script is refused (top_banner_problems).
+# Size 120 (Dec 8 b, the owner: about twice the first size, 64) at y 472 spans y 381-571 at that peak. So while it is up
+# a 16:9 framed card (its top at y 707) fits under it and a 1:1 or 4:5 one (its top at y 510) doesn't. It is made
+# smaller, down to BANNER_MIN_SIZE, to fit SAFE_WIDTH, keeping its middle at y 472 ("5 THINGS I TESTED": size 97, y
+# 397-555 at the peak). It can't go with an open card.
+TOP_BANNER_WORDS, TOP_BANNER_SIZE, TOP_BANNER_Y, TOP_BANNER_S, TOP_BANNER_UNTIL = 5, 120, 472, 8.0, (2.0, 10.0)
+TOP_BANNER_KEYS = {"text", "until_s"}
 # The ending's subscribe pill ("end_pill"): small and white, up for the last PILL_S. A cursor slides onto it and clicks
 # PILL_CLICK_S before the end; it has gone PILL_OUT_S before the end, so the last frame is still the first frame.
 PILL_SIZE, PILL_PAD, PILL_MAX_WIDTH, PILL_CHARS = 46, (40, 26), 760, 40
@@ -265,7 +279,7 @@ SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_asp
              "sound", "seconds", "follows", "min_seconds"}
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
-               "caption_style", "grade", "end_pill", "game_volume", "loop_ending"}
+               "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner"}
 OFF_CENTRE = 0.1                     # a subject further than this from the crop's middle gets zooms only, never a drift
 PAN_BLUR = 0.14                      # a pan's motion blur, as a share of its step per frame: a camera's half-open shutter
 
@@ -821,8 +835,14 @@ def load_script(path, root):
         problems.append(f"music_volume is how loud the music is next to normal: 1 is normal, 0.5 quieter, "
                         f"up to {MAX_MUSIC_VOLUME:g} louder")
     sfx = script.get("sfx", True)
-    if not isinstance(sfx, bool):
-        problems.append("sfx is true (whooshes and hits) or false (none)")
+    if not isinstance(sfx, bool) and sfx != LINE_HITS:
+        problems.append(f'sfx is true (whooshes and hits), false (none) or "{LINE_HITS}" (a hit with the whoosh on each '
+                        "new line's cut too)")
+    top_banner, banner_problem = parse_top_banner(script.get("top_banner"))
+    if banner_problem:
+        problems.append(banner_problem)
+    elif top_banner and open_card is not None:
+        problems.append("top_banner and open_card both put a title at the top of the first seconds; use one of the two")
     layout = script.get("layout")
     if layout is not None and layout not in LAYOUTS:
         problems.append("layout is framed (pictures as cards over a blurred copy) or full (the whole screen); without "
@@ -908,13 +928,46 @@ def load_script(path, root):
         measure_labels([pill])
         if pill["size"][0] * LABEL_POP_PEAK > PILL_MAX_WIDTH:
             problems.append(f"end_pill {pill['text']!r} is too wide to stay small; shorten it")
+    if not problems and top_banner:
+        measure_labels([top_banner])
+        if measure([(chunky(top_banner["font"]), escape_ass(top_banner["text"]))])[0] is None:   # measured just now
+            problems.append(f"top_banner {top_banner['text']!r} draws nothing on screen: its characters leave no ink in "
+                            "the font; use plain letters and digits")
+        else:
+            problems += fit_banner(top_banner, "top_banner")
+        up, down = label_reach(top_banner)
+        top_banner.update(top=top_banner["y"] - up * LABEL_POP_PEAK, bottom=top_banner["y"] + down * LABEL_POP_PEAK)
     if problems:
         raise ScriptError("the script needs fixing:\n  " + "\n  ".join(problems))
     return {"title": title, "slug": re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-"), "voice": voice, "speed": speed,
             "open_card": open_card.strip().upper() if open_card else None, "music": music,
             "music_volume": float(music_volume), "sfx": sfx, "lines": parsed, "layout": layout,
             "caption_style": caption_style, "grade": grade, "notes": notes, "end_pill": pill,
-            "game_volume": float(game_volume), "loop_ending": loop_ending}
+            "game_volume": float(game_volume), "loop_ending": loop_ending, "top_banner": top_banner}
+
+
+def parse_top_banner(value):
+    """The script's "top_banner" (Dec 8) as a pill to measure, or None when it has none; and what is wrong with it, or
+    None. It is {"text": 1-5 words, "until_s": 2-10 s after the first frame, TOP_BANNER_S if left out}, nothing else."""
+    if value is None:
+        return None, None
+    low, high = TOP_BANNER_UNTIL
+    if not isinstance(value, dict) or "text" not in value or set(value) - TOP_BANNER_KEYS:
+        return None, (f'top_banner is {{"text": "1-{TOP_BANNER_WORDS} words", "until_s": {low:g}-{high:g}}} and nothing '
+                      'else, such as {"text": "5 THINGS I TESTED", "until_s": 8}')
+    words = value["text"].split() if isinstance(value["text"], str) else []
+    if not 1 <= len(words) <= TOP_BANNER_WORDS:
+        return None, (f'top_banner: its text is 1-{TOP_BANNER_WORDS} words, such as "5 THINGS I TESTED", and this has '
+                      f"{len(words)}")
+    if not any(ch.isalnum() for ch in value["text"]):    # Dec 8 b (review #7): no pill with nothing to read in it
+        return None, (f'top_banner: its text needs a letter or a digit, such as "5 THINGS I TESTED", and '
+                      f"{value['text']!r} has none")
+    until = value.get("until_s", TOP_BANNER_S)
+    if isinstance(until, bool) or not isinstance(until, (int, float)) or not low <= until <= high:
+        return None, (f"top_banner: until_s is when it goes, {low:g}-{high:g} s after the first frame "
+                      f"({TOP_BANNER_S:g} if left out)")
+    return {"text": " ".join(words).upper(), "style": "number", "pos": "top", "font": TOP_BANNER_SIZE,
+            "y": TOP_BANNER_Y, "until_s": float(until)}, None
 
 
 def place_visuals(lines, caption_style):
@@ -1713,27 +1766,38 @@ def finish(sound, peak_db):
     return (sound / max(np.abs(sound).max(), 1e-9) * 10 ** (peak_db / 20)).astype(np.float32)
 
 
-def plan_sfx(slots, pill_click_s=None):
+def plan_sfx(slots, pill_click_s=None, line_hits=False):
     """When each sound effect plays and why: a whoosh when a line starts or a pan begins, a hit when a card, a snippet
     or a banner appears. A hit wins over a whoosh at the same moment. Nothing on the first frame, which is also where
     the loop starts again, and nothing in the loop ending but the subscribe pill's click (pill_click_s).
     The beats add their own (PR 18): a compare gets a low whoosh for its first card and a higher one as its second
-    lands, and a lock-on gets a click as its box lands. Those clicks never push another sound out."""
+    lands, and a lock-on gets a click as its box lands. Those clicks never push another sound out.
+    line_hits ("sfx": "lines+hit", Dec 8): each line start after line 1 gets a hit with its whoosh (a compare's low
+    one too), both on the cut. A line that starts on a card, a snippet or a banner has its hit already. A hit never
+    goes, so a whoosh and two hits never cluster within SFX_SPACING_S (Dec 8 b, review #2): any whoosh just before a
+    hit (or before a line's whoosh and hit) goes, and a line's whoosh just after another hit goes, its own hit staying.
+    Without line_hits this plans exactly what it did before Dec 8."""
     events, started = [], set()
     for slot in slots:
         if slot.get("loop_tail"):
             continue
         at, end, visual, line = slot["start"] / FPS, slot["end"] / FPS, slot["visual"], slot["line"] + 1
+        line_hit = {"kind": "hit", "at_s": at, "why": f"line {line} starts: a hit with its whoosh", "layered": True}
+        new_line = line_hits and slot["line"] > 0 and slot["line"] not in started
         if visual["kind"] in ("card", "snippet") or visual.get("banner"):
             events.append({"kind": "hit", "at_s": at, "why": f"line {line}: {visual['source']} appears"})
         elif visual["kind"] == "compare":
             events.append({"kind": "whoosh", "pitch": "low", "at_s": at, "why": f"line {line}: a compare's first card"})
+            if new_line:
+                events.append(line_hit)
             second = at + COMPARE_SECOND_S + COMPARE_SLIDE_S / 2
             if second < end - 0.1:
                 events.append({"kind": "whoosh", "pitch": "high", "at_s": second,
                                "why": f"line {line}: a compare's second card slides in"})
         elif slot["line"] not in started:
             events.append({"kind": "whoosh", "at_s": at, "why": f"line {line} starts"})
+            if new_line:
+                events.append(line_hit)
         elif visual.get("pan"):
             events.append({"kind": "whoosh", "at_s": at, "why": f"line {line}: a pan begins"})
         if visual.get("lock") and at + LOCK_SNAP_S < end - 0.1:
@@ -1743,17 +1807,31 @@ def plan_sfx(slots, pill_click_s=None):
         events.append({"kind": "click", "at_s": pill_click_s, "why": "the cursor clicks the subscribe pill"})
     events = [e for e in events if e["at_s"] >= SFX_EARLIEST_S]
     kept = []
-    for e in events:  # in time order already: a whoosh too near a hit, or near another whoosh, goes
+    for i, e in enumerate(events):  # in time order already: a whoosh too near a hit, or near another whoosh, goes
         if e["kind"] in ("lock", "click"):
             kept.append(e)
             continue
+        if e.get("layered"):
+            continue                 # a line's hit goes in with its whoosh, the event just before it
+        both = [e] + [x for x in events[i + 1:i + 2] if x.get("layered")]
         near = [k for k in kept if k["kind"] in ("whoosh", "hit") and e["at_s"] - k["at_s"] < SFX_SPACING_S]
-        if near and e["kind"] == "whoosh":
-            continue
-        if near and near[-1]["kind"] == "whoosh":
-            kept.remove(near[-1])
-        kept.append(e)
-    return [{**e, "at_s": round(e["at_s"], 3)} for e in kept]
+        if near and e["kind"] == "whoosh" and len(both) == 1:
+            continue                 # a whoosh too near a sound already kept goes
+        if any(x["kind"] == "hit" for x in both):
+            gone = [id(k) for k in near if k["kind"] == "whoosh"]   # without line hits, only ever the last one
+            kept = [k for k in kept if id(k) not in gone]
+            if len(both) == 2 and any(k["kind"] == "hit" for k in near):
+                both = both[1:]      # a line's whoosh just after another hit goes; its hit stays (review #2)
+        kept += both
+    return [{**{k: v for k, v in e.items() if k != "layered"}, "at_s": round(e["at_s"], 3)} for e in kept]
+
+
+def script_sfx(script, slots, pill_click_s=None):
+    """The sound effects a loaded script asks for: none with "sfx": false, plan_sfx's with true, and with "lines+hit"
+    (Dec 8) a hit with each new line's whoosh too."""
+    if not script["sfx"]:
+        return []
+    return plan_sfx(slots, pill_click_s, line_hits=script["sfx"] == LINE_HITS)
 
 
 def sfx_track(events, n):
@@ -2395,6 +2473,104 @@ def banner_events(slot):
     if end - start > BANNER_S + 0.3:
         return label_events(pill, start, start + BANNER_S, anim=LABEL_POP + "\\fad(0,120)")
     return label_events(pill, start, end)
+
+
+# --- The top banner (Dec 8) ---
+
+def top_banner_events(banner):
+    """The script's top banner: from the first frame, popping in, to until_s, fading out over its last 0.12 s. It ends
+    before the frame until_s starts on (frame_time), so that frame is clear of it."""
+    return label_events(banner, 0.0, frame_time(round(banner["until_s"] * FPS)), anim=LABEL_POP + "\\fad(0,120)")
+
+
+def card_text_top(visual):
+    """How high a text card's words reach at their pop's peak, outline and shadow in: centred in the room card_events()
+    fits them to, and as tall as fit_title() measures them when it fits them there."""
+    top, bottom = card_room(visual.get("label"))
+    _, _, size, box = fit_title(visual["text"], CARD_TEXT_SIZE, bottom - top, POP_PEAK, True)
+    outline, shadow = title_outline(size)
+    return (top + bottom) / 2 - (box[3] - box[1] + 2 * outline + shadow) * POP_PEAK / 2
+
+
+def mark_top(mark):
+    """How high a mark reaches on screen at its pop's peak: mark_events() centres each of its shapes, border in."""
+    tops = []
+    for _, _, border, points in mark_drawing(mark["icon"]):
+        ys = [p[1] for p in points]
+        tops.append(mark["screen"][1] + (min(ys) + max(ys)) / 2 - ((max(ys) - min(ys)) / 2 + border) * LABEL_POP_PEAK)
+    return min(tops)
+
+
+def top_banner_problems(lines, slots, banner, pill=None, total_frames=None):
+    """What reaches under the top banner while it is up. From the first frame to until_s every other overlay stays
+    below the banner's bottom edge at its pop's peak and LABEL_GAP more, as it stays below SAFE_TOP the rest of the
+    time. Each overlay is looked at from when it is drawn, at its own pop's peak: a shot's labels, a framed card's top,
+    a compare's cards, a snippet's card, a text card's words, a lock-on's box and tag on every frame, marks, a banner
+    beat's pill, and the subscribe pill (pill, placed for a Short of total_frames). One drawn only from until_s on is
+    not under it, and the captions sit far below it. One problem for each overlay that reaches up there, naming its
+    line and shot (as the script explainer.py reads numbers them)."""
+    until = round(banner["until_s"] * FPS) / FPS
+    edge = banner["bottom"] + LABEL_GAP
+    where = {id(v): (n, i) for n, line in enumerate(lines) for i, v in enumerate(line["visuals"])}
+    peak_top = lambda label: label["y"] - label_reach(label)[0] * LABEL_POP_PEAK
+    problems = []
+
+    def problem(name, what, y, at):
+        return (f"top_banner: {name}: {what} reaches up to y {y:.0f} at {at:.2f} s, while the top banner is up (until "
+                f"{banner['until_s']:g} s) and everything else stays below y {edge:.0f}: move it lower, or after "
+                f"{banner['until_s']:g} s")
+    for k, slot in enumerate(slots):
+        visual, start, end = slot["visual"], slot["start"] / FPS, slot["end"] / FPS
+        if start >= until:
+            continue
+        tail = slot.get("loop_tail")
+        label_at = start if k == 0 or tail else start + LABEL_DELAY_S
+        found = []                                   # (what, how high it reaches, when it is drawn)
+        if visual["kind"] == "compare":
+            top, bottom = visual["top"], visual["bottom"]
+            found += [("its top card", top["frame"]["outer"][1], start),
+                      ("its bottom card", bottom["frame"]["outer"][1], start + COMPARE_SECOND_S)]
+            if top.get("label"):
+                found.append((f"its top card's label {top['label']['text']!r}", peak_top(top["label"]), label_at))
+            if bottom.get("label"):
+                found.append((f"its bottom card's label {bottom['label']['text']!r}", peak_top(bottom["label"]),
+                              start + COMPARE_SECOND_S + COMPARE_SLIDE_S))
+        elif visual.get("label"):
+            label = visual["label"]
+            found.append((f"its {label['pos']} label {label['text']!r}", peak_top(label), label_at))
+        if "frame" in visual:
+            found.append(("its framed card", visual["frame"]["outer"][1], start))
+        if visual["kind"] == "snippet":
+            found.append(("its snippet card", visual["snippet"]["card"][1], start))
+        if visual["kind"] == "card":
+            found.append(("the top of its words", card_text_top(visual), start))
+        if visual.get("banner"):
+            found.append((f"its banner {visual['banner']['text']!r}", peak_top(visual["banner"]), start + BANNER_DELAY_S))
+        if not tail:
+            found += [(f"its {mark['icon']} mark", mark_top(mark), start + mark["at"]) for mark in visual.get("marks", [])]
+        if visual.get("lock") and not tail:          # as lock_events() draws them, a frame at a time
+            lock, frames = visual["lock"], slot["frames"]
+            lands = lock_frames(frames)[0]
+            for n in range(max(lands - LOCK_SNAP_FRAMES, 0), frames):
+                left, top, w, h = rect = lock_rect(lock, lock_zoom(lock, n, frames))
+                grown = 1 + (LOCK_SNAP_FROM - 1) * min(max((lands - n) / LOCK_SNAP_FRAMES, 0.0), 1.0) ** 2
+                found.append(("its lock-on box", top - h * (grown - 1) / 2 - LOCK_EDGE, (slot["start"] + n) / FPS))
+                if lock["tag"] and n >= lands:
+                    tag = lock["tag"]
+                    found.append((f"its lock-on tag {tag['text']!r}",
+                                  lock_tag_place(lock, rect)[1] - tag["size"][1] / 2 - tag["border"],
+                                  (slot["start"] + n) / FPS))
+        n, i = where.get(id(visual), (slot["line"], None))
+        name = f"line {n + 1}, shot {i + 1} ({visual['source']})" if i is not None else f"line {n + 1} ({visual['source']})"
+        seen = set()
+        for what, y, at in found:
+            if at < min(until, end) and y < edge and what not in seen:
+                seen.add(what)
+                problems.append(problem(name, what, y, at))
+    if pill and total_frames and pill_frames(total_frames)[0] / FPS < until and peak_top(pill) < edge:
+        problems.append(problem(f"the end_pill at the {pill['pos']}", "the subscribe pill", peak_top(pill),
+                                pill_frames(total_frames)[0] / FPS))
+    return problems
 
 
 CURSOR = [(0, 0), (0, 46), (11, 36), (20, 56), (29, 52), (20, 33), (35, 33)]   # an arrow pointer, its tip at (0, 0)
@@ -3233,6 +3409,12 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
                 warnings.append(covered)
             events += end_pill_events(pill, total_frames)
             pill_click = pill_frames(total_frames)[1] / FPS
+        top_banner = script["top_banner"]
+        if top_banner:                       # Dec 8: nothing else may reach under it while it is up
+            clashes = top_banner_problems(script["lines"], slots, top_banner, pill, total_frames)
+            if clashes:
+                raise ScriptError("the script needs fixing:\n  " + "\n  ".join(clashes))
+            events += top_banner_events(top_banner)
         pacing = pacing_report(visual_changes(slots, total_frames if pill else None), total_s, len(words))
         warnings += pacing["warnings"]
         (run_dir / "captions.ass").write_text(ass_document(events), encoding="utf-8")
@@ -3246,7 +3428,7 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         music, music_note = pick_music(script["music"], root, voice_s, script["slug"])
         if script["music"] == "auto" and music is None:
             warnings.append(f'music is "auto" but {root / MUSIC_DIR} has no audio files, so this Short has no music')
-        sfx = plan_sfx(slots, pill_click) if script["sfx"] else []
+        sfx = script_sfx(script, slots, pill_click)
         wants_game = any(s["visual"].get("sound") for s in slots)
         mix, sound = mix_audio(run_dir / "voice.wav", music, script["music_volume"], sfx, work,
                                slots if wants_game else None, script["game_volume"])
@@ -3350,6 +3532,10 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
                             "click_s": round(pill_click, 3)} if pill else None,
                "per_second": [{"second": sec, "visual": at_second(sec)} for sec in range(math.ceil(total_s))],
                "warnings": warnings, "render_s": timing}
+        if top_banner:                         # only when the script has one, so other logs stay as they were
+            log["top_banner"] = {"text": top_banner["text"], "from_s": 0.0, "until_s": top_banner["until_s"],
+                                 "y": top_banner["y"], "font": top_banner["font"],
+                                 "bottom_y_at_peak": round(top_banner["bottom"], 1)}
         if amend_log is not None:              # make_short.py's own note (payoff_first), in the one log.json
             log = amend_log(log)
         # Dec 1 (the owner): short.mp4 and log.json are one pair. The old short.mp4 goes first, log.json is written whole,
@@ -3372,8 +3558,12 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
     kinds = [e["kind"] for e in sfx]
     clicks = "".join(f", {kinds.count(kind)} {name}" for kind, name in (("lock", "lock-on clicks"), ("click", "pill clicks"))
                      if kind in kinds)
-    print(f"  Sound effects: {kinds.count('whoosh')} whooshes, {kinds.count('hit')} hits{clicks}" if script["sfx"] else
+    print(f"  Sound effects: {kinds.count('whoosh')} whooshes, {kinds.count('hit')} hits{clicks}"
+          + (" (a hit with each new line's whoosh)" if script["sfx"] == LINE_HITS else "") if script["sfx"] else
           "  Sound effects: off")
+    if top_banner:
+        print(f"  Top banner: {top_banner['text']!r} from the first frame to {top_banner['until_s']:g} s, at y "
+              f"{top_banner['y']} (size {top_banner['font']})")
     own = [s["visual"] for s in slots if not s.get("loop_tail")]
     framed = sum(1 for v in own if v.get("layout") == "framed")
     cards = sum(1 for v in own if v["kind"] == "card")

@@ -2366,6 +2366,103 @@ def dec1_c_compare_without_opening_json_is_an_error_not_a_traceback():
             and got["w"] == "written"), got
 
 
+@check
+def dec8_make_short_passes_the_top_banner_and_lines_hit_through():
+    """Dec 8: make_short.py hands "top_banner" and "sfx": "lines+hit" to explainer.py exactly as written, in a render, in
+    a --check (which renders nothing and finds nothing wrong with them) and in a --review render; neither is one of
+    make_short's own settings"""
+    banner = {"text": "6 REGIONS I TESTED", "until_s": 8}   # a number its facts allow (review #1: checked as the title)
+    script = short_script(top_banner=banner, sfx="lines+hit")
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        real = short_run(t / "real", script)
+        dry = short_run(t / "dry", script, check_only=True)
+        root = t / "review"
+        review = short_run(t / "rev", script, review_dir=root / "x-after", review_root=root, measure=False)
+    given = [run["rendered"][0] if run["rendered"] else {} for run in (real, review)]
+    got = [(g.get("top_banner"), g.get("sfx")) for g in given]
+    return (real["error"] is None and real["ready"] and dry["error"] is None and dry["rendered"] == []
+            and review["error"] is None and got == [(banner, "lines+hit")] * 2
+            and "top_banner" not in make_short.OWN_KEYS and "sfx" not in make_short.OWN_KEYS), (
+        real["error"], dry["error"], review["error"], got)
+
+
+@check
+def dec8_top_banner_numbers_are_checked_like_the_title_and_listed_in_claims():
+    """Dec 8 (review #1): the top banner's numbers are checked as the title's are, against every fact the script lists:
+    "7 THINGS" and "SEVEN THINGS" are refused when no listed fact says 7, "6 REGIONS" passes when a line lists the
+    six-regions fact, and so do "GTA 6 ON NOV 19" (GTA 6 is a name) and words with no number; make_short.py --check
+    refuses the 7 too. claims.txt lists the banner's words as they show on screen; a script without a banner gets the
+    same claims.txt as before, word for word"""
+    lines = [{"say": "GTA 6 launches on November 19.", "facts": ["date"]},
+             {"say": "It has six regions.", "facts": ["regions"]}]
+    problems = lambda banner: facts.check_script({"title": "A test Short", "lines": lines, "top_banner": banner},
+                                                 FACTS)[0]
+    digits, word = problems({"text": "7 THINGS", "until_s": 8}), problems({"text": "SEVEN THINGS"})
+    good = [problems({"text": t}) for t in ("6 REGIONS", "GTA 6 ON NOV 19", "NO NUMBERS HERE")]
+    script = {"title": "A test Short", "lines": lines, "top_banner": {"text": "6 regions  I tested", "until_s": 8}}
+    claims = facts.check_script(script, FACTS)[2]
+    text = facts.claims_text(script, claims, FACTS)
+    before = facts.claims_text({"title": "A test Short", "lines": lines}, claims, FACTS)
+    shown = "Top banner, on screen from the first frame: 6 REGIONS I TESTED"
+    with tempfile.TemporaryDirectory() as tmp:
+        dry = short_run(tmp, short_script(top_banner={"text": "7 THINGS I TESTED"}), check_only=True)
+    want = "top_banner: the number 7 is not in any fact the script lists"
+    return (digits == [want] and word == [want] and good == [[], [], []] and shown in text
+            and text.replace(shown + "\n\n", "", 1) == before and "Top banner" not in before
+            and dry["error"] is not None and want in dry["error"]), (digits, word, good, text, dry["error"])
+
+
+TTS_PYTHON = Path(make_short.__file__).resolve().parent / ".venv-tts" / "Scripts" / "python.exe"
+CHECK_RUNS = """import json, sys, tempfile
+from pathlib import Path
+import shorttest as t
+out = {}
+with tempfile.TemporaryDirectory() as tmp:
+    for name, fields in json.loads(sys.stdin.read()).items():
+        run = t.short_run(Path(tmp) / name, t.short_script(**fields), check_only=True, render=None)
+        out[name] = {"error": run["error"], "ready": run["ready"], "lines": run["lines"], "wrote": run["shorts"].exists()}
+print(json.dumps(out))
+"""
+
+
+def check_runs(cases):
+    """make_short(check_only=True, render=None), the real --check path, on short_script(**fields) for each case:
+    {name: {"error", "ready", "lines", "wrote"}}. It runs under .venv-tts, as make_short.py does for the owner:
+    explainer.py's load_script needs numpy (for Kokoro's voice names), which this suite's .venv doesn't have."""
+    done = subprocess.run([str(TTS_PYTHON), "-c", CHECK_RUNS], input=json.dumps(cases), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", cwd=Path(make_short.__file__).resolve().parent)
+    if done.returncode:
+        raise RuntimeError(f"the --check runs under {TTS_PYTHON} stopped: {done.stderr[-600:]}")
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@check
+def dec8_make_short_check_runs_explainers_own_check_on_the_banner_and_sfx():
+    """Dec 8 b (review #4): make_short.py --check with no stand-in for the render (render=None, under .venv-tts as the
+    owner runs it) runs explainer.py's own load_script on the script it would hand over, never skipped: a good top_banner
+    with "sfx": "lines+hit" passes; a top_banner of 6 words, one going at 11 s, one with nothing to read ("!!!"), a bare
+    string, and an sfx of "lines" are each refused with explainer.py's reason; nothing is written for any of them"""
+    cases = {"good": (dict(top_banner={"text": "6 REGIONS I TESTED", "until_s": 8}, sfx="lines+hit"), None),
+             "six words": (dict(top_banner={"text": "a big wild fun swamp test"}), "its text is 1-5 words"),
+             "until 11": (dict(top_banner={"text": "THE BIG TEST", "until_s": 11}), "until_s is when it goes"),
+             "nothing to read": (dict(top_banner={"text": "!!!"}), "needs a letter or a digit"),
+             "a bare string": (dict(top_banner="PART 2"), 'top_banner is {"text"'),
+             "sfx lines": (dict(sfx="lines"), 'sfx is true (whooshes and hits), false (none) or "lines+hit"')}
+    got = check_runs({name: fields for name, (fields, _) in cases.items()})
+    wrong = {}
+    for name, (_, want) in cases.items():
+        run = got[name]
+        skipped = any("explainer.py's own check was skipped" in line for line in run["lines"])
+        from_explainer = run["error"] is not None and "explainer.py can't render it" in run["error"]
+        passed = run["error"] is None and run["ready"] and any("Checks passed" in line for line in run["lines"])
+        if skipped or run["wrote"] or (passed if want else not passed) or (want and not (from_explainer
+                                                                                          and want in run["error"])):
+            wrong[name] = run
+    print(f"       refused: {[(n, (r['error'] or '')[-70:]) for n, r in got.items() if r['error']]}")
+    return not wrong, wrong or got
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
