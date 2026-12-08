@@ -234,9 +234,11 @@ BANNER_WORDS, BANNER_SIZE, BANNER_MIN_SIZE, BANNER_Y, BANNER_S, BANNER_DELAY_S =
 # The script's "top_banner" (Dec 8, opt-in): a pink pill of 1-5 words just under Shorts' top 380 px, from the first
 # frame to "until_s" (TOP_BANNER_UNTIL, TOP_BANNER_S if not set), popping in and fading out. While it is up, every other
 # overlay keeps below its bottom edge at its pop's peak and LABEL_GAP more, or the script is refused (top_banner_problems).
-# Size 64 (a compare label's) at y 434 spans y 381-495 at that peak, so a plain 1:1 or 4:5 framed card (its top at y 510)
-# fits under it; it is made smaller, down to BANNER_MIN_SIZE, to fit SAFE_WIDTH. It can't go with an open card.
-TOP_BANNER_WORDS, TOP_BANNER_SIZE, TOP_BANNER_Y, TOP_BANNER_S, TOP_BANNER_UNTIL = 5, 64, 434, 8.0, (2.0, 10.0)
+# Size 120 (Dec 8 b, the owner: about twice the first size, 64) at y 472 spans y 381-571 at that peak. So while it is up
+# a 16:9 framed card (its top at y 707) fits under it and a 1:1 or 4:5 one (its top at y 510) doesn't. It is made
+# smaller, down to BANNER_MIN_SIZE, to fit SAFE_WIDTH, keeping its middle at y 472 ("5 THINGS I TESTED": size 97, y
+# 397-555 at the peak). It can't go with an open card.
+TOP_BANNER_WORDS, TOP_BANNER_SIZE, TOP_BANNER_Y, TOP_BANNER_S, TOP_BANNER_UNTIL = 5, 120, 472, 8.0, (2.0, 10.0)
 TOP_BANNER_KEYS = {"text", "until_s"}
 # The ending's subscribe pill ("end_pill"): small and white, up for the last PILL_S. A cursor slides onto it and clicks
 # PILL_CLICK_S before the end; it has gone PILL_OUT_S before the end, so the last frame is still the first frame.

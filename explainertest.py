@@ -2870,7 +2870,7 @@ def dec8_a_top_banner_is_read_and_a_bad_one_is_refused():
 
 @check
 def dec8_b_the_top_banner_is_up_from_frame_0_to_until_s_inside_the_safe_area():
-    """Dec 8, on real pixels with border and shadow: the top banner is drawn on frame 0 (popping in), stays inside the safe area at its pop's peak and settled (just under Shorts' top 380 px, inside y 380-500), never reaches below the bottom edge the clash check uses, is up 0.2 s before until_s and on the last frame before it, and is gone on the frame until_s starts; with until_s 3 it goes at 3 s"""
+    """Dec 8, on real pixels with border and shadow: the top banner is drawn on frame 0 (popping in), stays inside the safe area at its pop's peak and settled (just under Shorts' top 380 px, inside y 380-560 since Dec 8 b's size 120), never reaches below the bottom edge the clash check uses, is up 0.2 s before until_s and on the last frame before it, and is gone on the frame until_s starts; with until_s 3 it goes at 3 s"""
     assets()
     ok, notes = True, []
     for until in (8, 3):
@@ -2882,20 +2882,21 @@ def dec8_b_the_top_banner_is_up_from_frame_0_to_until_s_inside_the_safe_area():
         notes.append(f"until {until}: ink at {times} s: {boxes}; the clash check's bottom edge {banner['bottom']:.1f}")
         ok &= (all(b is not None for b in boxes[:5]) and boxes[5] is None and all(in_safe(b) for b in boxes[1:3])
                and boxes[1][3] <= banner["bottom"] and boxes[2][3] <= banner["bottom"] and boxes[1][2] >= ex.SAFE_TOP
-               and boxes[2][3] < 500)
+               and boxes[2][3] < 560)
     print("       " + "; ".join(notes))
     return ok
 
 
 @check
 def dec8_c_overlays_under_the_top_banner_are_refused_naming_line_and_shot():
-    """Dec 8: while the top banner is up, every other overlay stays below its bottom edge and LABEL_GAP: a full shot's top label, a framed card's top-edge label, a lock-on (its box lands high), a text card whose words reach up there and a framed card whose own top does are each refused, naming the line and the shot; a plain 1:1 framed card (its top at y 510), a bottom label, a label that pops in after until_s and the same shots after until_s are not. On real pixels the text card's words reach no higher than the top the check uses"""
+    """Dec 8: while the top banner is up, every other overlay stays below its bottom edge and LABEL_GAP: a full shot's top label, a framed card's top-edge label, a lock-on (its box lands high), a text card whose words reach up there and a framed card whose own top does are each refused, naming the line and the shot; a 16:9 framed card (its top at y 707; a 1:1 one, at y 510, is under the size-120 banner since Dec 8 b), a bottom label, a label that pops in after until_s and the same shots after until_s are not. On real pixels the text card's words reach no higher than the top the check uses"""
     beat_assets()
     banner = ex.load_script(write_script("dec8_clash.json", **one_line(top_banner={"text": "5 THINGS I TESTED"})),
                             ROOT)["top_banner"]
     top_label = {"beat": "full", "file": "shot.png", "label": "Top"}
     low = {"text": "Low", "pos": "bottom"}
-    raws = [[top_label, {"beat": "card", "file": "shot.png", "label": "Edge"}, {"beat": "card", "file": "shot.png"}],
+    raws = [[top_label, {"beat": "card", "file": "shot.png", "label": "Edge"},
+             {"beat": "card", "file": "shot.png", "card_aspect": "16:9"}],
             [{"beat": "lockon", "file": "shot.png", "box": LOCK_BOX}, {"card": "ONE|TWO|THREE", "label": low},
              {"beat": "full", "file": "shot.png", "label": low}],
             [top_label],                  # from 7.9 s: its label pops in at 8.12 s, after the banner has gone
@@ -2953,6 +2954,35 @@ def dec8_d_sfx_lines_hit_adds_a_hit_to_each_new_line_and_true_and_false_are_unch
             and [e["at_s"] for e in ex.plan_sfx(slots, 10.0)] == [a for _, _, a in before]
             and len(whys) == 3 and all("starts" in w for w in whys)
             and all(b and "sfx is true" in b and '"lines+hit"' in b for b in bad)), got
+
+
+@check
+def dec8_e_the_top_banner_is_size_120_its_top_just_inside_the_safe_area():
+    """Dec 8 b (the owner: about twice as big): the top banner is size 120 at TOP_BANNER_Y. On real pixels at its pop's peak, border and shadow in, one that fits at 120 ("PART 2") reaches up to just inside Shorts' top 380 px (y 380-384) and no lower than the clash check's bottom edge; "5 THINGS I TESTED" is made smaller to fit SAFE_WIDTH, stays in the safe area and is still at least 1.4 times as wide as at the first size, 64. The edge follows the real banner: under it a 1:1 framed card (its top at y 510) is refused now, a 16:9 one is not"""
+    assets()
+    read = lambda text: ex.load_script(write_script("dec8_size.json", **one_line(top_banner={"text": text})),
+                                       ROOT)["top_banner"]
+    short, long = read("Part 2"), read("5 things I tested")
+    peak = {name: ink_box(render_ass(ex.top_banner_events(b), [0.14], f"dec8_size_{name}")[0])
+            for name, b in (("short", short), ("long", long))}
+    first = {"text": "5 THINGS I TESTED", "style": "number", "pos": "top", "font": 64, "y": 0}
+    ex.measure_labels([first])
+    cards = {}
+    for aspect in ("1:1", "16:9"):
+        card = settled({"beat": "card", "file": "shot.png", "card_aspect": aspect})
+        ex.place_visuals([{"visuals": [card]}], "word")
+        line = [{"visuals": [card]}]
+        cards[aspect] = (card["frame"]["outer"][1], ex.top_banner_problems(line, ex.plan_slots(line, [0.0], 10 * FPS), long))
+    print(f"       PART 2: size {short['font']} at y {short['y']}, ink at the peak {peak['short']}, edge "
+          f"{short['bottom']:.1f}; 5 THINGS I TESTED: size {long['font']}, ink {peak['long']}, pill "
+          f"{long['size'][0]:.0f} px wide (at 64: {first['size'][0]:.0f}), edge {long['bottom']:.1f}; framed cards "
+          f"(top y, problems): {cards}")
+    return (ex.TOP_BANNER_SIZE == 120 and short["font"] == 120 and short["y"] == long["y"] == ex.TOP_BANNER_Y
+            and peak["short"] is not None and ex.SAFE_TOP <= peak["short"][2] <= ex.SAFE_TOP + 4
+            and peak["short"][3] <= short["bottom"] and in_safe(peak["long"]) and peak["long"][3] <= long["bottom"]
+            and long["font"] < 120 and long["size"][0] >= 1.4 * first["size"][0]
+            and cards["1:1"][0] == 510 and len(cards["1:1"][1]) == 1 and "framed card" in cards["1:1"][1][0]
+            and cards["16:9"][1] == []), (short, long, peak, cards)
 
 
 def main():
