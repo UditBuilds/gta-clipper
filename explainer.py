@@ -1766,8 +1766,10 @@ def plan_sfx(slots, pill_click_s=None, line_hits=False):
     The beats add their own (PR 18): a compare gets a low whoosh for its first card and a higher one as its second
     lands, and a lock-on gets a click as its box lands. Those clicks never push another sound out.
     line_hits ("sfx": "lines+hit", Dec 8): each line start after line 1 gets a hit with its whoosh (a compare's low
-    one too), both on the cut, and the two count as one sound, a hit, for SFX_SPACING_S. A line that starts on a card,
-    a snippet or a banner has its hit already."""
+    one too), both on the cut. A line that starts on a card, a snippet or a banner has its hit already. A hit never
+    goes, so a whoosh and two hits never cluster within SFX_SPACING_S (Dec 8 b, review #2): any whoosh just before a
+    hit (or before a line's whoosh and hit) goes, and a line's whoosh just after another hit goes, its own hit staying.
+    Without line_hits this plans exactly what it did before Dec 8."""
     events, started = [], set()
     for slot in slots:
         if slot.get("loop_tail"):
@@ -1807,9 +1809,12 @@ def plan_sfx(slots, pill_click_s=None, line_hits=False):
         both = [e] + [x for x in events[i + 1:i + 2] if x.get("layered")]
         near = [k for k in kept if k["kind"] in ("whoosh", "hit") and e["at_s"] - k["at_s"] < SFX_SPACING_S]
         if near and e["kind"] == "whoosh" and len(both) == 1:
-            continue
-        if near and near[-1]["kind"] == "whoosh":
-            kept.remove(near[-1])
+            continue                 # a whoosh too near a sound already kept goes
+        if any(x["kind"] == "hit" for x in both):
+            gone = [id(k) for k in near if k["kind"] == "whoosh"]   # without line hits, only ever the last one
+            kept = [k for k in kept if id(k) not in gone]
+            if len(both) == 2 and any(k["kind"] == "hit" for k in near):
+                both = both[1:]      # a line's whoosh just after another hit goes; its hit stays (review #2)
         kept += both
     return [{**{k: v for k, v in e.items() if k != "layered"}, "at_s": round(e["at_s"], 3)} for e in kept]
 

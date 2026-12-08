@@ -23,6 +23,7 @@ import functools
 import io
 import json
 import math
+import random
 import re
 import shutil
 import subprocess
@@ -2983,6 +2984,146 @@ def dec8_e_the_top_banner_is_size_120_its_top_just_inside_the_safe_area():
             and long["font"] < 120 and long["size"][0] >= 1.4 * first["size"][0]
             and cards["1:1"][0] == 510 and len(cards["1:1"][1]) == 1 and "framed card" in cards["1:1"][1][0]
             and cards["16:9"][1] == []), (short, long, peak, cards)
+
+
+def main_plan_sfx(slots, pill_click_s=None):
+    """plan_sfx as it is on main before Dec 8 (copied from `git show main:explainer.py`, its constants read from
+    explainer.py): what "sfx": true must go on planning, event for event."""
+    events, started = [], set()
+    for slot in slots:
+        if slot.get("loop_tail"):
+            continue
+        at, end, visual, line = slot["start"] / ex.FPS, slot["end"] / ex.FPS, slot["visual"], slot["line"] + 1
+        if visual["kind"] in ("card", "snippet") or visual.get("banner"):
+            events.append({"kind": "hit", "at_s": at, "why": f"line {line}: {visual['source']} appears"})
+        elif visual["kind"] == "compare":
+            events.append({"kind": "whoosh", "pitch": "low", "at_s": at, "why": f"line {line}: a compare's first card"})
+            second = at + ex.COMPARE_SECOND_S + ex.COMPARE_SLIDE_S / 2
+            if second < end - 0.1:
+                events.append({"kind": "whoosh", "pitch": "high", "at_s": second,
+                               "why": f"line {line}: a compare's second card slides in"})
+        elif slot["line"] not in started:
+            events.append({"kind": "whoosh", "at_s": at, "why": f"line {line} starts"})
+        elif visual.get("pan"):
+            events.append({"kind": "whoosh", "at_s": at, "why": f"line {line}: a pan begins"})
+        if visual.get("lock") and at + ex.LOCK_SNAP_S < end - 0.1:
+            events.append({"kind": "lock", "at_s": at + ex.LOCK_SNAP_S, "why": f"line {line}: the lock-on box lands"})
+        started.add(slot["line"])
+    if pill_click_s is not None:
+        events.append({"kind": "click", "at_s": pill_click_s, "why": "the cursor clicks the subscribe pill"})
+    events = [e for e in events if e["at_s"] >= ex.SFX_EARLIEST_S]
+    kept = []
+    for e in events:  # in time order already: a whoosh too near a hit, or near another whoosh, goes
+        if e["kind"] in ("lock", "click"):
+            kept.append(e)
+            continue
+        near = [k for k in kept if k["kind"] in ("whoosh", "hit") and e["at_s"] - k["at_s"] < ex.SFX_SPACING_S]
+        if near and e["kind"] == "whoosh":
+            continue
+        if near and near[-1]["kind"] == "whoosh":
+            kept.remove(near[-1])
+        kept.append(e)
+    return [{**e, "at_s": round(e["at_s"], 3)} for e in kept]
+
+
+SFX_VISUALS = {"image": {"source": "img", "kind": "image"}, "video": {"source": "vid", "kind": "video"},
+               "pan": {"source": "ramp.png (pan right)", "kind": "image", "pan": "right"},
+               "card": {"source": "card:X", "kind": "card"}, "snippet": {"source": "snippet", "kind": "snippet"},
+               "banner": {"source": "banner", "kind": "image", "banner": {"text": "X"}},
+               "compare": {"source": "compare", "kind": "compare"},
+               "lock": {"source": "lock", "kind": "image", "lock": {"tag": None}}}
+
+
+def sfx_slots(*shots):
+    """A timeline from (line, first frame, visual name) in order, each shot up to the next one's first frame; the last
+    is the end. A name ending in "/tail" is in the loop ending."""
+    slots = []
+    for (line, start, name), (_, end, _) in zip(shots, shots[1:]):
+        slot = {"line": line, "start": start, "end": end, "visual": SFX_VISUALS[name.split("/")[0]]}
+        slots.append({**slot, "loop_tail": True} if name.endswith("/tail") else slot)
+    return slots
+
+
+def sfx_layouts(seed, count):
+    """Made-up timelines of 2-14 shots, 3-60 frames each (so sounds often land within SFX_SPACING_S of each other),
+    of every kind that has a sound, half of them starting a new line, sometimes ending in a loop ending; with the
+    subscribe pill's click after them or none."""
+    rng = random.Random(seed)
+    for _ in range(count):
+        shots, frame, line = [], 0, 0
+        n = rng.randint(2, 14)
+        tail = n - rng.choice([0, 0, 1, 2])
+        for i in range(n):
+            line += 1 if i and rng.random() < 0.5 else 0
+            shots.append((line, frame, rng.choice(list(SFX_VISUALS)) + ("/tail" if i >= tail else "")))
+            frame += rng.choice([3, 5, 6, 8, 9, 10, 12, 20, 30, 45, 60])
+        shots.append((line, frame, "image"))
+        yield sfx_slots(*shots), rng.choice([None, frame / FPS - 0.05])
+
+
+@check
+def dec8_f_sfx_true_plans_exactly_what_main_did():
+    """Dec 8 b (review #2): "sfx": true (plan_sfx without line hits, and script_sfx for a script with true) plans exactly what main's plan_sfx did, event for event (kind, pitch, time and why), on the Dec 8 layouts, on shots 0.2-0.3 s apart around hits, whooshes and pans, and on 400 made-up timelines; "sfx": false plans nothing"""
+    on, off = {"sfx": True}, {"sfx": False}
+    layouts = [(sfx_slots((0, 0, "image"), (0, 30, "card"), (1, 60, "image"), (1, 90, "pan"), (2, 120, "card"),
+                          (2, 150, "image"), (3, 180, "compare"), (4, 240, "pan"), (4, 270, "image/tail"), (4, 330, "x")),
+                10.0),
+               (sfx_slots((0, 0, "image"), (0, 54, "pan"), (1, 60, "image"), (1, 66, "pan"), (1, 120, "x")), None),
+               (sfx_slots((0, 0, "image"), (0, 60, "card"), (1, 66, "image"), (1, 72, "snippet"), (2, 78, "banner"),
+                          (3, 84, "pan"), (3, 93, "lock"), (4, 150, "compare"), (4, 156, "card"), (4, 200, "x")), 6.5)]
+    layouts += list(sfx_layouts(8, 400))
+    wrong = []
+    for slots, pill in layouts:
+        want = main_plan_sfx(slots, pill)
+        if ex.plan_sfx(slots, pill) != want or ex.script_sfx(on, slots, pill) != want or ex.script_sfx(off, slots, pill):
+            wrong.append((slots, pill, want, ex.plan_sfx(slots, pill)))
+    sounds = sum(len(main_plan_sfx(s, p)) for s, p in layouts)
+    print(f"       {len(layouts)} timelines, {sounds} sounds on main; different: {len(wrong)}")
+    return not wrong and sounds > 1000, wrong[:1]
+
+
+@check
+def dec8_g_lines_hit_drops_the_whoosh_never_a_hit():
+    """Dec 8 b (review #2): with "sfx": "lines+hit", a card's, a snippet's or a banner's hit within SFX_SPACING_S before or after a line's whoosh and hit (or another line's) takes that line's whoosh out and keeps both hits, so a whoosh and two hits never cluster; 10 frames apart all three stay. On 400 made-up timelines every hit is kept, and no whoosh is within SFX_SPACING_S of another whoosh or of a hit but its own line's, on its cut"""
+    plan = lambda *shots: [(e["kind"], e["at_s"]) for e in ex.plan_sfx(sfx_slots(*shots), line_hits=True)]
+    cases = {"a card, then a line 0.2 s later": (plan((0, 0, "image"), (0, 60, "card"), (1, 66, "image"), (1, 120, "x")),
+                                                 [("hit", 2.0), ("hit", 2.2)]),
+             "a line, then a card 0.2 s later": (plan((0, 0, "image"), (1, 60, "image"), (1, 66, "card"), (1, 120, "x")),
+                                                 [("hit", 2.0), ("hit", 2.2)]),
+             "a snippet, then a line": (plan((0, 0, "image"), (0, 60, "snippet"), (1, 63, "pan"), (1, 120, "x")),
+                                        [("hit", 2.0), ("hit", 2.1)]),
+             "a line, then a banner": (plan((0, 0, "image"), (1, 60, "video"), (1, 68, "banner"), (1, 120, "x")),
+                                       [("hit", 2.0), ("hit", 2.267)]),
+             "a line, then another": (plan((0, 0, "image"), (1, 60, "image"), (2, 66, "image"), (2, 120, "x")),
+                                      [("hit", 2.0), ("hit", 2.2)]),
+             "a card, then a compare's line": (plan((0, 0, "image"), (0, 60, "card"), (1, 66, "compare"), (1, 150, "x")),
+                                               [("hit", 2.0), ("hit", 2.2), ("whoosh", round(2.2 + ex.COMPARE_SECOND_S
+                                                                                             + ex.COMPARE_SLIDE_S / 2, 3))]),
+             "10 frames apart": (plan((0, 0, "image"), (0, 60, "card"), (1, 70, "image"), (1, 120, "x")),
+                                 [("hit", 2.0), ("whoosh", 2.333), ("hit", 2.333)])}
+    wrong = {name: got for name, (got, want) in cases.items() if got != want}
+    gap = ex.SFX_SPACING_S - 1e-6
+    bad = []
+    for slots, pill in sfx_layouts(9, 400):
+        got = ex.plan_sfx(slots, pill, line_hits=True)
+        hits = [e["at_s"] for e in got if e["kind"] == "hit"]
+        started, want = set(), []
+        for slot in slots:
+            at, visual = slot["start"] / FPS, slot["visual"]
+            new = slot["line"] > 0 and slot["line"] not in started
+            started.add(slot["line"])
+            if not slot.get("loop_tail") and at >= ex.SFX_EARLIEST_S and (
+                    visual["kind"] in ("card", "snippet") or visual.get("banner") or new):
+                want.append(round(at, 3))
+        whooshes = [e["at_s"] for e in got if e["kind"] == "whoosh"]
+        crowded = [w for w in whooshes if sum(abs(w - x) < gap for x in whooshes) > 1
+                   or any(abs(w - h) < gap for h in hits if h != w) or hits.count(w) > 1]
+        same = [e for e in got if e["kind"] in ("lock", "click")] == [e for e in ex.plan_sfx(slots, pill)
+                                                                     if e["kind"] in ("lock", "click")]
+        if hits != want or crowded or not same:
+            bad.append((slots, pill, got, want, crowded))
+    print(f"       {wrong or 'every case as wanted'}; made-up timelines with a hit lost or a whoosh crowded: {len(bad)}")
+    return not wrong and not bad, (wrong, bad[:1])
 
 
 def main():
