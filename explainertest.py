@@ -2922,6 +2922,39 @@ def dec8_c_overlays_under_the_top_banner_are_refused_naming_line_and_shot():
             and ex.card_text_top(text) < banner["bottom"] + ex.LABEL_GAP), got
 
 
+@check
+def dec8_d_sfx_lines_hit_adds_a_hit_to_each_new_line_and_true_and_false_are_unchanged():
+    """Dec 8: "sfx": "lines+hit" gives every line start but line 1 a hit with its whoosh, both on the cut (a line that starts on a card keeps its one hit; a compare's low whoosh gets one too); nothing on the first frame and nothing in the loop ending but the pill click; a whoosh and its hit count as one sound for SFX_SPACING_S, so a pan's whoosh 0.2 s before or after them goes. true plans exactly what it did before, false plans nothing, and any other value is refused"""
+    image, pan = {"source": "img", "kind": "image"}, {"source": "ramp.png (pan right)", "kind": "image", "pan": "right"}
+    card, compare = visual("card:X"), {"source": "compare", "kind": "compare"}
+    lines = [{"visuals": [image, card]}, {"visuals": [image, pan]}, {"visuals": [card, image]}, {"visuals": [compare]},
+             {"visuals": [pan]}]
+    slots = ex.plan_slots(lines, [0, 2, 4, 6, 8], 11 * FPS)                 # the loop ending from 9.5 s
+    tight = [{"line": 0, "start": 0, "end": 54, "visual": image}, {"line": 0, "start": 54, "end": 60, "visual": pan},
+             {"line": 1, "start": 60, "end": 66, "visual": image}, {"line": 1, "start": 66, "end": 120, "visual": pan}]
+    read = lambda value: ex.load_script(write_script("dec8_sfx.json", **one_line(sfx=value)), ROOT)
+    on, off, hits = read(True), read(False), read("lines+hit")
+    plan = lambda script, s, pill=None: [(e["kind"], e.get("pitch"), e["at_s"]) for e in ex.script_sfx(script, s, pill)]
+    high = round(6 + ex.COMPARE_SECOND_S + ex.COMPARE_SLIDE_S / 2, 3)
+    before = [("hit", None, 1.0), ("whoosh", None, 2.0), ("whoosh", None, 3.0), ("hit", None, 4.0),
+              ("whoosh", "low", 6.0), ("whoosh", "high", high), ("whoosh", None, 8.0), ("click", None, 10.0)]
+    after = [("hit", None, 1.0), ("whoosh", None, 2.0), ("hit", None, 2.0), ("whoosh", None, 3.0), ("hit", None, 4.0),
+             ("whoosh", "low", 6.0), ("hit", None, 6.0), ("whoosh", "high", high), ("whoosh", None, 8.0),
+             ("hit", None, 8.0), ("click", None, 10.0)]
+    got = {"true": plan(on, slots, 10.0), "false": plan(off, slots, 10.0), "lines+hit": plan(hits, slots, 10.0),
+           "true, tight": plan(on, tight), "lines+hit, tight": plan(hits, tight)}
+    whys = [e["why"] for e in ex.script_sfx(hits, slots, 10.0) if e["kind"] == "hit" and e["at_s"] in (2.0, 6.0, 8.0)]
+    bad = [refusal(sfx=v) for v in ("lines", "hit", 1)]
+    print(f"       {got}; the line hits say {whys}; refused: {[b and b[-90:] for b in bad]}")
+    return (on["sfx"] is True and off["sfx"] is False and hits["sfx"] == "lines+hit"
+            and got["true"] == before and got["false"] == [] and got["lines+hit"] == after
+            and got["true, tight"] == [("whoosh", None, 1.8), ("whoosh", None, 2.2)]
+            and got["lines+hit, tight"] == [("whoosh", None, 2.0), ("hit", None, 2.0)]
+            and [e["at_s"] for e in ex.plan_sfx(slots, 10.0)] == [a for _, _, a in before]
+            and len(whys) == 3 and all("starts" in w for w in whys)
+            and all(b and "sfx is true" in b and '"lines+hit"' in b for b in bad)), got
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ok = testkit.run(CHECKS)

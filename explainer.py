@@ -18,8 +18,9 @@ stacked cards), snippet (a text card with a marker sweep), count and banner (a p
 shots "beats" instead of "visuals". "end_pill" adds a small subscribe pill with a cursor click to the last 2 s. After
 a render the pacing check prints the length, the visual changes, how many that is every 10 s and the longest gap.
 
-Dec 8 (opt-in): "top_banner": {"text": "5 THINGS I TESTED", "until_s": 8} keeps a title pill of 1-5 words at the
-top of the safe area from the first frame to until_s (2-10 s), and refuses any overlay that would reach under it then.
+Dec 8 (both opt-in): "top_banner": {"text": "5 THINGS I TESTED", "until_s": 8} keeps a title pill of 1-5 words at the
+top of the safe area from the first frame to until_s (2-10 s), and refuses any overlay that would reach under it then;
+"sfx": "lines+hit" adds a hit to the whoosh on each new line's cut.
 
 Writes short.mp4, voice.wav, captions.ass and log.json to C:\\AI\\gta\\explainers\\<slug>\\<YYYYMMDD-HHMMSS>\\.
 
@@ -110,6 +111,7 @@ HIT_S, HIT_DB = 0.5, -15.0
 WHOOSH_PITCH = {"low": 0.62, "high": 1.5}                 # a compare's two whooshes, next to the usual one
 LOCK_SFX_S, LOCK_DB, CLICK_SFX_S, CLICK_DB = 0.3, -17.0, 0.25, -13.0  # the lock-on click and the subscribe pill's click
 SFX_LOWPASS_HZ, SFX_SPACING_S, SFX_EARLIEST_S = 8000, 0.3, 0.1
+LINE_HITS = "lines+hit"              # "sfx": "lines+hit" (Dec 8): a hit with the whoosh on each new line's cut too
 
 # Captions. Shorts covers the top 380, bottom 380, right 120 and left 60 px (the same zones as hooks.py), so x centres
 # on 510. Anton has one weight, so bold stays 0: bold would ask libass for a faked one.
@@ -831,8 +833,9 @@ def load_script(path, root):
         problems.append(f"music_volume is how loud the music is next to normal: 1 is normal, 0.5 quieter, "
                         f"up to {MAX_MUSIC_VOLUME:g} louder")
     sfx = script.get("sfx", True)
-    if not isinstance(sfx, bool):
-        problems.append("sfx is true (whooshes and hits) or false (none)")
+    if not isinstance(sfx, bool) and sfx != LINE_HITS:
+        problems.append(f'sfx is true (whooshes and hits), false (none) or "{LINE_HITS}" (a hit with the whoosh on each '
+                        "new line's cut too)")
     top_banner, banner_problem = parse_top_banner(script.get("top_banner"))
     if banner_problem:
         problems.append(banner_problem)
@@ -1754,27 +1757,36 @@ def finish(sound, peak_db):
     return (sound / max(np.abs(sound).max(), 1e-9) * 10 ** (peak_db / 20)).astype(np.float32)
 
 
-def plan_sfx(slots, pill_click_s=None):
+def plan_sfx(slots, pill_click_s=None, line_hits=False):
     """When each sound effect plays and why: a whoosh when a line starts or a pan begins, a hit when a card, a snippet
     or a banner appears. A hit wins over a whoosh at the same moment. Nothing on the first frame, which is also where
     the loop starts again, and nothing in the loop ending but the subscribe pill's click (pill_click_s).
     The beats add their own (PR 18): a compare gets a low whoosh for its first card and a higher one as its second
-    lands, and a lock-on gets a click as its box lands. Those clicks never push another sound out."""
+    lands, and a lock-on gets a click as its box lands. Those clicks never push another sound out.
+    line_hits ("sfx": "lines+hit", Dec 8): each line start after line 1 gets a hit with its whoosh (a compare's low
+    one too), both on the cut, and the two count as one sound, a hit, for SFX_SPACING_S. A line that starts on a card,
+    a snippet or a banner has its hit already."""
     events, started = [], set()
     for slot in slots:
         if slot.get("loop_tail"):
             continue
         at, end, visual, line = slot["start"] / FPS, slot["end"] / FPS, slot["visual"], slot["line"] + 1
+        line_hit = {"kind": "hit", "at_s": at, "why": f"line {line} starts: a hit with its whoosh", "layered": True}
+        new_line = line_hits and slot["line"] > 0 and slot["line"] not in started
         if visual["kind"] in ("card", "snippet") or visual.get("banner"):
             events.append({"kind": "hit", "at_s": at, "why": f"line {line}: {visual['source']} appears"})
         elif visual["kind"] == "compare":
             events.append({"kind": "whoosh", "pitch": "low", "at_s": at, "why": f"line {line}: a compare's first card"})
+            if new_line:
+                events.append(line_hit)
             second = at + COMPARE_SECOND_S + COMPARE_SLIDE_S / 2
             if second < end - 0.1:
                 events.append({"kind": "whoosh", "pitch": "high", "at_s": second,
                                "why": f"line {line}: a compare's second card slides in"})
         elif slot["line"] not in started:
             events.append({"kind": "whoosh", "at_s": at, "why": f"line {line} starts"})
+            if new_line:
+                events.append(line_hit)
         elif visual.get("pan"):
             events.append({"kind": "whoosh", "at_s": at, "why": f"line {line}: a pan begins"})
         if visual.get("lock") and at + LOCK_SNAP_S < end - 0.1:
@@ -1784,17 +1796,28 @@ def plan_sfx(slots, pill_click_s=None):
         events.append({"kind": "click", "at_s": pill_click_s, "why": "the cursor clicks the subscribe pill"})
     events = [e for e in events if e["at_s"] >= SFX_EARLIEST_S]
     kept = []
-    for e in events:  # in time order already: a whoosh too near a hit, or near another whoosh, goes
+    for i, e in enumerate(events):  # in time order already: a whoosh too near a hit, or near another whoosh, goes
         if e["kind"] in ("lock", "click"):
             kept.append(e)
             continue
+        if e.get("layered"):
+            continue                 # a line's hit goes in with its whoosh, the event just before it
+        both = [e] + [x for x in events[i + 1:i + 2] if x.get("layered")]
         near = [k for k in kept if k["kind"] in ("whoosh", "hit") and e["at_s"] - k["at_s"] < SFX_SPACING_S]
-        if near and e["kind"] == "whoosh":
+        if near and e["kind"] == "whoosh" and len(both) == 1:
             continue
         if near and near[-1]["kind"] == "whoosh":
             kept.remove(near[-1])
-        kept.append(e)
-    return [{**e, "at_s": round(e["at_s"], 3)} for e in kept]
+        kept += both
+    return [{**{k: v for k, v in e.items() if k != "layered"}, "at_s": round(e["at_s"], 3)} for e in kept]
+
+
+def script_sfx(script, slots, pill_click_s=None):
+    """The sound effects a loaded script asks for: none with "sfx": false, plan_sfx's with true, and with "lines+hit"
+    (Dec 8) a hit with each new line's whoosh too."""
+    if not script["sfx"]:
+        return []
+    return plan_sfx(slots, pill_click_s, line_hits=script["sfx"] == LINE_HITS)
 
 
 def sfx_track(events, n):
@@ -3391,7 +3414,7 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         music, music_note = pick_music(script["music"], root, voice_s, script["slug"])
         if script["music"] == "auto" and music is None:
             warnings.append(f'music is "auto" but {root / MUSIC_DIR} has no audio files, so this Short has no music')
-        sfx = plan_sfx(slots, pill_click) if script["sfx"] else []
+        sfx = script_sfx(script, slots, pill_click)
         wants_game = any(s["visual"].get("sound") for s in slots)
         mix, sound = mix_audio(run_dir / "voice.wav", music, script["music_volume"], sfx, work,
                                slots if wants_game else None, script["game_volume"])
@@ -3521,7 +3544,8 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
     kinds = [e["kind"] for e in sfx]
     clicks = "".join(f", {kinds.count(kind)} {name}" for kind, name in (("lock", "lock-on clicks"), ("click", "pill clicks"))
                      if kind in kinds)
-    print(f"  Sound effects: {kinds.count('whoosh')} whooshes, {kinds.count('hit')} hits{clicks}" if script["sfx"] else
+    print(f"  Sound effects: {kinds.count('whoosh')} whooshes, {kinds.count('hit')} hits{clicks}"
+          + (" (a hit with each new line's whoosh)" if script["sfx"] == LINE_HITS else "") if script["sfx"] else
           "  Sound effects: off")
     if top_banner:
         print(f"  Top banner: {top_banner['text']!r} from the first frame to {top_banner['until_s']:g} s, at y "
