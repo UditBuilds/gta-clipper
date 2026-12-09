@@ -36,6 +36,18 @@ Kept from the repo (rule 9): footage that is clean in the index and was never us
 no blood in the first 7 s (the vision model twice a second and the index's lines); true peak under -1 dBTP. Swearing in
 the game's own sound is allowed and flagged.
 
+The event kind (Dec 9, the owner): one escalating NPC encounter, 40-70 s (its own hard cap), from parts of the recording:
+  {"kind": "event", "from_s": <part 1's start>, "to_s": <the last part's end>,
+   "parts": [{"from_s", "to_s", "speed": 1 | 0.5 | 2-4, "zoom": 1.0-1.35, "hold_s": 0-1.0, "replay": true (one at most)}],
+   "cold_open": null | {"from_s", "to_s"}, "edit": null, ...the keys above}
+  The parts are in time order and never overlap; the replay re-shows, at 0.5x, seconds the parts before it showed, some
+  of them the part just before it's. A slow part's sound is an octave down, a fast part is silent and never covers a
+  heard line, a freeze is silent. The cold open (0.5-1.5 s, at 0:00, at 1x with its sound) is shown again later by a 1x
+  or 0.5x part. Rules 2, 3, 4, 5, 7 and 8 hold in the Short's own seconds; rule 1's lengths, rule 6's one edit and a
+  gag's 2-6 s punchline are for gag and dialogue only. Rule 9 runs over every second shown (the cold open's in the first
+  7 s too). from_s-to_s is what bank.py locks when the owner posts, so it holds every part; meme.json lists each piece's
+  own seconds ("shown").
+
 The finder and the checks read the index, the bank and _used_footage.json; nothing here writes to them. A render writes
 its own folder only: short.mp4, captions.txt, title.txt and meme.json (not render.json, which /launch reads).
 """
@@ -117,6 +129,17 @@ REPLAY_AFTER = (0.2, 1.5)                 # the jump back comes this long after 
 END_AFTER = (0.5, 1.5)
 # Rule 8: title
 TITLE_CHARS, TITLE_WORDS = 60, (2, 12)
+# The event kind (Dec 9, the owner): one escalating NPC encounter, cut from "parts" of the recording (event_problems).
+# Rule 1 is its own (40-70 s, its own hard cap; HARD_CAP_S stays 30 for gag and dialogue), rule 6's one edit is
+# replaced by the parts' speed, zoom and hold and one replay, and a gag's 2-6 s punchline window doesn't apply.
+EVENT = "event"
+EVENT_LENGTH = (40.0, 70.0)
+EVENT_KEYS = {"parts", "cold_open"}       # an event's only: on a gag or dialogue they stay unknown keys, as on main
+PART_KEYS = {"from_s", "to_s", "speed", "zoom", "hold_s", "replay"}
+SLOW, FAST = 0.5, (2.0, 4.0)              # a part plays at 1x, SLOW (its sound an octave down) or FAST (silent)
+PART_ZOOM, PART_HOLD = (1.0, 1.35), (0.0, 1.0)   # toward "focus" for the whole part; a freeze on its last frame
+COLD_OPEN = (0.5, 1.5)                    # the payoff at 0:00, before part 1, shown again in full later
+SILENT_DB = 20 * math.log10(1 / 32768)    # start_series' level of digital silence: a fast part's and a freeze's
 
 KEYS = {"recording", "from_s", "to_s", "kind", "motion_s", "punchline_s", "reaction_end_s", "heard", "layout", "focus",
         "captions", "star", "swap", "edit", "music", "title", "slug", "what", "why", "notes", "approved_side_encounter"}
@@ -241,7 +264,9 @@ def punch_of(spec):
 
 def timeline(spec):
     """The Short's own times (seconds from its first frame): main part, duration, punchline (and the replay's own),
-    what the ending is measured from, the swap, the first motion and the first line."""
+    what the ending is measured from, the swap, the first motion and the first line. An event's: event_timeline."""
+    if is_event(spec):
+        return event_timeline(spec)
     a, b = float(spec["from_s"]), float(spec["to_s"])
     main = b - a
     rep = replay_of(spec)
@@ -265,22 +290,23 @@ def timeline(spec):
 
 def key_problems(spec):
     out = []
+    known = KEYS | EVENT_KEYS if is_event(spec) else KEYS
     for k in spec:
         for rule_n, pat, why in BANNED:
             if pat.search(k.lower()):
                 out.append(f"rule {rule_n}: \"{k}\": {why}")
                 break
         else:
-            if k not in KEYS:
-                out.append(f"spec: unknown key \"{k}\" (known: {', '.join(sorted(KEYS))})")
+            if k not in known:
+                out.append(f"spec: unknown key \"{k}\" (known: {', '.join(sorted(known))})")
     return out
 
 
 def length_problems(spec, tl):
     kind = spec.get("kind")
     if kind not in KINDS:
-        return [f"rule 1: kind is {kind!r}; it is \"gag\" (physics or a sight gag) or \"dialogue\" (talk that builds to "
-                "one payoff)"]
+        return [f"rule 1: kind is {kind!r}; it is \"gag\" (physics or a sight gag), \"dialogue\" (talk that builds to "
+                "one payoff) or \"event\" (one escalating NPC encounter, 40-70 s)"]
     lo, hi = KINDS[kind]
     d = tl["duration_s"]
     out = []
@@ -321,7 +347,9 @@ def caption_rule_problems(spec, tl):
             out.append("rule 3: one swap at most: {\"text\": ..., \"at_s\": ...}")
         else:
             out += caption_problems(swap["text"], swap=True)
-            if not tl["punch_t"] - 1e-6 <= tl["swap_t"] < tl["duration_s"] - 0.5:
+            if tl["swap_t"] is None:             # an event's swap at a second no part shows
+                out.append(f"rule 3: the swap's at_s ({swap['at_s']:g} s) is not shown: no part has it")
+            elif not tl["punch_t"] - 1e-6 <= tl["swap_t"] < tl["duration_s"] - 0.5:
                 out.append(f"rule 3: the swap comes after the payoff ({tl['punch_t']:g} s) and before the end; it is at "
                            f"{tl['swap_t']:g} s")
     return out
@@ -425,6 +453,8 @@ def problems(spec):
     if not isinstance(spec, dict):
         return ["spec: not a JSON object"]
     out = key_problems(spec) + approval_problems(spec)
+    if is_event(spec):
+        return out + event_problems(spec)
     try:
         for k in ("from_s", "to_s", "punchline_s"):
             float(spec[k])
@@ -441,6 +471,225 @@ def problems(spec):
     out += edit_problems(spec, tl)
     out += ending_problems(spec, tl)
     out += title_problems(spec.get("title"))
+    return out
+
+
+# --- The event kind (Dec 9): one escalating NPC encounter, 40-70 s, from parts of the recording ---
+
+def is_event(spec):
+    return isinstance(spec, dict) and spec.get("kind") == EVENT
+
+
+def number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def merged(spans):
+    """[(a, b)]: the spans joined where they overlap or touch, in time order."""
+    out = []
+    for a, b in sorted((float(a), float(b)) for a, b in spans):
+        if out and a <= out[-1][1] + 1e-6:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def covered(a, b, spans):
+    """Whether every second of a..b is in the spans."""
+    return any(x - 1e-6 <= a and b <= y + 1e-6 for x, y in merged(spans))
+
+
+def part_problems(n, p):
+    """Part n's own limits: (problems, whether it can be timed: its seconds, speed, zoom and hold are numbers)."""
+    out = []
+    extra = set(p) - PART_KEYS
+    if extra:
+        out.append(f"event: part {n} has {', '.join(sorted(extra))}: a part has from_s, to_s, speed, zoom, hold_s and "
+                   "replay only")
+    seconds = number(p.get("from_s")) and number(p.get("to_s"))
+    if not seconds:
+        out.append(f"event: part {n}'s from_s and to_s are seconds of the recording")
+    elif p["to_s"] <= p["from_s"]:
+        out.append(f"event: part {n}'s to_s ({p['to_s']:g}) is not after its from_s ({p['from_s']:g})")
+    speed, zoom, hold = p.get("speed", 1), p.get("zoom", PART_ZOOM[0]), p.get("hold_s", PART_HOLD[0])
+    if not number(speed) or not (abs(speed - 1) < 1e-9 or abs(speed - SLOW) < 1e-9
+                                 or FAST[0] - 1e-9 <= speed <= FAST[1] + 1e-9):
+        out.append(f"event: part {n}'s speed is {speed!r}; it is 1, {SLOW:g} (slow-mo) or {FAST[0]:g}-{FAST[1]:g} "
+                   "(fast-forward)")
+    if not number(zoom) or not PART_ZOOM[0] - 1e-9 <= zoom <= PART_ZOOM[1] + 1e-9:
+        out.append(f"event: part {n}'s zoom is {zoom!r}; it is {PART_ZOOM[0]:g}-{PART_ZOOM[1]:g}, toward \"focus\"")
+    if not number(hold) or not PART_HOLD[0] - 1e-9 <= hold <= PART_HOLD[1] + 1e-9:
+        out.append(f"event: part {n}'s hold_s is {hold!r}; it is {PART_HOLD[0]:g}-{PART_HOLD[1]:g} s, a freeze on its "
+                   "last frame")
+    if "replay" in p and p["replay"] is not True:
+        out.append(f"event: part {n}'s replay is {p['replay']!r}; it is true, or left out")
+    timed = (seconds and p["to_s"] > p["from_s"] and number(speed) and speed > 0 and number(zoom) and number(hold)
+             and hold >= 0)
+    return out, timed
+
+
+def cold_open_of(spec):
+    """The cold open as (from_s, to_s), or None (none, or not {"from_s": number, "to_s": number})."""
+    c = spec.get("cold_open")
+    if isinstance(c, dict) and set(c) == {"from_s", "to_s"} and number(c["from_s"]) and number(c["to_s"]):
+        return float(c["from_s"]), float(c["to_s"])
+    return None
+
+
+def pieces(spec):
+    """What an event shows, in order: the cold open (1x, its sound), then each part (the replay where it stands). Each:
+    what ("cold_open", "part" or "replay"), from_s, to_s, speed, zoom, hold_s, start_frame and start_t (in the Short),
+    play_frames (whole frames, rounded down, so it never shows past its to_s), hold_frames, and shown_to_s: the
+    recording's second its last frame step ends at (to_s or a little before)."""
+    raw = []
+    cold = cold_open_of(spec)
+    if cold:
+        raw.append(("cold_open", cold[0], cold[1], 1.0, PART_ZOOM[0], 0.0))
+    for p in spec.get("parts") or []:
+        raw.append(("replay" if p.get("replay") is True else "part", p["from_s"], p["to_s"], p.get("speed", 1),
+                    p.get("zoom", PART_ZOOM[0]), p.get("hold_s", PART_HOLD[0])))
+    out, f = [], 0
+    for what, a, b, speed, zoom, hold in raw:
+        a, b, speed = float(a), float(b), float(speed)
+        n = max(0, int(math.floor((b - a) / speed * FPS + 1e-6)))
+        h = max(0, int(round(float(hold) * FPS)))
+        out.append({"what": what, "from_s": a, "to_s": b, "speed": speed, "zoom": float(zoom), "hold_s": float(hold),
+                    "start_frame": f, "start_t": round(f / FPS, 3), "play_frames": n, "hold_frames": h,
+                    "shown_to_s": round(a + n * speed / FPS, 6)})
+        f += n + h
+    return out
+
+
+def event_timeline(spec):
+    """timeline() for an event, in the Short's own seconds: duration_s and frames; punch_t, the punchline's showing in
+    its own part (the cold open and the replay show it too); last_punch_t, its last showing; react_t, the reaction
+    end's last showing; end_anchor_t, the later of the two (rule 7); swap_t, the swap's showing in its own part; motion_t,
+    motion_s's first showing; first_line_t, the first heard line's start in a piece that plays its sound; pieces."""
+    ps = pieces(spec)
+    total = ps[-1]["start_frame"] + ps[-1]["play_frames"] + ps[-1]["hold_frames"] if ps else 0
+
+    def at(x, whats=("cold_open", "part", "replay"), line=False):
+        """Every Short time recording second x is on screen (a line's start: only where its sound plays)."""
+        x = float(x)
+        return [p["start_frame"] / FPS + (min(x, p["shown_to_s"]) - p["from_s"]) / p["speed"] for p in ps
+                if p["what"] in whats and p["from_s"] - 1e-6 <= x
+                and (x < p["shown_to_s"] - 1e-9 and p["speed"] <= 1 + 1e-9 if line else x <= p["to_s"] + 1e-6)]
+    punch = at(spec["punchline_s"])
+    own = at(spec["punchline_s"], ("part",))
+    react = at(spec["reaction_end_s"]) if spec.get("reaction_end_s") is not None else []
+    swap = spec.get("swap")
+    swap_own = at(swap["at_s"], ("part",)) if isinstance(swap, dict) and "at_s" in swap else []
+    motion = at(spec["motion_s"]) if spec.get("motion_s") is not None else []
+    starts = [t for h in spec.get("heard") or [] for t in at(h["from_s"], line=True)]
+    ends = [max(punch)] if punch else []
+    ends += [max(react)] if react else []
+    return {"duration_s": round(total / FPS, 3), "frames": total,
+            "punch_t": round(own[0], 3) if own else None, "last_punch_t": round(max(punch), 3) if punch else None,
+            "react_t": round(max(react), 3) if react else None,
+            "end_anchor_t": round(max(ends), 3) if ends else None,
+            "swap_t": round(swap_own[0], 2) if swap_own else None,
+            "motion_t": round(min(motion), 3) if motion else None,
+            "first_line_t": round(min(starts), 3) if starts else None,
+            "pieces": ps}
+
+
+def event_problems(spec):
+    """An event's rules, each problem starting "event:", "rule N:" or "spec:"; [] when it may be rendered. Its own:
+    the parts (speed 1, 0.5 or 2-4; zoom 1.0-1.35; hold 0-1.0 s; in time order, never overlapping), one replay at 0.5x
+    right after the seconds it shows again, the cold open (0.5-1.5 s, shown again by a 1x or 0.5x part), from_s and
+    to_s as the parts' window (bank.py locks it when the owner posts), no "edit", 40-70 s, a fast part never over a
+    heard line. Shared with gag and dialogue: rules 2 (motion or a line at the start), 3, 4, 5, 7 and 8."""
+    parts = spec.get("parts")
+    if not isinstance(parts, list) or not parts or not all(isinstance(p, dict) for p in parts):
+        return ['event: "parts" is a list of {"from_s", "to_s", "speed", "zoom", "hold_s"} (and "replay": true on one '
+                'at most), in time order']
+    out, timed = [], True
+    for n, p in enumerate(parts, 1):
+        got, ok = part_problems(n, p)
+        out += got
+        timed &= ok
+    cold = spec.get("cold_open")
+    if cold is not None and cold_open_of(spec) is None:
+        out.append('event: the cold open is {"from_s": ..., "to_s": ...} (seconds of the recording), or null')
+        timed = False
+    if spec.get("edit") is not None:
+        out.append("event: an event's edits are its parts (speed, zoom, hold_s and one replay); \"edit\" is null")
+    if not timed:
+        return out
+    reps = [n for n, p in enumerate(parts) if p.get("replay") is True]
+    if len(reps) > 1:
+        out.append(f"event: one replay at most; parts {', '.join(str(n + 1) for n in reps)} are replays")
+    last = None
+    for n, p in enumerate(parts):
+        if p.get("replay") is True:
+            continue
+        if last is not None and p["from_s"] < parts[last]["to_s"] - 1e-6:
+            out.append(f"event: part {n + 1} starts at {p['from_s']:g} s, before part {last + 1} ends "
+                       f"({parts[last]['to_s']:g} s): the parts are in time order and never overlap")
+        last = n
+    for n in reps:
+        p = parts[n]
+        if abs(p.get("speed", 1) - SLOW) > 1e-9:
+            out.append(f"event: the replay (part {n + 1}) plays at {SLOW:g}x; it is at {p.get('speed', 1)!r}x")
+        before = [(q["from_s"], q["to_s"]) for q in parts[:n] if q.get("replay") is not True]
+        if not n:
+            out.append("event: the replay (part 1) can't come first: it shows again seconds that just played")
+        elif not covered(p["from_s"], p["to_s"], before) or not (p["from_s"] < parts[n - 1]["to_s"]
+                                                                 and parts[n - 1]["from_s"] < p["to_s"]):
+            out.append(f"event: the replay (part {n + 1}, {p['from_s']:g}-{p['to_s']:g} s) shows again seconds the parts "
+                       f"before it showed, some of them part {n}'s (the seconds that just played)")
+    c = cold_open_of(spec)
+    if c:
+        if not COLD_OPEN[0] - 1e-6 <= c[1] - c[0] <= COLD_OPEN[1] + 1e-6:
+            out.append(f"event: the cold open lasts {c[1] - c[0]:.2f} s; it is {COLD_OPEN[0]:g}-{COLD_OPEN[1]:g} s")
+        if not covered(*c, [(p["from_s"], p["to_s"]) for p in parts if p.get("speed", 1) <= 1 + 1e-9]):
+            out.append(f"event: the cold open's seconds ({c[0]:g}-{c[1]:g}) are not all shown again by a 1x or {SLOW:g}x "
+                       "part: it is the payoff, shown again in full later")
+    lo, hi = min(p["from_s"] for p in parts), max(p["to_s"] for p in parts)
+    if not (number(spec.get("from_s")) and number(spec.get("to_s"))) or abs(spec["from_s"] - lo) > 1e-6 \
+            or abs(spec["to_s"] - hi) > 1e-6:
+        out.append(f"event: from_s and to_s are the first part's start and the last part's end ({lo:g} and {hi:g}): "
+                   "bank.py locks from_s-to_s when the owner posts, so they hold every part")
+    ps = pieces(spec)
+    for p in ps:
+        if p["play_frames"] < 1:
+            out.append(f"event: the {p['what'].replace('_', ' ')} at {p['from_s']:g}-{p['to_s']:g} s is shorter than "
+                       "one frame at its speed")
+    try:
+        tl = timeline(spec)
+        heard = [(float(h["from_s"]), float(h["to_s"]), h.get("text", "")) for h in spec.get("heard") or []]
+    except (KeyError, TypeError, ValueError) as e:
+        return out + [f"spec: punchline_s is a number (and the swap, motion, reaction and heard times): {e}"]
+    d, (lo_s, hi_s) = tl["duration_s"], EVENT_LENGTH
+    if d > hi_s + 1e-6:
+        out.append(f"rule 1: {d:g} s is over an event's hard cap of {hi_s:g} s")
+    if not lo_s - 1e-6 <= d <= hi_s + 1e-6:
+        out.append(f"rule 1: an event lasts {lo_s:g}-{hi_s:g} s; this one is {d:g} s")
+    motion = tl["motion_t"] is not None and -1e-6 <= tl["motion_t"] <= MOTION_BY_S + 1e-6
+    line = tl["first_line_t"] is not None and -1e-6 <= tl["first_line_t"] <= LINE_BY_S + 1e-6
+    if not (motion or line):
+        out.append(f"rule 2: nothing starts in time: motion or an impact by {MOTION_BY_S:g} s (motion_s is shown at "
+                   f"{tl['motion_t']}), or the first spoken line by {LINE_BY_S:g} s (at {tl['first_line_t']}); start "
+                   "with the cold open of the payoff, or trim part 1's start")
+    zoomed = [n for n, p in enumerate(parts, 1) if p.get("zoom", PART_ZOOM[0]) > PART_ZOOM[0] + 1e-9]
+    if zoomed and spec.get("focus") is None and spec.get("layout") != "full":
+        out.append(f"rule 4: \"focus\": [across, down] of the subject (0-1) is needed to zoom toward it (part {zoomed[0]})")
+    out += layout_problems(spec) + audio_problems(spec)
+    for n, p in enumerate(parts, 1):
+        if p.get("speed", 1) > 1 + 1e-9:
+            for a, b, text in heard:
+                if a < p["to_s"] and p["from_s"] < b:
+                    out.append(f"rule 5: part {n} plays at {p['speed']:g}x, silent, over the heard line {a:g}-{b:g} s "
+                               f"({text!r}): a fast part never covers a line")
+    out += title_problems(spec.get("title"))
+    if tl["punch_t"] is None:                 # the swap and the ending are measured from it: the captions' own rules only
+        return out + caption_rule_problems(dict(spec, swap=None), tl) + [
+            f"rule 2: the punchline ({float(spec['punchline_s']):g} s) is not in any part"]
+    if spec.get("reaction_end_s") is not None and tl["react_t"] is None:
+        out.append(f"rule 7: reaction_end_s ({float(spec['reaction_end_s']):g} s) is not in any part")
+    out += caption_rule_problems(spec, tl)
+    out += ending_problems(spec, tl)
     return out
 
 
@@ -595,6 +844,69 @@ def graph(spec, sw, sh, fix=""):
     return ";".join(chain + audio)
 
 
+def shown_spans(spec):
+    """[[recording, from_s, to_s]] of every piece an event shows, in order: the cold open, each part, the replay. Each
+    piece's own seconds, whatever its speed or freeze (a part plays whole frames rounded down, so never past its to_s).
+    meme.json records them; bank.py's meme_entry locks from_s-to_s when the owner posts, which holds them all."""
+    return [[spec["recording"], p["from_s"], p["to_s"]] for p in pieces(spec)]
+
+
+def shown_merged(spec):
+    """[(a, b)]: the recording's seconds an event shows, joined (rule 9 looks at these, and not at a stretch cut between
+    two parts)."""
+    return merged((p["from_s"], p["to_s"]) for p in pieces(spec))
+
+
+def first_spans(spec, seconds=None):
+    """[(a, b)]: the recording's seconds on screen in an event's first `seconds` (safety.FIRST_S): the cold open, then
+    the parts at their own speeds (rule 9: no blood in the first 7 s)."""
+    seconds = safety.FIRST_S if seconds is None else seconds
+    out = []
+    for p in pieces(spec):
+        t0 = p["start_frame"] / FPS
+        if t0 >= seconds - 1e-9:
+            break
+        take = min(p["play_frames"] / FPS, seconds - t0)
+        if take > 0:
+            out.append((p["from_s"], round(min(p["shown_to_s"], p["from_s"] + take * p["speed"]), 3)))
+    return out
+
+
+def event_inputs(spec, source, pre=()):
+    """ffmpeg's inputs for an event: one per piece (event_graph's input i is piece i), each from its from_s."""
+    out = []
+    for p in pieces(spec):
+        out += [*pre, "-ss", f"{p['from_s']:.3f}", "-t", f"{p['shown_to_s'] - p['from_s'] + 0.5:.3f}", "-i", str(source)]
+    return out
+
+
+def event_graph(spec, sw, sh, fix=""):
+    """ffmpeg's filter graph for an event (inputs: event_inputs). Each piece plays its whole frames at its speed
+    (setpts, then fps), zoomed toward focus, its last frame held for its freeze (tpad clone). Its sound: as it is at
+    1x, an octave down at 0.5x (as the replay's), silent when fast-forwarded, and silent in the freeze; cut to the same
+    whole frames. Then the pieces in order and the caption. Out: [v] and [a]."""
+    chain, vs, aus = [], [], []
+    for i, p in enumerate(pieces(spec)):
+        n, h = p["play_frames"], p["hold_frames"]
+        hold = f",tpad=stop={h}:stop_mode=clone" if h else ""
+        chain.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{p['speed']:g},fps={FPS},trim=end_frame={n},setpts=PTS-STARTPTS,"
+                     f"{picture_filter(spec, sw, sh, p['zoom'], fix)}{hold}[v{i}]")
+        whole = round((n + h) / FPS * ex.RATE)
+        if p["speed"] > 1 + 1e-9:
+            sound = f"anullsrc=r={ex.RATE}:cl=stereo,atrim=end_sample={whole}"
+        else:
+            slow = f"asetrate={ex.RATE * p['speed']:g},aresample={ex.RATE}," if p["speed"] < 1 - 1e-9 else ""
+            sound = (f"[{i}:a]aresample={ex.RATE},{slow}atrim=end_sample={round(n / FPS * ex.RATE)},asetpts=N/SR/TB,"
+                     f"apad=whole_len={whole}")
+        chain.append(f"{sound},aformat=sample_fmts=fltp:sample_rates={ex.RATE}:channel_layouts=stereo,"
+                     f"asetpts=N/SR/TB[a{i}]")
+        vs.append(f"[v{i}]")
+        aus.append(f"[a{i}]")
+    chain.append("".join(vs) + f"concat=n={len(vs)}:v=1:a=0,ass=captions.ass:fontsdir=.,format=yuv420p[v]")
+    chain.append("".join(aus) + f"concat=n={len(aus)}:v=0:a=1[a]")
+    return ";".join(chain)
+
+
 # --- Sound ---
 
 def music_gain_db(t, heard):
@@ -618,10 +930,29 @@ def music_expr(heard, base_db):
 
 
 def short_heard(spec):
-    """The heard lines in the Short's seconds (the main part only: the replay's sound is the same lines slowed)."""
+    """The heard lines in the Short's seconds (the main part only: the replay's sound is the same lines slowed). An
+    event's: event_heard."""
+    if is_event(spec):
+        return event_heard(spec)
     a, b = float(spec["from_s"]), float(spec["to_s"])
     return [{"from_s": max(0.0, float(h["from_s"]) - a), "to_s": min(b, float(h["to_s"])) - a, "text": h.get("text", "")}
             for h in spec.get("heard") or [] if float(h["to_s"]) > a and float(h["from_s"]) < b]
+
+
+def event_heard(spec):
+    """An event's heard lines in the Short's seconds, every time each is heard: in the cold open, at 1x and at 0.5x
+    (twice as long), the replay included; a fast part is silent and hears none. The music bed ducks under each."""
+    out = []
+    for p in pieces(spec):
+        if p["speed"] > 1 + 1e-9:
+            continue
+        t0 = p["start_frame"] / FPS
+        for h in spec.get("heard") or []:
+            a, b = max(float(h["from_s"]), p["from_s"]), min(float(h["to_s"]), p["shown_to_s"])
+            if b > a:
+                out.append({"from_s": round(t0 + (a - p["from_s"]) / p["speed"], 3),
+                            "to_s": round(t0 + (b - p["from_s"]) / p["speed"], 3), "text": h.get("text", "")})
+    return out
 
 
 def mix_sound(spec, game_wav, work, music_file=None):
@@ -783,13 +1114,52 @@ def with_replay(picture, sound, replay_picture, replay_sound):
 
 
 def short_series(source, spec):
-    """(picture, sound) of the Short a spec makes, every STEP_S: the main part, then its replay slowed."""
+    """(picture, sound) of the Short a spec makes, every STEP_S: the main part, then its replay slowed. An event's:
+    event_series."""
+    if is_event(spec):
+        return event_series(source, spec)
     a, b = float(spec["from_s"]), float(spec["to_s"])
     picture, sound = start_series(source, a, b - a)
     rep = replay_of(spec)
     if rep:
         r0 = float(spec["punchline_s"]) - float(rep["back_s"])
         picture, sound = with_replay(picture, sound, *start_series(source, r0, float(rep["for_s"]) * REPLAY_SPEED))
+    return picture, sound
+
+
+def fast_picture(source, a, seconds, speed):
+    """start_series' picture for footage a..a+seconds played at `speed`: the change between the frames the Short shows
+    (the recording's frames speed / MEASURE_FPS s apart, as event_graph picks them), every STEP_S of the Short. The
+    first frame's change is the next one's."""
+    n = round(seconds / speed * MEASURE_FPS)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a:.3f}", "-t", f"{seconds:.3f}", "-i", str(source), "-an",
+                          "-vf", f"setpts=(PTS-STARTPTS)/{speed:g},fps={MEASURE_FPS},scale={MEASURE_W}:{MEASURE_H}:"
+                          "flags=area,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    size = MEASURE_W * MEASURE_H
+    shots = [raw[i * size:(i + 1) * size] for i in range(len(raw) // size)]
+    change = [sum(abs(x - y) for x, y in zip(shots[i], shots[i - 1])) / size for i in range(1, len(shots))] or [0.0]
+    change = (change[:1] + change + change[-1:] * n)[:n]
+    per = round(MEASURE_FPS * STEP_S)
+    return [sum(change[i:i + per]) / per for i in range(0, len(change) - per + 1, per)]
+
+
+def event_series(source, spec):
+    """(picture, sound) of an event, every STEP_S of the Short (rule 2 measured): each piece as the Short plays it. At
+    1x as start_series measures it; at 0.5x each value lasts twice as long (as the replay's); fast-forwarded, the change
+    between the frames shown and silence; a freeze, a still picture (0.0) and silence."""
+    picture, sound = [], []
+    for p in pieces(spec):
+        seconds = p["play_frames"] * p["speed"] / FPS              # of the recording
+        if p["speed"] > 1 + 1e-9:
+            pic = fast_picture(source, p["from_s"], seconds, p["speed"])
+            snd = [SILENT_DB] * len(pic)
+        else:
+            pic, snd = start_series(source, p["from_s"], seconds)
+            if p["speed"] < 1 - 1e-9:
+                pic, snd = with_replay([], [], pic, snd)
+        still = round(p["hold_frames"] / FPS / STEP_S)
+        picture += list(pic) + [0.0] * still
+        sound += list(snd) + [SILENT_DB] * still
     return picture, sound
 
 
@@ -857,7 +1227,9 @@ def overlap(video, a, b, spans):
 
 def footage_problems(spec, idx, used, never):
     """Rule 9's footage part: inside clean footage (no cutscene, menu, phone or loading), never used, posted or
-    rejected, nothing the bank may never show."""
+    rejected, nothing the bank may never show. An event's: every stretch it shows (event_footage_problems)."""
+    if is_event(spec):
+        return event_footage_problems(spec, idx, used, never)
     stem = idx["video"]["stem"]
     a = float(spec["from_s"])
     rep = replay_of(spec)
@@ -883,15 +1255,41 @@ def footage_problems(spec, idx, used, never):
     return out
 
 
+def event_footage_problems(spec, idx, used, never):
+    """footage_problems for an event: each stretch it shows (shown_merged: the parts, the cold open and the replay)
+    inside clean footage, never used, posted or rejected, and nothing the bank never shows. A stretch cut between two
+    parts is not shown, so not checked (posting still locks it: bank.py locks from_s-to_s)."""
+    stem = idx["video"]["stem"]
+    allow = ("cutscene",) if spec.get("approved_side_encounter") and not approval_problems(spec) else ()
+    out = []
+    for a, b in shown_merged(spec):
+        if idx.get("segments") is not None and not footage_short.clean(idx, a, b, allow):
+            out.append(f"rule 9: {library.hms(a)}-{library.hms(b)} is not clean footage in the index (a "
+                       + ("menu, phone call or loading screen; the approved side encounter's cutscene label is allowed"
+                          if allow else "cutscene, menu, phone call or loading screen") + " is in it or within 0.5 s)")
+        hit = overlap(stem, a, b, used_spans(used))
+        if hit:
+            out.append(f"rule 9: footage already used, posted or rejected: {hit[:3]}")
+        for n in never:
+            if n["video"] == stem and a < n["end_s"] and n["start_s"] < b:
+                out.append(f"rule 9: the bank never shows {n['id']}: {'; '.join(n.get('why', []))}")
+    return list(dict.fromkeys(out))
+
+
 def vision_checks(spec, idx, work, log=print):
     """The vision model's safety question over the footage (once a second) and its first 7 s (twice a second), with
-    its own cache in the Short's folder (the library's cache is left alone): (problems, flags)."""
+    its own cache in the Short's folder (the library's cache is left alone): (problems, flags). An event: every stretch
+    it shows (shown_merged), the index's lines over those only (a child and shooting in two parts still pair), and its
+    first 7 s through the cold open and the parts' speeds (first_spans)."""
     path = idx["video"]["path"]
     game = "GTA 6" if idx.get("profile", {}).get("name") == "gta6" else "GTA V"
     checker = safety.Checker(game, Path(work) / "_safety_cache", log=log)
     rec = {"sheets": idx["sheets"], "every": every_of(idx)}
     a, b = float(spec["from_s"]), float(spec["to_s"])
-    sheets = checker.look(path, a, b, safety.EVERY_S, Path(work) / "safety")
+    looks = shown_merged(spec) if is_event(spec) else [(a, b)]
+    if is_event(spec):
+        rec["sheets"] = [s for s in rec["sheets"] if any(s["t"] < y and x < s["t"] + rec["every"] for x, y in looks)]
+    sheets = [s for x, y in looks for s in checker.look(path, x, y, safety.EVERY_S, Path(work) / "safety")]
     out, flags = [], []
     approved = spec.get("approved_side_encounter")
     blocking = tuple(k for k in safety.BLOCKING if not (approved and k == "cutscene"))
@@ -903,7 +1301,7 @@ def vision_checks(spec, idx, work, log=print):
                          f"the owner approved this side-encounter conversation ({approved['on']}: {approved['what']}), "
                          "so it is not blocked. Check it is not a story scene")
     out += [f"rule 9: never shown: {w}" for w in safety.never_shown(rec, sheets, a, b)]
-    first = [(a, min(b, a + safety.FIRST_S))]
+    first = first_spans(spec) if is_event(spec) else [(a, min(b, a + safety.FIRST_S))]
     out += [f"rule 9: in the first 7 s: {w}" for w in safety.fmt(safety.gore_in(checker, rec, path, first,
                                                                               Path(work) / "safety"))]
     for x, y, _ in safety.found(sheets, ("subtitles",)):
@@ -984,14 +1382,19 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
     (work / "captions.ass").write_text(ass_document(spec, sw, sh), encoding="utf-8")
     shutil.copy(FONT_FILE, work / FONT_FILE.name)
     tl = timeline(spec)
-    inputs = [*pre, "-ss", f"{float(spec['from_s']):.3f}", "-t", f"{tl['main_s'] + 0.5:.3f}", "-i", str(source)]
-    rep = replay_of(spec)
-    if rep:
-        r0 = float(spec["punchline_s"]) - float(rep["back_s"])
-        inputs += [*pre, "-ss", f"{r0:.3f}", "-t", f"{float(rep['for_s']) * REPLAY_SPEED + 0.5:.3f}", "-i", str(source)]
+    if is_event(spec):                   # one input per piece: the cold open, each part, the replay
+        inputs, filters = event_inputs(spec, source, pre), event_graph(spec, sw, sh, fix)
+    else:
+        inputs = [*pre, "-ss", f"{float(spec['from_s']):.3f}", "-t", f"{tl['main_s'] + 0.5:.3f}", "-i", str(source)]
+        rep = replay_of(spec)
+        if rep:
+            r0 = float(spec["punchline_s"]) - float(rep["back_s"])
+            inputs += [*pre, "-ss", f"{r0:.3f}", "-t", f"{float(rep['for_s']) * REPLAY_SPEED + 0.5:.3f}", "-i",
+                       str(source)]
+        filters = graph(spec, sw, sh, fix)
     encoder, _, final_args = ex.pick_encoder()
     total = frames(tl["duration_s"])
-    ex.ffmpeg([*inputs, "-filter_complex", graph(spec, sw, sh, fix), "-map", "[v]", "-frames:v", total, "-r", FPS,
+    ex.ffmpeg([*inputs, "-filter_complex", filters, "-map", "[v]", "-frames:v", total, "-r", FPS,
                *final_args, *ex.COLOUR_TAGS, "-an", "picture.mp4", "-map", "[a]", "-c:a", "pcm_s16le", "-ar", ex.RATE,
                "-ac", "2", "game.wav"], cwd=work)
     music = music_of(spec)
@@ -1027,6 +1430,8 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
     run_log = {"mode": "meme", "made": date.today().isoformat(), "short": str(short), "spec": spec, "timeline": tl,
                "encoder": encoder, "sound": sound, "measured": measured, "safety": safety_log, "flags": flags,
                "source": str(source)}
+    if is_event(spec):                   # every piece's own seconds (posting locks from_s-to_s, which holds them all)
+        run_log["shown"] = shown_spans(spec)
     # Whole or not at all (R2#9, Nov 30: written in place; bank.py posted reads its spec to lock the footage)
     index.write_text(out_dir / LOG_NAME, json.dumps(run_log, indent=1, ensure_ascii=False, default=str))
     shutil.rmtree(work, ignore_errors=True)

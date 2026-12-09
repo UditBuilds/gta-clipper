@@ -15,8 +15,11 @@ gave the rules below.
 .\.venv-tts\Scripts\python.exe meme_short.py hear "Grand Theft Auto VI_20261121223830" 196 228   # Whisper on that window only
 .\.venv\Scripts\python.exe meme_short.py check spec.json                                # rules 1-8, renders nothing
 .\.venv-tts\Scripts\python.exe meme_short.py render spec.json --out C:\AI\gta\shorts\meme-<date>\<n>-<slug>
-.\.venv\Scripts\python.exe memetest.py                                                  # 42 checks, about 30 s
+.\.venv\Scripts\python.exe memetest.py                                                  # 92 checks, about 70 s
 ```
+
+Three kinds (Dec 9): **gag** (7-12 s), **dialogue** (15-24 s) and **event** (40-70 s, one escalating NPC encounter cut
+from parts of a recording, below).
 
 ## Marked mode (Nov 28): you mark the moments, the pipeline only edits
 
@@ -269,6 +272,138 @@ allowed and always flagged.
 words with them and the rule says 2-6. No emoji in v1: Pillow isn't installed and no new packages are allowed, so any emoji or symbol
 is refused (never an empty box). Meme mode writes `meme.json`, never `render.json` (launch.py reads every render.json under the shorts
 folder), and writes nothing to `_used_footage.json`, `posted_topics.json`, the bank or the index.
+
+## The event kind (Dec 9): one escalating NPC encounter, 40-70 s
+
+**Why.** Most of the owner's free play is funny NPC encounters that run 30-70 s, and a gag or dialogue meme can't hold
+one (30 s at most, one edit). A reference Short (72 s) shows one encounter with the game's own lines, a 1 s flash of the
+payoff at 0:00, a slow-mo replay on the payoff and the dull stretches cut. The owner decided on Dec 9 to add it as a third
+kind. Gag and dialogue keep their 8 rules exactly:
+
+- every memetest check from before is unchanged and passes;
+- on Dec 9, main's `meme_short.py` was loaded next to the new one and given the same 44 specs (the 6 in `examples\meme`
+  and memetest's gag and dialogue specs, good and bad);
+- they gave the same problems, timeline, filter graph, captions, heard lines, footage and vision checks, and the same
+  ffmpeg arguments from `render`;
+- the only difference is the message for a kind that is neither gag nor dialogue, which now names "event" too.
+
+Its copyrighted music and reaction clips are not allowed here. The plan: [event-memes-plan.md](event-memes-plan.md).
+
+**The spec.** The same keys as a gag, plus `parts` and `cold_open`, in recording seconds:
+
+```json
+{"recording": "Grand Theft Auto VI_20261208132619", "kind": "event", "from_s": 47.0, "to_s": 94.0,
+ "parts": [{"from_s": 47.0, "to_s": 60.0},
+           {"from_s": 60.0, "to_s": 75.0, "speed": 3},
+           {"from_s": 75.0, "to_s": 82.0},
+           {"from_s": 79.5, "to_s": 81.5, "speed": 0.5, "replay": true},
+           {"from_s": 82.0, "to_s": 94.0}],
+ "cold_open": {"from_s": 80.0, "to_s": 81.0},
+ "motion_s": 80.2, "punchline_s": 80.0, "reaction_end_s": 93.0,
+ "heard": [{"from_s": 80.0, "to_s": 82.5, "text": "..."}, {"from_s": 88.0, "to_s": 93.0, "text": "..."}],
+ "layout": "letterbox", "focus": [0.5, 0.5],
+ "captions": ["From rude to begging real quick", "He really said please", "The winch fixed his attitude"], "star": 0,
+ "swap": null, "edit": null, "music": null, "title": "He went from rude to begging"}
+```
+
+That is 42.0 s:
+
+- the flip as a 1 s cold open;
+- 13 s of insults at 1x;
+- 15 s of towing at 3x (5 s, silent);
+- the flip at 1x;
+- the flip again at 0.5x (4 s);
+- the begging, cut 1 s after the last "Please".
+
+The whole spec is `docs/event-example-2026-12-09.json` (below).
+
+**The limits (`event_problems`):**
+
+- **Length:** 40-70 s in the Short, its own hard cap. `HARD_CAP_S` stays 30 for gag and dialogue.
+- **`parts`:** in time order, never overlapping (touching, or a cut stretch between two, is fine). Each part:
+  - `speed`: 1 (the default), 0.5 (slow-mo) or 2-4 (fast-forward);
+  - `zoom`: 1.0 (the default) to 1.35, toward `focus`, for the whole part; `focus` is needed even when letterboxed;
+  - `hold_s`: 0 (the default) to 1.0, a freeze on the part's last frame.
+
+  A part plays whole frames rounded down, so it never shows a frame past its own `to_s`.
+- **The replay:** at most one part with `"replay": true`. It plays at 0.5x and re-shows seconds the parts before it
+  showed, some of them the part just before it's (the seconds that just played).
+- **`cold_open`:** optional, 0.5-1.5 s, shown at 0:00 at 1x with its sound. Its seconds must be shown again later by a 1x
+  or 0.5x part (the payoff in full).
+- **`from_s` and `to_s`:** the first part's start and the last part's end. bank.py locks `from_s`-`to_s` when you post, so
+  every part, the cold open and the replay are locked with no change to bank.py. The stretches cut between parts are
+  locked too: claiming more is safe, missing some is not.
+- **`edit`:** null. An event's edits are its parts.
+
+**Sound:**
+
+- a 1x part keeps the game's sound;
+- a slow part's sound is slowed an octave down, as the gag's replay is;
+- a fast part is silent, and may never cover a line in `heard` (rule 5);
+- a freeze is silent;
+- the music bed (optional, as before) ducks under every showing of a line: the cold open, slow parts and the replay.
+
+**Rules that hold, in the Short's own seconds:**
+
+- **Rule 2:** motion or an impact by 1.0 s, or a line by 0.5 s. A `motion_s` inside the cold open counts at 0:00. It is
+  also measured on the footage, with fast parts and freezes counted as silent.
+- **Rule 3:** the caption, and the swap after the payoff's own showing.
+- **Rule 4:** the layout.
+- **Rule 5:** the sound.
+- **Rule 7:** the hard cut 0.5-1.5 s after the last showing of the punchline (the replay's) or of `reaction_end_s`.
+- **Rule 8:** the title.
+
+Rule 1's gag and dialogue lengths, rule 6's one edit and a gag's 2-6 s punchline are for gag and dialogue only.
+
+**Rule 9 (safety) over every second shown:**
+
+- the index is clean, and nothing is used, posted, rejected or never-shown, in each stretch the Short shows;
+- the safety question looks once a second at those stretches, not at a stretch cut between parts;
+- the never-shown rule pairs a child and shooting across parts;
+- no blood in the first 7 s: the cold open (often the violent payoff) and then the parts at their speeds.
+
+Swearing in the game's sound is still allowed and flagged.
+
+**The record:**
+
+- `meme.json` keeps the spec and `"shown"`: each piece's own seconds.
+- `bank.py posted FOLDER` locks `from_s`-`to_s`, which holds them all. memetest checks this on a real event's meme.json,
+  including a last 4x part that is not a whole number of frames.
+- **Expect a WARNING when you post an event.** bank.py warns about any entry that locks more than 45 s
+  (`footage_short.LOCK_WARN_S`: "one Short is 15-39 s"), and an event locks more than that. The example locks 47 s;
+  one with a long 4x tow can lock well over 100 s. Nothing is refused, so the footage is locked. The warning comes back
+  after every later post while that entry is there. Making it quiet for events means changing footage_short.py, which
+  this branch doesn't touch: your call.
+
+**Making one:** the same commands as a gag.
+
+```powershell
+.\.venv-tts\Scripts\python.exe meme_short.py hear "Grand Theft Auto VI_20261208132619" 45 96   # needs the index
+.\.venv\Scripts\python.exe meme_short.py check docs\event-example-2026-12-09.json
+.\.venv-tts\Scripts\python.exe meme_short.py render SPEC.json --out C:\AI\gta\shorts\meme-<date>\<n>-<slug>
+```
+
+**The example of Dec 9 (owner's eye only).** The spec is `docs/event-example-2026-12-09.json`, the winched driver who begs
+in `_20261208132619`.
+
+- **Why that candidate:** the other two were not taken.
+  - The "trained to kill" road rage (`_20261205230327`) is in `import-unsure`, which nothing reads until you sort it.
+  - The bikini fight (`_20261206145657`) has Jason punching a woman and a knife.
+- **What ran:**
+  - `meme_short.py hear` stopped: `ERROR: no index for Grand Theft Auto VI_20261208132619
+    (C:\AI\gta\library\Grand Theft Auto VI_20261208132619\index.json); meme mode reads the index, it never makes one`.
+    So every time in the spec was read off the Dec 8 scout's 5 s contact sheet, not heard.
+  - `check` says OK.
+  - The render (into `C:\AI\gta\review\2026-12-09\event-test`, which has a `NOT-POSTABLE.txt`) passed rule 2 measured on
+    the real footage and the footage checks. It then stopped at the safety question because Ollama was not running:
+    `vlm.VlmError: Ollama is not reachable at http://localhost:11434 (... actively refused it); start Ollama or use
+    --vlm off`.
+- **To finish it:**
+  1. Index the recording (Ollama running):
+     `.\.venv\Scripts\python.exe index.py "C:\AI\gta\input\Grand Theft Auto VI_20261208132619.webm" --profile gta6`.
+  2. Run `hear` on 45-96 s and fix `heard`, the parts, `punchline_s` and `reaction_end_s` from what it hears and the
+     frames. The tow at 60-75 s is fast only on the guess that nobody speaks there.
+  3. `check`, then render into `event-test` again.
 
 ## Candidates of Nov 27 (step 2)
 
