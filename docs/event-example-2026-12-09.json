@@ -1,0 +1,22 @@
+{
+ "recording": "Grand Theft Auto VI_20261208132619", "kind": "event", "from_s": 47.0, "to_s": 94.0,
+ "parts": [{"from_s": 47.0, "to_s": 60.0},
+           {"from_s": 60.0, "to_s": 75.0, "speed": 3},
+           {"from_s": 75.0, "to_s": 82.0},
+           {"from_s": 79.5, "to_s": 81.5, "speed": 0.5, "replay": true},
+           {"from_s": 82.0, "to_s": 94.0}],
+ "cold_open": {"from_s": 80.0, "to_s": 81.0},
+ "motion_s": 80.2, "punchline_s": 80.0, "reaction_end_s": 93.0,
+ "heard": [{"from_s": 50.0, "to_s": 53.5, "text": "Oh look at you! Irresponsible. I bet you're not even going to offer to pay!"},
+           {"from_s": 55.0, "to_s": 57.5, "text": "Can you just drive like a normal person. Jesus!"},
+           {"from_s": 80.0, "to_s": 82.5, "text": "Piece of shit! C'mon, don't do me like this, bro!"},
+           {"from_s": 88.0, "to_s": 93.0, "text": "You want me to beg? Fine. Please. Please... I mean that. Please."}],
+ "layout": "letterbox", "focus": [0.5, 0.5],
+ "captions": ["From rude to begging real quick", "He really said please", "The winch fixed his attitude"], "star": 0,
+ "swap": null, "edit": null, "music": null,
+ "title": "He went from rude to begging",
+ "slug": "event-test-winch-begging",
+ "what": "Dec 8, _132619: a driver insults Jason on the highway (0:50 'Oh look at you! Irresponsible...', 0:55 'Can you just drive like a normal person'), Jason winches his moving sedan (1:00-1:15), flips it up the rocky embankment at 1:20 ('Piece of sh*t! C'mon, don't do me like this, bro!'), and the driver begs ('You want me to beg? Fine. Please. Please... I mean that. Please.', about 1:30).",
+ "why": "One escalating NPC encounter: the flip as the 1 s cold open, the insults at 1x, the tow fast-forwarded 3x (15 s in 5 s, silent), the flip, its 0.5x replay, then the begging; letterbox, because the car and the jeep sit apart in the wide shot. 42.0 s.",
+ "notes": "EXAMPLE FOR THE OWNER'S EYE ONLY, NOT POSTABLE. Every time here was read off the Dec 8 scout's 5-second contact sheet (review/2026-12-08/part2-scout/sheets/20261208132619_p1_01_00m00s-01m35s.jpg), not heard: the recording has no index, so 'meme_short.py hear' could not run. Index it, run hear on 45-96 s, check the frames, and fix heard, the parts, punchline_s and reaction_end_s before a real render. The tow (60-75 s) is fast-forwarded on the guess that nobody speaks there: hear must confirm it."
+}
