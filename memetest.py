@@ -6,6 +6,7 @@ No Ollama, no Whisper, no footage: the renders use made-up 16:9 videos.
   .venv\\Scripts\\python.exe memetest.py
 """
 import json
+import math
 import os
 import re
 import struct
@@ -1791,6 +1792,475 @@ def dec1_d_a_moment_made_after_a_stopped_run_loses_the_stopped_note():
     return (stopped and before.get("status") == "failed" and "stopped during its render" in before.get("reason", "")
             and again["rendered"] == 1 and after.get("status") == "rendered" and "reason" not in after
             and "stopped during its render" not in page), (before, after, again, page[-800:])
+
+
+# --- Event memes (Dec 9): a third kind, one escalating NPC encounter, 40-70 s ---
+
+def event(**kw):
+    """An event that keeps every rule: a 1 s cold open of the payoff, 14 s at 1x, 18 s at 3x (6 s, silent), 13 s at 1x,
+    the payoff again at 0.5x (3 s), the reaction zoomed 1.2x with a 0.4 s freeze: 40.4 s, cut 1.4 s after the reaction.
+    In the Short's seconds the pieces start at 0, 1, 15, 21, 34 and 37 s"""
+    s = {"recording": "made_up", "kind": "event", "from_s": 100.0, "to_s": 148.0,
+         "parts": [{"from_s": 100.0, "to_s": 114.0}, {"from_s": 114.0, "to_s": 132.0, "speed": 3},
+                   {"from_s": 132.0, "to_s": 145.0}, {"from_s": 143.5, "to_s": 145.0, "speed": 0.5, "replay": True},
+                   {"from_s": 145.0, "to_s": 148.0, "zoom": 1.2, "hold_s": 0.4}],
+         "cold_open": {"from_s": 143.8, "to_s": 144.8},
+         "motion_s": 144.0, "punchline_s": 144.0, "reaction_end_s": 147.0,
+         "heard": [{"from_s": 100.3, "to_s": 102.0, "text": "Hey, watch where you're going!"},
+                   {"from_s": 133.0, "to_s": 135.0, "text": "You really wanna do this?"},
+                   {"from_s": 144.3, "to_s": 147.0, "text": "Ah! Not my car!"}],
+         "layout": "letterbox", "focus": [0.5, 0.5],
+         "captions": ["He picked the wrong guy", "Road rage went too far", "Just another day for Jason"], "star": 0,
+         "title": "He picked the wrong guy"}
+    s.update(kw)
+    return s
+
+
+def ev_part(i, **kw):
+    """event() with part i changed."""
+    s = event()
+    s["parts"][i].update(kw)
+    return s
+
+
+def evp(s):
+    """The event's own problems (its parts, cold open, replay, window)."""
+    return [p for p in meme_short.problems(s) if p.startswith("event:")]
+
+
+def near_all(got, want, tol=1e-6):
+    return len(got) == len(want) and all(abs(float(a) - float(b)) <= tol for a, b in zip(got, want))
+
+
+@check
+def event_lasts_40_to_70_s_under_its_own_cap():
+    """Dec 9, the owner: a third kind, "event" (one escalating NPC encounter). An event that keeps every rule passes at
+    40.4 s, and at exactly 40 s and 70 s; 39.5 s and 70.4 s are refused, 70 s being its own hard cap. Gag and dialogue keep
+    7-12 s, 15-24 s and the 30 s cap (KINDS and HARD_CAP_S unchanged)"""
+    good = meme_short.problems(event())
+    short = ev_part(4, to_s=147.5, hold_s=0.0)
+    short["to_s"] = 147.5
+    long = ev_part(0, from_s=70.0)
+    long["from_s"] = 70.0
+    at70 = ev_part(0, from_s=70.4)
+    at70["from_s"] = 70.4
+    at40 = ev_part(4, hold_s=0.0)
+    gag31 = rule(1, spec(to_s=131.0, reaction_end_s=130.0))
+    return (good == [] and bool(rule(1, short)) and any("hard cap of 70" in p for p in rule(1, long))
+            and rule(1, at70) == [] and rule(1, at40) == []
+            and meme_short.KINDS == {"gag": (7.0, 12.0), "dialogue": (15.0, 24.0)} and meme_short.HARD_CAP_S == 30.0
+            and any("hard cap of 30" in p for p in gag31)), (good, rule(1, short), rule(1, long), rule(1, at70), gag31)
+
+
+@check
+def event_parts_play_in_time_order_and_never_overlap():
+    """An event's parts are in time order and never overlap (touching is fine, and so is a cut stretch between two);
+    parts out of order, a part that starts inside the one before, no parts, parts that are not a list, a part whose
+    to_s is not after its from_s and a part with an unknown key are refused"""
+    s = event()
+    p = s["parts"]
+    swapped = event(parts=[p[0], p[2], p[3], p[1], p[4]])
+    overlap = ev_part(1, from_s=113.0)
+    gap = ev_part(2, from_s=134.0)
+    bad = {"order": swapped, "overlap": overlap, "none": event(parts=[]), "not_list": event(parts={"from_s": 100.0}),
+           "backwards": ev_part(0, to_s=100.0), "key": ev_part(0, volume=0.5)}
+    got = {k: evp(v) for k, v in bad.items()}
+    return (all(got.values()) and evp(event()) == [] and evp(gap) == [] and any("volume" in x for x in got["key"])
+            and any("order" in x for x in got["order"] + got["overlap"])), got
+
+
+@check
+def event_speed_is_1_or_half_or_2_to_4():
+    """A part plays at 1x, at 0.5x (slow-mo) or at 2-4x (fast-forward): 0.75, 1.5, 4.5, 0, -2, true and "3" are refused;
+    0.5, 1, 2, 3.3 and 4 pass"""
+    bad = {v: [x for x in evp(ev_part(1, speed=v)) if "speed" in x] for v in (0.75, 1.5, 4.5, 0, -2, True, "3")}
+    good = {v: [x for x in evp(ev_part(1, speed=v)) if "speed" in x] for v in (0.5, 1, 2, 3.3, 4)}
+    return all(bad.values()) and not any(good.values()), (bad, good)
+
+
+@check
+def event_zoom_is_1_to_1_35_toward_the_focus():
+    """A part's zoom is 1.0-1.35 toward "focus" (a punch-in for the whole part): 0.9, 1.4 and "1.2" are refused, 1.0 and
+    1.35 pass; a zoomed part needs focus even when letterboxed (rule 4), an unzoomed one doesn't"""
+    bad = {v: [x for x in evp(ev_part(4, zoom=v)) if "zoom" in x] for v in (0.9, 1.4, "1.2")}
+    good = {v: [x for x in evp(ev_part(4, zoom=v)) if "zoom" in x] for v in (1.0, 1.35)}
+    zoomed = ev_part(4, zoom=1.2)
+    zoomed["focus"] = None
+    flat = ev_part(4, zoom=1.0)
+    flat["focus"] = None
+    return (all(bad.values()) and not any(good.values()) and any("focus" in x for x in rule(4, zoomed))
+            and rule(4, flat) == []), (bad, good, rule(4, zoomed), rule(4, flat))
+
+
+@check
+def event_hold_is_0_to_1_s_on_the_last_frame():
+    """A part may hold its last frame 0-1.0 s (hold_s): -0.1, 1.2 and "0.5" are refused, 0 and 1.0 pass"""
+    bad = {v: [x for x in evp(ev_part(4, hold_s=v)) if "hold" in x] for v in (-0.1, 1.2, "0.5")}
+    good = {v: [x for x in evp(ev_part(4, hold_s=v)) if "hold" in x] for v in (0, 1.0)}
+    return all(bad.values()) and not any(good.values()), (bad, good)
+
+
+@check
+def event_cold_open_is_0_5_to_1_5_s_and_shown_again_in_full():
+    """The optional cold open (shown at 0:00 before part 1) lasts 0.5-1.5 s and its seconds are shown again later by a
+    1x or 0.5x part (the payoff in full): 0.4 s and 1.6 s are refused, 0.5 s and 1.5 s pass; one shown again only
+    fast-forwarded, one shown by no part, one with a speed and one that is not {from_s, to_s} are refused; none passes"""
+    co = lambda a, b, **k: event(cold_open={"from_s": a, "to_s": b, **k})
+    bad = {"0.4 s": co(144.0, 144.4), "1.6 s": co(143.5, 145.1), "fast only": co(120.0, 121.0),
+           "no part": co(90.0, 91.0), "speed": co(143.8, 144.8, speed=0.5), "list": event(cold_open=[143.8, 144.8])}
+    good = {"0.5 s": co(143.8, 144.3), "1.5 s": co(143.5, 145.0), "none": event(cold_open=None)}
+    got_bad = {k: evp(v) for k, v in bad.items()}
+    got_good = {k: evp(v) for k, v in good.items()}
+    return all(got_bad.values()) and not any(got_good.values()), (got_bad, got_good)
+
+
+@check
+def event_one_replay_at_half_speed_right_after_its_seconds():
+    """One part may be a replay: it re-shows, at 0.5x, seconds the parts before it showed, some of them the part just
+    before it's. Two replays, a replay at 1x, a replay as the first part, a replay of seconds only an earlier part showed,
+    a replay of seconds not shown yet and "replay": "yes" are refused"""
+    s = event()
+    p = s["parts"]
+    two = event(parts=p + [{"from_s": 146.0, "to_s": 147.0, "speed": 0.5, "replay": True}])
+    first = event(parts=[p[3], p[0], p[1], p[2], p[4]])
+    bad = {"two": two, "1x": ev_part(3, speed=1), "first": first, "earlier": ev_part(3, from_s=105.0, to_s=106.0),
+           "not yet": ev_part(3, from_s=146.0, to_s=147.0), "yes": ev_part(3, replay="yes")}
+    got = {k: [x for x in evp(v) if "replay" in x] for k, v in bad.items()}
+    return all(got.values()) and evp(event()) == [], got
+
+
+@check
+def event_a_fast_part_never_plays_over_a_heard_line():
+    """A fast part is silent, so it may never cover a line in "heard" (rule 5): a line inside the 3x part and one across
+    its start are refused; a line that ends as it starts passes, and the same line in a slow part passes"""
+    lines = event()["heard"]
+    with_line = lambda a, b, **k: dict(event(heard=lines + [{"from_s": a, "to_s": b, "text": "Help!"}]), **k)
+    inside, across, before = with_line(120.0, 121.0), with_line(113.5, 114.5), with_line(113.0, 114.0)
+    slow = ev_part(1, speed=0.5)
+    slow["heard"] = lines + [{"from_s": 120.0, "to_s": 121.0, "text": "Help!"}]
+    return (bool(rule(5, inside)) and bool(rule(5, across)) and rule(5, before) == [] and rule(5, slow) == []
+            and rule(5, event()) == []), (rule(5, inside), rule(5, across), rule(5, before), rule(5, slow))
+
+
+@check
+def event_from_s_and_to_s_hold_every_part_and_edit_is_null():
+    """bank.py locks from_s-to_s when the owner posts, so an event's from_s and to_s are its first part's start and its
+    last part's end: 99 s and 149 s are refused, a spec without from_s too. Its edits are its parts: a gag's "edit" is
+    refused, null passes"""
+    no_from = {k: v for k, v in event().items() if k != "from_s"}
+    bad = {"from 99": event(from_s=99.0), "to 149": event(to_s=149.0),
+           "edit": event(edit={"type": "punch", "at_s": 144.0, "for_s": 1.5, "zoom": 1.25})}
+    got = {k: evp(v) for k, v in bad.items()}
+    return (all(got.values()) and evp(event(edit=None)) == [] and any("from_s" in x for x in meme_short.problems(no_from))
+            and any("edit" in x for x in got["edit"])), (got, meme_short.problems(no_from))
+
+
+@check
+def event_keys_are_refused_on_a_gag_or_dialogue_as_on_main():
+    """"parts" and "cold_open" are an event's keys only: a gag or a dialogue spec with one gets main's own "unknown key"
+    problem, word for word, and KEYS (what a gag or dialogue may have) gains nothing"""
+    want = lambda k: f'spec: unknown key "{k}" (known: {", ".join(sorted(meme_short.KEYS))})'
+    g = meme_short.problems(spec(parts=event()["parts"]))
+    d = meme_short.problems(talk(cold_open={"from_s": 101.0, "to_s": 102.0}))
+    return (want("parts") in g and want("cold_open") in d and not {"parts", "cold_open"} & meme_short.KEYS
+            and not any("unknown key" in p for p in meme_short.problems(event()))), (g, d)
+
+
+@check
+def event_rules_2_3_7_and_8_apply_in_the_shorts_own_seconds():
+    """Rules 2, 3, 7 and 8 hold in the Short's own seconds: motion_s shown at 0.2 s in the cold open passes; with no
+    cold open, motion at 1.5 s and the first line at 0.8 s are refused, a line at 0.4 s passes; a punchline in no part
+    is refused, and a gag's 2-6 s punchline window doesn't apply. A swap before the payoff's own showing, or at a second
+    no part shows, is refused. A freeze that ends the Short 2 s after the reaction, or no reaction (the end 5.4 s after
+    the replay's payoff), is refused. A hashtag in the title is refused"""
+    rest = event()["heard"][1:]
+    dead = event(cold_open=None, motion_s=101.5, heard=[{"from_s": 100.8, "to_s": 102.0, "text": "Hey!"}] + rest)
+    alive = event(cold_open=None, motion_s=101.5, heard=[{"from_s": 100.4, "to_s": 102.0, "text": "Hey!"}] + rest)
+    swap = lambda at: event(swap={"text": "THAT fast", "at_s": at})
+    got = {"good": rule(2, event()) + rule(3, event()) + rule(7, event()) + rule(8, event()),
+           "dead": rule(2, dead), "alive": rule(2, alive), "unshown punch": rule(2, event(punchline_s=149.5)),
+           "early swap": rule(3, swap(143.0)), "good swap": rule(3, swap(144.2)), "unshown swap": rule(3, swap(149.5)),
+           "long end": rule(7, ev_part(4, hold_s=1.0)), "no reaction": rule(7, event(reaction_end_s=None)),
+           "hashtag": rule(8, event(title="He picked the wrong guy #gta6"))}
+    empty = ("good", "alive", "good swap")
+    return all(not got[k] if k in empty else bool(got[k]) for k in got), got
+
+
+@check
+def event_timeline_maps_every_piece_into_the_shorts_seconds():
+    """timeline() of an event: the cold open, the parts and the replay start at 0, 1, 15, 21, 34 and 37 s and last 1, 14,
+    6 (18 s at 3x), 13, 3 (1.5 s at 0.5x) and 3.4 s (with its 0.4 s freeze): 40.4 s. The punchline is shown at 0.2 s
+    (the cold open), 33.0 s (its own part) and 35.0 s (the replay); the cut is measured from the reaction's end at 39.0 s;
+    motion at 0.2 s and the first line at 0.5 s (both in the cold open); a swap at 144.2 s is at 33.2 s"""
+    tl = meme_short.timeline(event())
+    ps = tl["pieces"]
+    lengths = [(p["play_frames"] + p["hold_frames"]) / 30 for p in ps]
+    swap_t = meme_short.timeline(event(swap={"text": "THAT fast", "at_s": 144.2}))["swap_t"]
+    return (near_all([p["start_t"] for p in ps], [0.0, 1.0, 15.0, 21.0, 34.0, 37.0])
+            and near_all(lengths, [1.0, 14.0, 6.0, 13.0, 3.0, 3.4])
+            and [p["what"] for p in ps] == ["cold_open", "part", "part", "part", "replay", "part"]
+            and near_all([tl[k] for k in ("duration_s", "punch_t", "last_punch_t", "end_anchor_t", "motion_t",
+                                          "first_line_t")], [40.4, 33.0, 35.0, 39.0, 0.2, 0.5])
+            and abs(swap_t - 33.2) < 1e-6), (tl, swap_t)
+
+
+@check
+def event_shown_seconds_are_exact_for_slow_fast_and_held_parts():
+    """shown_spans() lists every piece's own recording seconds: the cold open, each part and the replay. 20 s at 4x
+    shows 110-130 in 5 s, 2 s at 0.5x shows 132-134 in 4 s, and 2 s held 1 s shows 140-142 in 3 s (a freeze adds no
+    seconds of the recording). A part plays whole frames rounded down, so a last 4x part 2.91 s long never shows a frame
+    past its to_s (and shows all but the last frame step of it)"""
+    rec = "made_up"
+    base = meme_short.shown_spans(event())
+    want = [[rec, 143.8, 144.8], [rec, 100.0, 114.0], [rec, 114.0, 132.0], [rec, 132.0, 145.0], [rec, 143.5, 145.0],
+            [rec, 145.0, 148.0]]
+    three = event(parts=[{"from_s": 110.0, "to_s": 130.0, "speed": 4}, {"from_s": 132.0, "to_s": 134.0, "speed": 0.5},
+                         {"from_s": 140.0, "to_s": 142.0, "hold_s": 1.0}], cold_open=None, from_s=110.0, to_s=142.0)
+    ps = meme_short.pieces(three)
+    odd = ev_part(4, to_s=147.91, speed=4)
+    odd["to_s"] = 147.91
+    last = meme_short.pieces(odd)[-1]
+    return (base == want and meme_short.shown_spans(three) == [[rec, 110.0, 130.0], [rec, 132.0, 134.0], [rec, 140.0, 142.0]]
+            and near_all([(p["play_frames"] + p["hold_frames"]) / 30 for p in ps], [5.0, 4.0, 3.0])
+            and all(p["shown_to_s"] <= p["to_s"] + 1e-9 for p in meme_short.pieces(odd))
+            and last["shown_to_s"] >= 147.91 - 4 / 30), (base, meme_short.shown_spans(three), last)
+
+
+def event_meme_json(folder, s):
+    """A finished event's meme.json, as render() writes it (the spec, and what it showed)."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", "spec": s, "shown": meme_short.shown_spans(s)}),
+                                              encoding="utf-8")
+    return folder
+
+
+@check
+def event_posting_locks_every_second_it_showed():
+    """What bank.py posted reads from an event's meme.json (bank.meme_entry) holds every second the Short showed: each
+    piece's own seconds and each piece's real last frame, for the 40.4 s event, one with cut stretches between its parts
+    and one whose last 4x part is not a whole number of frames"""
+    import bank
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    three = event(parts=[{"from_s": 110.0, "to_s": 130.0, "speed": 4}, {"from_s": 132.0, "to_s": 134.0, "speed": 0.5},
+                         {"from_s": 140.0, "to_s": 142.0, "hold_s": 1.0}], cold_open=None, from_s=110.0, to_s=142.0)
+    odd = ev_part(4, to_s=147.91, speed=4)
+    odd["to_s"] = 147.91
+    got = {}
+    for name, s in (("event", event()), ("gaps", three), ("odd", odd)):
+        locks = bank.meme_entry(event_meme_json(tmp / name, s))["shown"]
+        shown = [(r, a, b) for r, a, b in meme_short.shown_spans(s)]
+        shown += [(s["recording"], p["from_s"], p["shown_to_s"]) for p in meme_short.pieces(s)]
+        got[name] = (locks, [x for x in shown if not any(v == x[0] and a - 1e-9 <= x[1] and x[2] <= b + 1e-9
+                                                          for v, a, b in locks)])
+    return all(not missed for _, missed in got.values()), got
+
+
+@check
+def event_music_ducks_under_every_showing_of_a_line():
+    """short_heard() of an event lists each line every time it is heard: in the cold open, at 1x, in the 0.5x replay
+    (twice as long) and after it; a fast part is silent and hears none. The music bed is 20 dB under the game in the cold
+    open's line and the replay's, 12 dB between lines and in the fast part. A dialogue's short_heard is as on main"""
+    got = meme_short.short_heard(event())
+    spans = sorted((round(h["from_s"], 3), round(h["to_s"], 3)) for h in got)
+    want = [(0.5, 1.0), (1.3, 3.0), (22.0, 24.0), (33.3, 34.0), (35.6, 37.0), (37.0, 39.0)]
+    gain = {t: round(meme_short.music_gain_db(t, got), 2) for t in (0.75, 36.0, 10.0, 18.0)}
+    talk_heard = meme_short.short_heard(talk())
+    return (spans == want and gain == {0.75: -20.0, 36.0: -20.0, 10.0: -12.0, 18.0: -12.0}
+            and [(round(h["from_s"], 3), round(h["to_s"], 3)) for h in talk_heard] == [(0.3, 2.0), (16.5, 18.5)]), \
+        (spans, gain, talk_heard)
+
+
+def event_looks(s, idx=None, answer=None, gore=None):
+    """vision_checks on an event with stand-in safety looks: (problems, flags, the spans looked at once a second, the
+    spans the first-7-s gore look got). answer(t) gives a sheet's answers at t; gore(spans) the gore hits."""
+    looked, first = [], []
+
+    class FakeChecker:
+        calls, cached, seconds, model = 0, 0, 0.0, "fake"
+
+        def __init__(self, *a, **k):
+            pass
+
+        def look(self, path, a, b, every, folder):
+            looked.append((round(a, 3), round(b, 3)))
+            return [safety_sheet(float(t), **(answer(t) if answer else {"note": "Player drives."}))
+                    for t in range(int(math.ceil(a)), int(math.ceil(b)))]
+
+        def unload(self, model):
+            pass
+
+    def fake_gore(checker, rec, path, spans, work):
+        first.append([(round(a, 3), round(b, 3)) for a, b in spans])
+        return list(gore(spans)) if gore else []
+    keep = safety.Checker, safety.gore_in
+    safety.Checker, safety.gore_in = FakeChecker, fake_gore
+    try:
+        idx = idx or {"video": {"path": "x.webm", "stem": "x"}, "profile": {"name": "gta6"}, "sheets": [], "every": 1.0}
+        with tempfile.TemporaryDirectory() as d:
+            out, flags, _ = meme_short.vision_checks(s, idx, Path(d))
+    finally:
+        safety.Checker, safety.gore_in = keep
+    return out, flags, looked, first
+
+
+@check
+def event_safety_looks_at_every_shown_second_and_only_those():
+    """Rule 9 over an event: the safety question looks once a second at every stretch the Short shows (parts, cold open,
+    replay, merged) and not at a stretch cut between parts. The index's labels and the records too: a phone on screen
+    in the cut stretch passes, the same phone with no cut, or inside the fast part, is refused; posted footage or a
+    never-shown moment only in the cut stretch passes, inside a part or the cold open's seconds it is refused"""
+    gap = ev_part(2, from_s=134.0)
+    gap["recording"] = "rec"
+    plain = event(recording="rec")
+    _, _, looked, _ = event_looks(gap)
+
+    def foot(s, segs=(("on_foot", 0.0, 200.0),), used=None, never=()):
+        idx = {"video": {"stem": "rec", "path": "rec.webm"}, "profile": {"name": "gta6"},
+               "segments": [{"start_s": a, "end_s": b, "activity": k, "never_use": k == "phone"} for k, a, b in segs]}
+        return meme_short.footage_problems(s, idx, used or {"shorts": []}, list(never))
+    phone_gap = (("on_foot", 0.0, 132.6), ("phone", 132.6, 133.4), ("on_foot", 133.4, 200.0))
+    phone_fast = (("on_foot", 0.0, 120.0), ("phone", 120.0, 121.0), ("on_foot", 121.0, 200.0))
+    posted = lambda a, b: {"shorts": [{"name": "p", "status": "posted", "spans": [["rec", a, b]]}]}
+    never = lambda a, b: [{"id": "n1", "video": "rec", "start_s": a, "end_s": b, "why": ["blood"]}]
+    got = {"phone in the cut": foot(gap, phone_gap), "phone, no cut": foot(plain, phone_gap),
+           "phone in the fast part": foot(gap, phone_fast), "posted in the cut": foot(gap, used=posted(132.2, 133.8)),
+           "posted in a part": foot(gap, used=posted(146.0, 147.0)), "never in the cut": foot(gap, never=never(132.2, 133.8)),
+           "never in the cold open": foot(gap, never=never(144.0, 144.5))}
+    passes = ("phone in the cut", "posted in the cut", "never in the cut")
+    return (looked == [(100.0, 132.0), (134.0, 148.0)]
+            and all(not got[k] if k in passes else bool(got[k]) for k in got)), (looked, got)
+
+
+@check
+def event_blood_in_the_first_7_s_is_found_through_the_cold_open():
+    """The first 7 s of an event are its cold open and what follows it at each part's speed: the 40.4 s event's are
+    143.8-144.8 (the payoff) and 100-106; with no cold open and 3x parts they are 100-114 and 114-121. Blood at the
+    payoff (144.5 s) blocks the event with a cold open ("in the first 7 s"), and not the same event without one (the
+    payoff is then 32 s in)"""
+    blood = lambda spans: [(144.5, 145.0, "blood on screen")] if any(a <= 144.5 <= b for a, b in spans) else []
+    out, _, _, first = event_looks(event(), gore=blood)
+    out_plain, _, _, _ = event_looks(event(cold_open=None), gore=blood)
+    fast = event(cold_open=None)
+    fast["parts"][0]["speed"] = 3
+    spans_fast = meme_short.first_spans(fast)
+    return (first == [[(143.8, 144.8), (100.0, 106.0)]] and any("first 7 s" in o for o in out)
+            and not any("first 7 s" in o for o in out_plain)
+            and [(round(a, 3), round(b, 3)) for a, b in spans_fast] == [(100.0, 114.0), (114.0, 121.0)]), \
+        (first, out, out_plain, spans_fast)
+
+
+@check
+def event_never_shown_pairs_a_child_and_shooting_across_parts():
+    """The never-shown rule reads the whole event: a child seen in part 1 and shooting in part 3 are never shown together.
+    The index's line about a child counts when its seconds are shown, not when they are cut between two parts"""
+    gap = ev_part(2, from_s=134.0)
+    answer = lambda t: ({"note": "A child stands by the road."} if 104 <= t < 105 else
+                        {"note": "Gunfire.", "shooting": True} if 140 <= t < 141 else {"note": "Player drives."})
+    shots = lambda t: {"note": "Gunfire.", "shooting": True} if 140 <= t < 141 else {"note": "Player drives."}
+    idx = lambda t: {"video": {"path": "x.webm", "stem": "x"}, "profile": {"name": "gta6"}, "every": 1.0,
+                     "sheets": [{"t": t, "notable": "A child stands by the road."}]}
+    across, _, _, _ = event_looks(gap, answer=answer)
+    cut_line, _, _, _ = event_looks(gap, idx=idx(132.5), answer=shots)
+    shown_line, _, _, _ = event_looks(gap, idx=idx(104.0), answer=shots)
+    child = lambda out: any("never shown" in o and "child" in o for o in out)
+    return child(across) and not child(cut_line) and child(shown_line), (across, cut_line, shown_line)
+
+
+def tiny_event(src):
+    """A 5 s event-shaped spec for the graph alone (rule 1 would refuse it): a 0.5 s cold open of 3.0-3.5, 1-2 s at 1x,
+    2-6 s at 4x (1 s), 6-7 s at 0.5x (2 s) and a 0.5 s freeze"""
+    return event(recording=str(src), from_s=1.0, to_s=7.0, motion_s=3.1, punchline_s=6.5, reaction_end_s=None, heard=[],
+                 parts=[{"from_s": 1.0, "to_s": 2.0}, {"from_s": 2.0, "to_s": 6.0, "speed": 4},
+                        {"from_s": 6.0, "to_s": 7.0, "speed": 0.5, "hold_s": 0.5}],
+                 cold_open={"from_s": 3.0, "to_s": 3.5})
+
+
+def wav_levels(path, spans):
+    """{(a, b): (RMS dBFS, zero crossings a second)} of the left channel of a 16-bit WAV."""
+    import wave
+    with wave.open(str(path)) as w:
+        rate, ch = w.getframerate(), w.getnchannels()
+        raw = w.readframes(w.getnframes())
+    vals = struct.unpack(f"<{len(raw) // 2}h", raw)[::ch]
+    out = {}
+    for a, b in spans:
+        part = vals[int(a * rate):int(b * rate)]
+        rms = math.sqrt(sum(v * v for v in part) / max(1, len(part)))
+        cross = sum(1 for x, y in zip(part, part[1:]) if (x < 0) != (y < 0))
+        out[(a, b)] = (round(20 * math.log10(max(rms, 1e-9) / 32768), 1), round(cross / 2 / (b - a)))
+    return out
+
+
+@check
+def event_graph_plays_slow_fast_and_held_parts_with_their_sound():
+    """A real render of an event's graph (event_inputs and event_graph, as render() runs them) on a made-up video whose
+    moving bar says which second each frame shows: the cold open shows 3.1 s at 0.1 s, the 1x part 1.2 s at 0.7 s, the
+    4x part 4.0 s at 2.0 s, the 0.5x part 6.25 s at 3.0 s; the 0.5 s freeze repeats the last frame; 150 frames in all.
+    The sound: the 440 Hz tone at 1x, 220 Hz in the slow part (an octave down), silent in the fast part and the freeze"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    src = made_up(tmp, bar=True)
+    s = tiny_event(src)
+    work = tmp / "work"
+    work.mkdir()
+    (work / "captions.ass").write_text(meme_short.ass_document(s, 640, 360), encoding="utf-8")
+    meme_short.shutil.copy(meme_short.FONT_FILE, work / meme_short.FONT_FILE.name)
+    total = meme_short.timeline(s)["frames"]
+    meme_short.ex.ffmpeg([*meme_short.event_inputs(s, src), "-filter_complex", meme_short.event_graph(s, 640, 360),
+                          "-map", "[v]", "-frames:v", total, "-r", 30, "-c:v", "libx264", "-preset", "ultrafast", "-crf",
+                          "10", "-an", "picture.mp4", "-map", "[a]", "-c:a", "pcm_s16le", "-ar", 48000, "-ac", "2",
+                          "game.wav"], cwd=work)
+    v = work / "picture.mp4"
+    n = int(meme_short.ex.stream_of(meme_short.ex.probe(v), "video").get("nb_frames") or 0)
+
+    def source_second(t):
+        raw = gray(v, t)
+        xs = [x for x in range(1080) if raw[960 * 1080 + x] >= 235]
+        return round(min(xs) / (1080 / 640) / BAR_PX_S, 3) if xs else None
+    at = {t: source_second(t) for t in (0.1, 0.7, 2.0, 3.0, 134 / 30, 140 / 30, 149 / 30)}
+    want = {0.1: 3.1, 0.7: 1.2, 2.0: 4.0, 3.0: 6.25}
+    near = all(at[t] is not None and abs(at[t] - w) <= 1.5 / 30 for t, w in want.items())
+    held = at[134 / 30] is not None and at[140 / 30] == at[134 / 30] == at[149 / 30]
+    lv = wav_levels(work / "game.wav", [(0.05, 0.45), (0.6, 1.4), (1.55, 2.45), (2.6, 4.4), (4.55, 4.95)])
+    sound = (lv[(0.05, 0.45)][0] > -30 and lv[(0.6, 1.4)][0] > -30 and abs(lv[(0.6, 1.4)][1] - 440) <= 22
+             and lv[(1.55, 2.45)][0] < -80 and lv[(2.6, 4.4)][0] > -30 and abs(lv[(2.6, 4.4)][1] - 220) <= 11
+             and lv[(4.55, 4.95)][0] < -80)
+    return total == 150 and n == 150 and near and held and sound, (total, n, at, lv)
+
+
+@check
+def event_first_second_is_measured_with_fast_parts_and_freezes_silent():
+    """Rule 2 measured on an event (short_series): the Short's own steps, 0.1 s each, 50 for the 5 s graph check's spec;
+    the fast part's sound and the freeze's are silent, the freeze's picture still, and the slow part's values each last
+    twice as long"""
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    src = made_up(tmp)
+    pic, snd = meme_short.short_series(src, tiny_event(src))
+    silent = meme_short.SILENT_DB
+    return (len(pic) == len(snd) == 50 and all(x == silent for x in snd[15:25]) and all(x == silent for x in snd[45:50])
+            and all(x == 0.0 for x in pic[45:50]) and all(pic[i] == pic[i + 1] for i in range(25, 45, 2))
+            and all(x > -40 for x in snd[:15])), (len(pic), pic, snd)
+
+
+@check
+@testkit.full
+def an_event_renders_end_to_end_with_what_it_showed():
+    """A real 40.4 s event through render(): its length to the frame, -14 LUFS under the true-peak limit, the caption in
+    the top bar on its first and last frames; meme.json lists every piece's seconds, and what bank.py locks from it holds
+    them all"""
+    import bank
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    src = made_up(tmp, seconds=150.0, box=True)
+    s = event(recording=str(src))
+    log = render(tmp, s, source=src)
+    m = log["measured"]
+    folder = Path(log["short"]).parent
+    data = json.loads((folder / meme_short.LOG_NAME).read_text(encoding="utf-8"))
+    locks = bank.meme_entry(folder)["shown"]
+    held = all(any(v == r and a - 1e-9 <= x and y <= b + 1e-9 for v, a, b in locks) for r, x, y in data["shown"])
+    return (abs(m["duration_s"] - 40.4) <= 1 / 30 + 1e-6 and abs(m["lufs"] - (-14.0)) <= 1.0
+            and m["true_peak_db"] < safety.TRUE_PEAK_MAX and m["caption"]["ok"]
+            and data["shown"] == meme_short.shown_spans(s) and held), (m, data.get("shown"), locks)
 
 
 def main():
