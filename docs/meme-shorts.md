@@ -369,6 +369,11 @@ Swearing in the game's sound is still allowed and flagged.
 - `meme.json` keeps the spec and `"shown"`: each piece's own seconds.
 - `bank.py posted FOLDER` locks `from_s`-`to_s`, which holds them all. memetest checks this on a real event's meme.json,
   including a last 4x part that is not a whole number of frames.
+- **Expect a WARNING when you post an event.** bank.py warns about any entry that locks more than 45 s
+  (`footage_short.LOCK_WARN_S`: "one Short is 15-39 s"), and an event locks more than that. The example locks 47 s;
+  one with a long 4x tow can lock well over 100 s. Nothing is refused, so the footage is locked. The warning comes back
+  after every later post while that entry is there. Making it quiet for events means changing footage_short.py, which
+  this branch doesn't touch: your call.
 
 **Making one:** the same commands as a gag.
 
