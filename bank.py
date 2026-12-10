@@ -1,6 +1,10 @@
 """The content bank (PR 32): every usable moment of every GTA 6 recording, in one place, so footage stops being wasted.
 
   .venv\\Scripts\\python.exe bank.py build                 index what is new, mine everything, label, write the bank
+  .venv\\Scripts\\python.exe bank.py build --reindex-nohud-since 2026-12-01 [--dry-run]
+                                                           first index again the GTA 6 recordings of that day on that
+                                                           went NO-HUD, each HUD layout tried first (Dec 10: the big
+                                                           minimap); --dry-run only lists what it would do
   .venv\\Scripts\\python.exe bank.py posted ID --name "what it was" [--words overpass jump] [--on 2026-11-24] [--url URL]
   .venv\\Scripts\\python.exe bank.py rejected ID [--why "dull"]
   .venv\\Scripts\\python.exe bank.py page                  write bank.html again (statuses read fresh)
@@ -261,7 +265,7 @@ def load_recs(lib_dir=None, shorts_dir=None, bank_dir=None, stems=None, hud6=Non
         if not idx or not Path(idx["video"]["path"]).is_file() or index.off_limits(idx["video"]["path"]):
             continue
         profile = idx["profile"]["name"]
-        if profile.removesuffix("_nohud") != game:
+        if library.game_of(profile) != game:         # (Dec 10: gta6_bigmap is GTA 6 too)
             continue
         idx["_dir"] = str(lib_dir / stem)
         mode = "nohud" if profile.endswith("_nohud") else "hud"
@@ -1020,9 +1024,10 @@ def new_recordings(input_dir=None, lib_dir=None):
 
 def index_new(input_dir=None, lib_dir=None, bank_dir=None, log=log_line, index_video=None, clip_runner=None,
               guided_run=None, check=True):
-    """Index the GTA 6 recordings that have no index, the way /launch prepare does (launch.index_recording: the HUD
-    checked against the model, NO-HUD where it can't be trusted), with clip.py alongside. One under 15 s is left out.
-    Returns [{"recording", "duration_s", "mode", "vision_calls", "seconds"}]."""
+    """Index the GTA 6 recordings that have no index, the way /launch prepare does (the HUD checked against the model,
+    NO-HUD where it can't be trusted), but with every HUD layout of the game tried before NO-HUD (index_layouts), with
+    clip.py alongside. One under 15 s is left out. Returns [{"recording", "duration_s", "mode", "profile", "vision_calls",
+    "seconds"}]."""
     lib_dir, bank_dir = Path(lib_dir or index.LIBRARY), Path(bank_dir or BANK)
     durations = {v.stem: launch.probe_duration(v) for v in new_recordings(input_dir, lib_dir)}
     todo = [v for v in new_recordings(input_dir, lib_dir) if durations[v.stem] >= launch.MIN_RECORDING_S]
@@ -1037,18 +1042,162 @@ def index_new(input_dir=None, lib_dir=None, bank_dir=None, log=log_line, index_v
     runner = clip_runner or (lambda v, p: launch.run_clip(v, p, bank_dir / "clip_runs", bank_dir / "logs"))
     pool, out = concurrent.futures.ThreadPoolExecutor(max_workers=1), []
     try:
+        # (clip.py's loudness and picture change, all the bank reads of it, don't depend on the profile it runs with)
         jobs = [pool.submit(runner, v, choice["profile"]) for v in todo]
         for v in todo:
             t = time.perf_counter()
-            idx, mode, _ = launch.index_recording(v, choice, GAME, index.EVERY_S, lib_dir, None,
-                                                  index_video or index.index_video, log, log)
-            out.append({"recording": v.stem, "duration_s": round(durations[v.stem], 1), "mode": mode,
+            idx, mode, _, used = index_layouts(v, choice, GAME, index.EVERY_S, lib_dir, None,
+                                               index_video or index.index_video, log)
+            out.append({"recording": v.stem, "duration_s": round(durations[v.stem], 1), "mode": mode, "profile": used,
                         "vision_calls": (idx.get("timing_s") or {}).get("model_calls", 0),
                         "seconds": round(time.perf_counter() - t, 1)})
         for j in jobs:
             j.result()
     finally:
         pool.shutdown(wait=True)
+    return out
+
+
+# --- 6b. The HUD's layouts (Dec 10) ---
+# From Dec 5 the owner's GTA 6 minimap is bigger and its player arrow sits elsewhere, so every recording of Dec 5-9 failed
+# the HUD check with profiles/gta6.json and went NO-HUD (no star counts, labels from the vision model alone). Each layout
+# of the game (library.LAYOUTS: gta6, gta6_bigmap) is now tried before NO-HUD; the owner may switch back, so both stay.
+
+def stamp(stem):
+    """The time in a PS5 recording's name (20261205120936), which orders the recordings as they were played."""
+    found = re.findall(r"\d{14}", stem)
+    return found[-1] if found else stem
+
+
+def recorded_on(stem):
+    """The day a recording was made, from the time in its name (Grand Theft Auto VI_20261205120936: 2026-12-05), or None.
+    Not the day it was indexed."""
+    found = re.findall(r"(20\d{2})(\d{2})(\d{2})\d{6}", stem)
+    try:
+        return date(*map(int, found[-1])) if found else None
+    except ValueError:
+        return None
+
+
+def layout_order(game=GAME, lib_dir=None):
+    """The game's HUD layouts in the order to try them: the one the newest recording in the library (by the time in its
+    name) was indexed with goes first, as the owner's next recording most likely has it too; then the rest as
+    library.LAYOUTS lists them. A recording indexed NO-HUD says nothing about the layout."""
+    layouts = list(library.LAYOUTS.get(game, (game,)))
+    lib = index.read_json(Path(lib_dir or index.LIBRARY) / "library.json") or {}
+    used = sorted((stamp(stem), e.get("profile")) for stem, e in (lib.get("videos") or {}).items()
+                  if isinstance(e, dict) and e.get("profile") in layouts)
+    if used:
+        layouts.remove(used[-1][1])
+        layouts.insert(0, used[-1][1])
+    return layouts
+
+
+def index_layouts(v, choice, game, every, lib_dir, cache_dir, do_index, log=log_line):
+    """One recording indexed as launch.index_recording does it (its HUD reading checked against the vision model,
+    launch.hud_check; NO-HUD when it can't be trusted), but with each HUD layout of the game tried in turn (layout_order)
+    before NO-HUD. Every try is a full index.py pass; the model's answers are cached by frame, not by profile, so a try
+    after the first costs one decode of the video. Returns (index, "hud" or "nohud", {layout: its HUD check}, the profile
+    the index was made with). The log says which layout each recording used, or why it went NO-HUD."""
+    def run(profile):
+        idx = do_index(v, profile=profile, every=every, library=lib_dir, cache_dir=cache_dir, log=lambda m: log("  " + m))
+        idx["_dir"] = str(Path(lib_dir) / v.stem)
+        return idx
+    if choice["mode"] != "hud":
+        log(f"  {v.name}: NO-HUD MODE ({choice['why']})")
+        return run(choice["profile"]), "nohud", {}, choice["profile"]
+    layouts = layout_order(game, lib_dir) if choice["profile"] in library.LAYOUTS.get(game, ()) else [choice["profile"]]
+    checks = {}
+    for profile in layouts:
+        idx = run(profile)
+        try:
+            ok, reasons, numbers = launch.hud_check(idx, library.timeline_of(idx))
+        except library.LibraryError as e:
+            ok, reasons, numbers = False, [str(e)], {}
+        checks[profile] = {"ok": ok, "reasons": reasons, "numbers": numbers}
+        log(f"  {v.name}: HUD check with {profile} {'passed' if ok else 'FAILED'} {numbers}"
+            + (f": {'; '.join(reasons)}" if reasons else ""))
+        if ok:
+            log(f"  {v.name}: indexed with the HUD, layout {profile}")
+            return idx, "hud", checks, profile
+    nohud = f"{game}_nohud"
+    log(f"  {v.name}: NO-HUD MODE, no layout's HUD reading can be trusted ("
+        + "; ".join(f"{p}: {'; '.join(c['reasons'])}" for p, c in checks.items()) + ")")
+    return run(nohud), "nohud", checks, nohud
+
+
+def nohud_since(since, game=GAME, lib_dir=None):
+    """The game's recordings in the library whose index was made NO-HUD (<game>_nohud) and that were recorded on `since`
+    or later (the day in their names), whose file is still there and isn't held out, in the order they were played:
+    [{"stem", "path", "recorded", "duration_s"}]."""
+    lib_dir = Path(lib_dir or index.LIBRARY)
+    lib = index.read_json(lib_dir / "library.json") or {}
+    out = []
+    for stem in sorted(lib.get("videos") or {}, key=stamp):
+        day = recorded_on(stem)
+        idx = index.read_json(lib_dir / stem / "index.json") if day is not None and day >= since else None
+        if not idx or idx["profile"]["name"] != f"{game}_nohud":
+            continue
+        path = Path(idx["video"]["path"])
+        if path.is_file() and not index.off_limits(path):
+            out.append({"stem": stem, "path": path, "recorded": day.isoformat(),
+                        "duration_s": round(idx["video"]["duration_s"], 1)})
+    return out
+
+
+def keep_copies(lib_dir, bank_dir, stems):
+    """Before a re-index: the bank (content_bank.json, bank.html), library.json and each recording's index.json and hud.json
+    copied to bank\\backups\\<time> (the library's under library\\<recording>). Returns the folder."""
+    lib_dir, bank_dir = Path(lib_dir), Path(bank_dir)
+    folder = backup([bank_dir / BANK_FILE, bank_dir / PAGE_FILE, lib_dir / "library.json"], bank_dir)
+    for stem in stems:
+        for name in ("index.json", "hud.json"):
+            if (lib_dir / stem / name).is_file():
+                (folder / "library" / stem).mkdir(parents=True, exist_ok=True)
+                shutil.copy2(lib_dir / stem / name, folder / "library" / stem / name)
+    return folder
+
+
+def reindex_nohud(since, lib_dir=None, bank_dir=None, log=log_line, index_video=None, guided_run=None, check=True,
+                  dry_run=False):
+    """bank.py build --reindex-nohud-since DAY: the GTA 6 recordings indexed NO-HUD that were recorded on DAY or later are
+    indexed again, each with the HUD layouts tried first (index_layouts). First the bank and their index files are copied
+    (keep_copies). Posted and rejected footage stays locked: the locks are seconds of a recording in _used_footage.json,
+    which this never opens, and the build reads them fresh. dry_run: says what it would do and changes nothing (no lock,
+    no copy, no index, no Ollama). Returns [{"recording", "recorded", "duration_s", "mode", "profile", "seconds"}] (dry run:
+    the recordings it would index again)."""
+    lib_dir, bank_dir = Path(lib_dir or index.LIBRARY), Path(bank_dir or BANK)
+    todo = nohud_since(since, GAME, lib_dir)
+    minutes = sum(r["duration_s"] for r in todo) / 60
+    log(f"{len(todo)} GTA 6 recording(s) recorded on {since.isoformat()} or later are indexed NO-HUD ({minutes:.1f} min); "
+        f"the HUD layouts are tried in this order first: {', '.join(layout_order(GAME, lib_dir))}")
+    for r in todo:
+        log(f"  {r['stem']}  recorded {r['recorded']}  {r['duration_s'] / 60:.1f} min")
+    if dry_run:
+        log("Dry run: nothing was indexed, copied or changed.")
+        return [{"recording": r["stem"], "recorded": r["recorded"], "duration_s": r["duration_s"]} for r in todo]
+    if not todo:
+        return []
+    if check:
+        launch.preflight(index.MODEL, log)
+    choice = launch.choose_profile(GAME, GAME, [r["path"] for r in todo], {r["stem"]: r["duration_s"] for r in todo},
+                                   launch.GAMES[GAME]["slots"], log, guided_run)
+    if choice["mode"] != "hud":
+        raise BankError(f"the recordings can't be indexed with the HUD again: {choice['why']}. Nothing was changed")
+    saved = keep_copies(lib_dir, bank_dir, [r["stem"] for r in todo])
+    log(f"Copies of the bank and of the {len(todo)} recordings' index files: {saved}")
+    out = []
+    for k, r in enumerate(todo, 1):
+        t = time.perf_counter()
+        log(f"Indexing again ({k}/{len(todo)}): {r['stem']}")
+        _, mode, _, used = index_layouts(r["path"], choice, GAME, index.EVERY_S, lib_dir, None,
+                                         index_video or index.index_video, log)
+        out.append({"recording": r["stem"], "recorded": r["recorded"], "duration_s": r["duration_s"], "mode": mode,
+                    "profile": used, "seconds": round(time.perf_counter() - t, 1)})
+    hud = [x for x in out if x["mode"] == "hud"]
+    log(f"Indexed again: {len(hud)} of {len(out)} with the HUD ("
+        + ", ".join(f"{p} {sum(1 for x in hud if x['profile'] == p)}" for p in library.LAYOUTS[GAME]) + "), "
+        f"{len(out) - len(hud)} NO-HUD")
     return out
 
 
@@ -1588,6 +1737,16 @@ def page_text(bank, bank_dir):
 
 # --- The command ---
 
+def dry_run(since=None, no_index=False, input_dir=None, lib_dir=None, log=log_line):
+    """bank.py build --dry-run: what a build would index, and nothing else (no lock, no copy, no index, no Ollama, no bank)."""
+    if since is not None:
+        reindex_nohud(since, lib_dir=lib_dir, log=log, dry_run=True)
+    if not no_index:
+        new = [v for v in new_recordings(input_dir, lib_dir) if launch.probe_duration(v) >= launch.MIN_RECORDING_S]
+        log(f"{len(new)} new recording(s) would be indexed" + "".join(f"\n  {v.name}" for v in new))
+    log("Dry run: nothing was changed.")
+
+
 def make_checker(log=log_line):
     """The safety question through Ollama, or None (with a note) when it isn't running: labels nobody has looked at
     stay unsure then."""
@@ -1606,6 +1765,12 @@ def main():
     b = sub.add_parser("build", help="index what is new, mine everything, label it, write the bank and its page")
     b.add_argument("--no-index", action="store_true", help="leave recordings without an index out")
     b.add_argument("--no-model", action="store_true", help="ask the vision model nothing (saved answers only)")
+    b.add_argument("--reindex-nohud-since", metavar="YYYY-MM-DD",
+                   help="first index again the GTA 6 recordings made on that day or later that were indexed NO-HUD, with "
+                        "each HUD layout (gta6, gta6_bigmap) tried first; the bank and their index files are copied first")
+    b.add_argument("--dry-run", action="store_true",
+                   help="only say what would be indexed (new recordings, and again with --reindex-nohud-since); change "
+                        "nothing")
     sub.add_parser("page", help="write bank.html again with today's statuses")
     p = sub.add_parser("posted", help="you posted a Short of this moment: lock its footage, add its topic")
     p.add_argument("what", help="the moment's id on the page, or a finished Short's folder (/launch, make_short or footage_short)")
@@ -1622,7 +1787,19 @@ def main():
     fastff.use()
     try:
         if args.do == "build":
+            since = None
+            if args.reindex_nohud_since:
+                try:
+                    since = date.fromisoformat(args.reindex_nohud_since)
+                except ValueError:
+                    raise BankError("--reindex-nohud-since is a day: YYYY-MM-DD") from None
+            if args.dry_run:
+                dry_run(since, args.no_index)
+                return
             with heavy.job("bank.py build", log=log_line):
+                if since is not None:
+                    for row in reindex_nohud(since):
+                        log_line(f"  indexed again: {row}")
                 if not args.no_index:
                     for row in index_new():
                         log_line(f"  indexed: {row}")
