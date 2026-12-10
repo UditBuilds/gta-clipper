@@ -13,6 +13,7 @@ Usage:  python indextest.py
 """
 
 import base64
+import copy
 import json
 import math
 import random
@@ -297,6 +298,51 @@ def drawn(back, disc=None, pointer=None, outline=None, heading=0.0, seed=1):
     return bytes(out)
 
 
+# --- GTA 6's two minimap layouts (Dec 10): the arrow drawn on a whole made-up picture, cut the way each profile cuts ---
+
+BIGMAP = clip.load_profile("gta6_bigmap")
+SMALL_CENTRE, BIG_CENTRE, BIG_SCALE = (183.0, 1014.6), (240.4, 994.4), 1.19   # gta6.json's arrow; the big minimap's
+
+
+def arrow_picture(centre, scale=1.0, look="dark", back=(110, 120, 100), heading=0.0, seed=1):
+    """A made-up 1920x1080 picture as a function (x, y) -> RGB: GTA 6's player arrow at `centre`, `scale` times the size
+    of gta6.json's (a disc to 7.8 px with an outline to 9.2 px, as drawn() draws it; the big minimap's is 1.19 times that,
+    measured on Dec 5-9 frames), on a noisy background. look "dark": a white pointer in a dark disc; "light": a dark
+    pointer in a white disc with a thin dark rim."""
+    white, black = (245, 245, 245), (40, 40, 44)
+    disc, pointer = (black, white) if look == "dark" else (white, black)
+    cx, cy = centre
+
+    def pixel(x, y):
+        px, py = x - cx, y - cy
+        d = math.hypot(px, py) / scale
+        u = (px * math.cos(heading) + py * math.sin(heading)) / scale
+        v = (-px * math.sin(heading) + py * math.cos(heading)) / scale
+        noise = ((int(x) * 73856093) ^ (int(y) * 19349663) ^ (seed * 83492791)) % 25 - 12
+        col = tuple(max(0, min(255, c + noise)) for c in back)
+        if d <= 9.2:
+            col = black
+        if d <= 7.8:
+            col = disc
+        if abs(u) <= 0.55 * (v + 5.0) and v <= 3.5:
+            col = pointer
+        return col
+    return pixel
+
+
+def hud_of(pixel, prof):
+    """One raw HUD frame (clip.hud_filter's layout) of a made-up 1920x1080 picture, as index.py would read it with prof:
+    prof's minimap box cut from the picture at its own place (the stars and the phone left black)."""
+    raw = bytearray(prof.frame_bytes)
+    bx, by, bw, bh = prof.bar_box
+    off = prof.star_box[3] * prof.hud_w * 3
+    for y in range(bh):
+        for x in range(bw):
+            i = off + (y * prof.hud_w + x) * 3
+            raw[i:i + 3] = bytes(pixel(bx + x + 0.5, by + y + 0.5))
+    return bytes(raw)
+
+
 def stretch_of(looks, sheets):
     """The segments of a made-up recording: one real crop per half second (seen as the index sees it), one model
     label per 6 s."""
@@ -394,6 +440,71 @@ def only_an_arrow_profile_reads_the_light_look_and_old_readings_are_made_again()
             and "light_arrow" not in fields["gta5"] and "light_arrow" not in fields["gta6_nohud"]
             and set(fields["gta5"]) == set(old) and index.minimap_seen(frame, PROF) == clip.minimap_seen(frame, PROF)
             and not index.reads_arrow(PROF) and index.reads_arrow(GTA6))
+
+
+@check
+def each_minimap_layout_is_read_where_its_own_arrow_is():
+    """Dec 10: one made-up picture with the big minimap's arrow (1.19 times gta6.json's, at (240.4, 994.4)), in both looks,
+    at 8 headings on 5 backgrounds, cut the way each profile cuts it: gta6_bigmap sees it, gta6 doesn't. A picture with
+    gta6.json's arrow where gta6.json has it: gta6 sees it, gta6_bigmap doesn't. The big light look needs gta6_bigmap's
+    own outline band: with LIGHT_ARROW's (inside its bigger white disc) it isn't seen"""
+    backs = [(90, 130, 100), (170, 160, 150), (20, 40, 110), (120, 25, 35), (235, 235, 235)]
+    old_band = copy.copy(BIGMAP)
+    old_band.data = dict(BIGMAP.data, minimap={k: v for k, v in BIGMAP.data["minimap"].items() if k != "light_edge"})
+    seen = lambda pic, prof: index.minimap_seen(hud_of(pic, prof), prof)
+    ok, light_needs_band = True, True
+    for b, back in enumerate(backs):
+        for k in range(8):
+            for look in ("dark", "light"):
+                big = arrow_picture(BIG_CENTRE, BIG_SCALE, look, back, k * math.pi / 4, b * 8 + k)
+                small = arrow_picture(SMALL_CENTRE, 1.0, look, back, k * math.pi / 4, b * 8 + k)
+                ok &= seen(big, BIGMAP) and not seen(big, GTA6) and seen(small, GTA6) and not seen(small, BIGMAP)
+                if look == "light":
+                    light_needs_band &= not seen(big, old_band)
+    return (ok and light_needs_band and BIGMAP.arrow["centre"] == BIG_CENTRE and GTA6.arrow["centre"] == (183.0, 1014.6)
+            and index.light_rule(BIGMAP)["edge"] == [9.8, 10.8]
+            and {k: v for k, v in index.light_rule(BIGMAP).items() if k != "edge"}
+            == {k: v for k, v in index.LIGHT_ARROW.items() if k != "edge"}), (ok, light_needs_band)
+
+
+@check
+def a_profile_without_a_light_band_reads_and_saves_what_it_always_did():
+    """Dec 10: a profile may set its light look's outline band (minimap "light_edge") for an arrow of another size.
+    gta6.json has none: its rule is LIGHT_ARROW itself and its saved HUD samples' fields are byte for byte what they were,
+    so nothing indexed with it is read again. A band that isn't [from, to] with 0 < from < to is a ProfileError"""
+    with tempfile.TemporaryDirectory() as tmp:
+        video = Path(tmp) / "x.webm"
+        video.write_bytes(b"12345")
+        f6 = index.pass_fields_of(video, GTA6, 6.0, 640, None)
+    bad = []
+    for edge in ([10.6, 9.6], [0, 1.0], [9.6], "9.6-10.6", [True, 10.6]):
+        try:
+            index.light_rule(SimpleNamespace(name="x", data={"minimap": {"light_edge": edge}}))
+        except clip.ProfileError:
+            bad.append(edge)
+    expected = {"ring_min": 170.0, "ring_share": 0.55, "core_max": 95.0, "core_share": 0.4, "edge": [7.8, 8.8],
+                "edge_max": 150.0, "edge_share": 0.5}
+    return (index.light_rule(GTA6) is index.LIGHT_ARROW and f6["light_arrow"] is index.LIGHT_ARROW
+            and json.dumps(f6["light_arrow"], sort_keys=True) == json.dumps(expected, sort_keys=True)
+            and "light_edge" not in json.loads((HERE / "profiles" / "gta6.json").read_text(encoding="utf-8"))["minimap"]
+            and len(bad) == 5), bad
+
+
+@check
+def a_recording_of_gta6_is_gta6_whatever_its_layout():
+    """library.game_of, same_layout_family, game_name (Dec 10): gta6, gta6_bigmap and gta6_nohud are GTA 6 (the bank keeps
+    all three, the safety question asks about GTA 6); a "gta6" footage script takes gta6_bigmap's footage but not NO-HUD
+    footage; gta5 stays GTA V; with no index the PS5's file name says it"""
+    names = ("gta6", "gta6_bigmap", "gta6_nohud")
+    return ([library.game_of(n) for n in names + ("gta5", "gta5_nohud")] == ["gta6"] * 3 + ["gta5"] * 2
+            and all(library.game_name({"profile": {"name": n}}) == "GTA 6" for n in names)
+            and all(library.game_name({"profile": {"name": n, "game": clip.load_profile(n).game}}) == "GTA 6" for n in names)
+            and library.game_name({"profile": {"name": "gta5"}, "video": {"stem": "Grand Theft Auto V_20261026160754"}})
+            == "GTA V" and library.game_name(None, "Grand Theft Auto VI_20261208132619") == "GTA 6"
+            and library.game_name(None, "cut") == "GTA V"
+            and library.same_layout_family("gta6_bigmap", "gta6") and library.same_layout_family("gta6", "gta6_bigmap")
+            and library.same_layout_family("gta6_nohud", "gta6_nohud")
+            and not library.same_layout_family("gta6_nohud", "gta6") and not library.same_layout_family("gta5", "gta6"))
 
 
 @check

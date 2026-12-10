@@ -66,6 +66,40 @@ def hms(seconds):
     return f"{m}:{s:02d}"
 
 
+# --- One game, more than one HUD layout (Dec 10) ---
+
+# The HUD profiles of one game that differ only in where its HUD sits, the game's own profile first. From Dec 5 the
+# owner's GTA 6 minimap is about 40% bigger and its player arrow sits elsewhere (profiles/gta6_bigmap.json); the owner may
+# switch back to the small one, so both are kept. bank.py tries them in turn before NO-HUD (<game>_nohud).
+LAYOUTS = {"gta6": ("gta6", "gta6_bigmap")}
+
+
+def game_of(profile):
+    """The game a HUD profile is of, by its name, as launch.GAMES keys it: "gta6" for gta6, gta6_bigmap and gta6_nohud."""
+    base = str(profile or "").removesuffix("_nohud")
+    return next((game for game, names in LAYOUTS.items() if base in names), base)
+
+
+def same_layout_family(a, b):
+    """Whether recordings indexed with profile a may stand for footage of profile b: the same name, or two HUD layouts of
+    one game (gta6 and gta6_bigmap). A _nohud profile is only itself."""
+    return a == b or any(a in names and b in names for names in LAYOUTS.values())
+
+
+def game_name(idx=None, stem=None):
+    """The game a recording is of, as the safety question names it: "GTA 6" or "GTA V". Its index's profile says it
+    (gta6, gta6_bigmap and gta6_nohud all say "GTA 6"); else the profile's name (LAYOUTS); else its file name, which the
+    PS5 starts with "Grand Theft Auto VI_" for GTA 6. Until Dec 10 meme_short.py asked about a recording as GTA V
+    whenever its profile wasn't called "gta6"."""
+    prof = (idx or {}).get("profile") or {}
+    if prof.get("game") in ("GTA 6", "GTA V"):
+        return prof["game"]
+    if game_of(prof.get("name")) == "gta6":
+        return "GTA 6"
+    name = stem or ((idx or {}).get("video") or {}).get("stem") or ""
+    return "GTA 6" if "VI_" in name else "GTA V"
+
+
 def load_library(library=index.LIBRARY):
     """[index dict] for every recording in library.json whose index.json can be read, in name order."""
     lib = index.read_json(Path(library) / "library.json")

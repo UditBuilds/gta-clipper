@@ -30,7 +30,11 @@
     "core_share": 0.316,
     "ring_max": 95.0,
     "ring_share": 0.488,
-    "min_share": 0.2
+    "min_share": 0.2,
+    "light_edge": [
+      9.8,
+      10.8
+    ]
   },
   "stars": {
     "on": true,
@@ -53,14 +57,16 @@
   "phone": {
     "on": false
   },
-  "notes": "GTA 6 with the big minimap (the layout the owner's recordings have from Dec 5, 2026: the minimap is about 40% bigger and shows a clock). Made by hand on 2026-12-10 as a copy of gta6.json with the minimap box and centre moved by (+57.4, -20.2) px. The centre is the mean of 27 frames of 11 recordings of Dec 5-9 (6 full-size stills in C:\\AI\\gta\\review\\2026-12-08\\part2-scout\\frames and 21 frames read from the recordings with index.py's HUD colour conversion): on each, the middle of the centres within 3 px of the best one where gta6.json's own arrow test passes (x 240.0 to 241.0, y 993.3 to 996.0). The same measurement gives (183.0, 1014.5) on the Nov 19 calibration frames and on Nov 30 recordings, gta6.json's (183, 1014.6). The box keeps gta6.json's offsets round the centre. The player arrow is also about 1.19 times bigger than in gta6.json's layout (its dark outline is darkest about 9.5 px from the middle, 8.0 px before; the light look's white disc ends about 9.6 px out, 8.1 px before; picture: C:\\AI\\gta\\review\\2026-12-10\\hud-fix\\frames\\_arrow_zoom_light3_dark_old.png). gta6.json's dark-look test (core_r, ring, core_min, core_share, ring_max, ring_share, min_share: all kept) still lies inside the bigger disc and passes on every dark-look frame measured (middle 0.72-0.95 bright, ring 0.84-0.97 dark). The wanted stars did not move (same box) and the phone stays off. Rectangles are [x, y, w, h] in pixels of the 1920x1080 picture as shown. bank.py tries gta6 and gta6_bigmap (library.LAYOUTS) before NO-HUD; never calibrate over it.",
+  "notes": "GTA 6 with the big minimap (the layout the owner's recordings have from Dec 5, 2026: the minimap is about 40% bigger and shows a clock). Made by hand on 2026-12-10 as a copy of gta6.json with the minimap box and centre moved by (+57.4, -20.2) px. The centre is the mean of 27 frames of 11 recordings of Dec 5-9 (6 full-size stills in C:\\AI\\gta\\review\\2026-12-08\\part2-scout\\frames and 21 frames read from the recordings with index.py's HUD colour conversion): on each, the middle of the centres within 3 px of the best one where gta6.json's own arrow test passes (x 240.0 to 241.0, y 993.3 to 996.0). The same measurement gives (183.0, 1014.5) on the Nov 19 calibration frames and on Nov 30 recordings, gta6.json's (183, 1014.6). The box keeps gta6.json's offsets round the centre. The player arrow is also about 1.19 times bigger than in gta6.json's layout (its dark outline is darkest about 9.5 px from the middle, 8.0 px before; the light look's white disc ends about 9.6 px out, 8.1 px before; picture: C:\\AI\\gta\\review\\2026-12-10\\hud-fix\\frames\\_arrow_zoom_light3_dark_old.png). gta6.json's dark-look test (core_r, ring, core_min, core_share, ring_max, ring_share, min_share: all kept) still lies inside the bigger disc and passes on every dark-look frame measured (middle 0.72-0.95 bright, ring 0.84-0.97 dark). The light look (a white disc with a thin dark rim) is not: index.LIGHT_ARROW's outline band (7.8-8.8 px) lies inside the bigger white disc and passed 0 of 1,938 light-look samples of Dec 5-9 (11-14% of the gameplay the vision model is sure of). light_edge moves only that band (index.light_rule; every LIGHT_ARROW threshold kept): of the bands 9.0-10.0, 9.3-10.5, 9.6-10.6, 9.8-10.8 and 10.0-11.0 px, 9.8-10.8 and 10.0-11.0 were best on Dec 5-7 (772 and 776 of 867 samples), 9.8-10.8 is the one nearer the arrow, and on Dec 8-9 it passed 947 of 1,071; it saw the minimap on 1 more of 358 samples the model calls a cutscene, menu or loading screen than the dark look alone. Its margin is thin: the rim's dark share is 0.54 at the median against 0.5 needed (gta6's own light look: 0.69-0.77). The wanted stars did not move (same box) and the phone stays off. Rectangles are [x, y, w, h] in pixels of the 1920x1080 picture as shown. bank.py tries gta6 and gta6_bigmap (library.LAYOUTS) before NO-HUD; never calibrate over it.",
   "derived": {
     "from": "gta6.json",
     "on": "2026-12-10",
     "moved": [
       "minimap.box",
-      "minimap.centre"
+      "minimap.centre",
+      "minimap.light_edge"
     ],
+    "measurements": "C:\\AI\\gta\\review\\2026-12-10\\hud-fix (read_hud.py, analyse.py, report.md)",
     "shift_px": [
       57.4,
       -20.2

@@ -241,9 +241,25 @@ def reads_arrow(prof):
     return getattr(prof, "minimap_method", "bars") == "arrow"
 
 
+def light_rule(prof):
+    """LIGHT_ARROW for this profile: with the outline band its minimap's "light_edge" sets ([from, to] px from the
+    arrow's middle), for an arrow of another size (Dec 10: GTA 6's big-minimap layout, profiles/gta6_bigmap.json, has a
+    1.19 times bigger arrow). A profile without one gets LIGHT_ARROW itself, so it reads, and saves in hud.json's
+    fields, exactly what it always did. clip.ProfileError when the band isn't two numbers, the first above 0 and below
+    the second."""
+    edge = ((getattr(prof, "data", None) or {}).get("minimap") or {}).get("light_edge")
+    if edge is None:
+        return LIGHT_ARROW
+    if (not isinstance(edge, list) or len(edge) != 2 or any(isinstance(v, bool) or not isinstance(v, (int, float))
+                                                            for v in edge) or not 0 < edge[0] < edge[1]):
+        raise clip.ProfileError(f"{prof.name}.json: minimap light_edge must be [from, to] in px, 0 < from < to, "
+                                f"not {edge!r}")
+    return dict(LIGHT_ARROW, edge=[float(edge[0]), float(edge[1])])
+
+
 def light_arrow_seen(raw, prof):
     """GTA 6: the player arrow the other way round, a dark pointer in the middle of an outlined white disc."""
-    a = LIGHT_ARROW
+    a = light_rule(prof)
     core, ring = prof.arrow_pixels
 
     def share(pixels, fits):
@@ -273,7 +289,7 @@ def pass_fields_of(video, prof, every, width, limit_s):
               "tile": list(TILE), "frame_width": width, "jpeg_q": JPEG_Q, "limit_s": limit_s,
               "version": INDEX_VERSION}
     if reads_arrow(prof):               # (only these: the other profiles' saved samples are still what they read)
-        fields["light_arrow"] = LIGHT_ARROW
+        fields["light_arrow"] = light_rule(prof)
     return fields
 
 
