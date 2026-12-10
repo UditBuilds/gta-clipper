@@ -1282,7 +1282,7 @@ def vision_checks(spec, idx, work, log=print):
     it shows (shown_merged), the index's lines over those only (a child and shooting in two parts still pair), and its
     first 7 s through the cold open and the parts' speeds (first_spans)."""
     path = idx["video"]["path"]
-    game = "GTA 6" if idx.get("profile", {}).get("name") == "gta6" else "GTA V"
+    game = library.game_name(idx)                 # (Dec 10: GTA 6 whatever its profile is called, gta6_bigmap too)
     checker = safety.Checker(game, Path(work) / "_safety_cache", log=log)
     rec = {"sheets": idx["sheets"], "every": every_of(idx)}
     a, b = float(spec["from_s"]), float(spec["to_s"])

@@ -1625,6 +1625,40 @@ def side_encounter_looks(answers, spec_kw, gore=()):
     return out, flags
 
 
+@check
+def the_safety_question_asks_about_gta6_whatever_its_profile_is_called():
+    """Dec 10: vision_checks asked the safety question about "GTA V" for every recording whose profile wasn't called
+    "gta6": all of Dec 5-9 (indexed gta6_nohud, and from now on gta6_bigmap, the big minimap). The index's own game says it,
+    else its profile's family, else its file name: gta6, gta6_bigmap and gta6_nohud are GTA 6; gta5 and gta5_nohud GTA V"""
+    asked = []
+
+    class FakeChecker:
+        calls, cached, seconds, model = 0, 0, 0.0, "fake"
+
+        def __init__(self, game, *a, **k):
+            asked.append(game)
+
+        def look(self, path, a, b, every, folder):
+            return []
+
+        def unload(self, model):
+            pass
+    keep = safety.Checker, safety.never_shown, safety.gore_in
+    safety.Checker, safety.never_shown, safety.gore_in = FakeChecker, (lambda *a: []), (lambda *a: [])
+    profiles = [{"name": "gta6"}, {"name": "gta6_bigmap"}, {"name": "gta6_nohud"},
+                {"name": "gta6_bigmap", "game": "GTA 6"}, {"name": "gta5"}, {"name": "gta5_nohud", "game": "GTA V"}]
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            for prof in profiles:
+                idx = {"video": {"path": "x.webm", "stem": "x"}, "profile": prof, "sheets": [], "every": 4.0}
+                meme_short.vision_checks(spec(), idx, Path(d))
+            bare = {"video": {"path": "x.webm", "stem": "Grand Theft Auto VI_20261208132619"}, "profile": {}, "sheets": []}
+            meme_short.vision_checks(spec(), bare, Path(d))
+    finally:
+        safety.Checker, safety.never_shown, safety.gore_in = keep
+    return asked == ["GTA 6"] * 4 + ["GTA V"] * 2 + ["GTA 6"], asked
+
+
 APPROVED = {"by": "owner", "on": "2026-11-28", "what": "the business lunch (STRANGER side encounter)"}
 
 

@@ -892,6 +892,29 @@ def a_script_that_cannot_be_a_footage_short_is_refused_with_reasons():
 
 
 @check
+def a_gta6_script_takes_the_big_minimap_footage_too():
+    """Dec 10: from Dec 5 the owner's GTA 6 recordings are indexed with gta6_bigmap (the big minimap), so a script's
+    "profile": "gta6" (GTA 6 footage read with its HUD) takes them as it takes gta6's; NO-HUD footage (gta6_nohud) stays
+    out as before, and a gta5 script still takes only gta5's"""
+    def library_of(name):
+        out = made_up_library()
+        for idx in out:
+            idx["profile"] = {"name": name}
+        return out
+
+    def has_footage(profile, name):
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                footage_run(tmp, footage_script(footage={"game_audio": True, "profile": profile}), indexes=library_of(name))
+            except footage_short.FootageError as e:
+                return "no recording" not in str(e)
+        return True
+    return (has_footage("gta6", "gta6_bigmap") and has_footage("gta6", "gta6") and has_footage("gta6_bigmap", "gta6")
+            and not has_footage("gta6", "gta6_nohud") and not has_footage("gta5", "gta6_bigmap")
+            and has_footage("gta5", "gta5"))
+
+
+@check
 def shot_list_ids_and_fallback_words():
     """a beat's shot may be a shot-list id ("police-chase/long-chase" is that shot's query); a beat with no "query"
     of its own falls back to plain words for what it was after (a chase: police car); its own "query" wins; and a

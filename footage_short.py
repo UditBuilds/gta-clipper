@@ -717,7 +717,8 @@ def footage_short(script_path, check_only=False, shorts_dir=SHORTS_DIR, root=mak
     if problems:
         raise FootageError("the script needs fixing before it can be made:\n  " + "\n  ".join(problems))
     profile = (script.get("footage") or {}).get("profile")
-    pool = [idx for idx in indexes if not profile or idx["profile"]["name"] == profile]
+    # (Dec 10: "gta6" also takes the footage indexed with GTA 6's other HUD layout, gta6_bigmap; NO-HUD footage stays out)
+    pool = [idx for idx in indexes if not profile or library.same_layout_family(idx["profile"]["name"], profile)]
     if not pool:
         raise FootageError("the footage library has no recording" + (f" indexed with profile {profile}" if profile else "")
                            + ": run index.py on a recording first")

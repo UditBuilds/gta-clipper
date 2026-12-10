@@ -73,6 +73,10 @@ on real data only when the owner says so. Never change, move or delete a recordi
 
 - `.venv` (Python 3.14) is standard library only and runs clip.py; `.venv-tts` (Python 3.13) has the voice, numpy and
   faster-whisper. No new pip packages. clip.py stays standard library only.
+- GTA 6 has two HUD layouts (library.LAYOUTS): profiles/gta6.json (the small minimap, to Dec 4) and gta6_bigmap.json
+  (the big one, Dec 5 on). bank.py tries both before NO-HUD; a GTA 6 recording is GTA 6 whatever its profile is called,
+  so never test a profile's name for "gta6" (library.game_of, game_name). Never calibrate over either
+  (docs/big-minimap-2026-12-10.md).
 - ffmpeg: every program's main() calls `fastff.use()` first. It times the installed ffmpeg and the SHA-256-checked copy
   in `C:\AI\tools\ffmpeg` once a run and uses the faster (on Dec 1 the copy took 1.9 s to start, the installed one
   0.03 s). Nothing happens on import. run_tests.py makes the same choice for the suites.

@@ -13,11 +13,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import date
 from pathlib import Path
 
 import bank
+import clip
 import footage_short
 import index
+import indextest
 import launch
 import launchtest as lt
 import library
@@ -536,8 +539,8 @@ def raw_data_is_kept_and_mining_again_asks_nothing():
 @check
 def only_recordings_without_an_index_are_indexed_prepares_way():
     """index_new: a GTA 6 recording already in the library, a GTA 5 one, a 10 s one and held-out footage are left alone;
-    a new one is indexed with the profile, its HUD checked as prepare checks it (one that disagrees is indexed again
-    without HUD), clip.py runs alongside; a second call does nothing"""
+    a new one is indexed with the profile, its HUD checked as prepare checks it (one that disagrees is indexed again with
+    GTA 6's other HUD layout, Dec 10, then without HUD), clip.py runs alongside; a second call does nothing"""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         inp, lib, held = tmp / "input", tmp / "library", tmp / "input" / "heldout"
@@ -569,8 +572,186 @@ def only_recordings_without_an_index_are_indexed_prepares_way():
             again = bank.index_new(inp, lib, tmp / "bank", **kw)
         finally:
             launch.probe_duration, launch.choose_profile = old, choose
-    return (asked == [("020000", "gta6"), ("040000", "gta6"), ("040000", "gta6_nohud")] and clips == ["020000", "040000"]
-            and [r["mode"] for r in rows] == ["hud", "nohud"] and [r["vision_calls"] for r in rows] == [100, 100] and again == [])
+    return (asked == [("020000", "gta6"), ("040000", "gta6"), ("040000", "gta6_bigmap"), ("040000", "gta6_nohud")]
+            and clips == ["020000", "040000"] and [r["mode"] for r in rows] == ["hud", "nohud"]
+            and [r["profile"] for r in rows] == ["gta6", "gta6_nohud"] and [r["vision_calls"] for r in rows] == [100, 100]
+            and again == [])
+
+
+# --- 4d. The HUD's layouts (Dec 10: the big minimap) ---
+
+def reader(pictures, asked):
+    """A stand-in for index.index_video on made-up recordings ({stem: a picture, indextest.arrow_picture, or None: no
+    minimap at all}): each is read with the profile asked for the way index.py reads it (index.minimap_seen on that
+    profile's crop of the picture, index.hud_timeline, its samples kept), but for 160-200 s, a cutscene with no minimap.
+    The model's labels are launchtest's. Written to the library as index.py writes it (index.json, library.json)."""
+    seen = {}
+
+    def index_video(video, profile, every, library, cache_dir, log):
+        stem = Path(video).stem
+        asked.append((stem[-6:], profile))
+        idx = lt.made_up_idx(stem, video)
+        idx.update(profile={"name": profile, "game": "GTA 6"}, indexed="2026-12-10T10:00:00", timing_s={"model_calls": 100})
+        idx["video"]["name"] = Path(video).name
+        idx.pop("_timeline")
+        if not profile.endswith("_nohud"):
+            prof = clip.load_profile(profile)
+            if (stem, profile) not in seen:
+                pic = pictures.get(stem)
+                seen[(stem, profile)] = pic is not None and index.minimap_seen(indextest.hud_of(pic, prof), prof)
+            samples = [(i * 0.5, 0.0, seen[(stem, profile)] and not 160 <= i * 0.5 < 200, False, 0) for i in range(1200)]
+            idx["_timeline"] = dict(index.hud_timeline(samples, 600.0, prof), samples=samples)
+        (Path(library) / stem).mkdir(parents=True, exist_ok=True)
+        (Path(library) / stem / "index.json").write_text(json.dumps(idx), encoding="utf-8")
+        data = json.loads((Path(library) / "library.json").read_text(encoding="utf-8"))
+        data["videos"][stem] = {"video": str(video), "index": f"{stem}/index.json", "duration_s": 600.0, "profile": profile}
+        (Path(library) / "library.json").write_text(json.dumps(data), encoding="utf-8")
+        return json.loads(json.dumps(idx))
+    return index_video
+
+
+BIG = indextest.arrow_picture(indextest.BIG_CENTRE, indextest.BIG_SCALE)
+BIG_LIGHT = indextest.arrow_picture(indextest.BIG_CENTRE, indextest.BIG_SCALE, "light")
+SMALL = indextest.arrow_picture(indextest.SMALL_CENTRE)
+HUD = {"profile": "gta6", "mode": "hud", "stars": True, "why": "profiles/gta6.json already exists", "attempts": []}
+
+
+@check
+def each_layout_is_tried_before_no_hud():
+    """index_layouts: a made-up recording with the big minimap's arrow (Dec 5 on), in either look, fails gta6's HUD check
+    and passes gta6_bigmap's, and is indexed with it; one with the small minimap passes gta6's and nothing else is
+    tried; one with neither still goes NO-HUD, after both, and the log says why for each layout; a run that is NO-HUD from
+    the start (a failed calibration) tries no layout"""
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Path(tmp)
+        (lib / "library.json").write_text(json.dumps({"videos": {}}), encoding="utf-8")
+        pics = {"Grand Theft Auto VI_20261206010000": BIG, "Grand Theft Auto VI_20261206020000": BIG_LIGHT,
+                "Grand Theft Auto VI_20261130030000": SMALL, "Grand Theft Auto VI_20261206040000": None}
+        out, said = {}, []
+        for stem in pics:
+            asked = []
+            (lib / "library.json").write_text(json.dumps({"videos": {}}), encoding="utf-8")   # (the order: the table's)
+            idx, mode, checks, used = bank.index_layouts(lib / f"{stem}.webm", HUD, "gta6", 6.0, lib, None,
+                                                         reader(pics, asked), said.append)
+            out[stem[-6:]] = (asked, mode, used, idx["profile"]["name"], {k: c["ok"] for k, c in checks.items()})
+        asked = []
+        nohud = bank.index_layouts(lib / "Grand Theft Auto VI_20261206010000.webm", dict(HUD, profile="gta6_nohud",
+                                   mode="nohud", why="guided calibration FAIL"), "gta6", 6.0, lib, None, reader(pics, asked),
+                                   said.append)
+    text = "\n".join(said)
+    big = [("010000", "gta6"), ("010000", "gta6_bigmap")]
+    return (out["010000"] == (big, "hud", "gta6_bigmap", "gta6_bigmap", {"gta6": False, "gta6_bigmap": True})
+            and out["020000"][1:3] == ("hud", "gta6_bigmap") and [p for _, p in out["020000"][0]] == ["gta6", "gta6_bigmap"]
+            and out["030000"] == ([("030000", "gta6")], "hud", "gta6", "gta6", {"gta6": True})
+            and out["040000"][:3] == ([("040000", "gta6"), ("040000", "gta6_bigmap"), ("040000", "gta6_nohud")], "nohud",
+                                      "gta6_nohud")
+            and nohud[1:] == ("nohud", {}, "gta6_nohud") and asked == [("010000", "gta6_nohud")]
+            and "Grand Theft Auto VI_20261206010000.webm: HUD check with gta6 FAILED" in text
+            and "Grand Theft Auto VI_20261206010000.webm: indexed with the HUD, layout gta6_bigmap" in text
+            and re.search(r"20261206040000\.webm: NO-HUD MODE, no layout's HUD reading can be trusted \(gta6: the minimap "
+                          r"was found in only 0% of the recording[^\n]*; gta6_bigmap: the minimap was found in only 0%", text)
+            and "NO-HUD MODE (guided calibration FAIL)" in text), (out, text[-600:])
+
+
+@check
+def the_layout_the_newest_recording_used_is_tried_first():
+    """layout_order: the layout of the newest recording in the library (by the time in its name, not when it was indexed)
+    goes first; a NO-HUD one says nothing about the layout; an empty library keeps the table's order. index_new over two
+    new big-minimap recordings: the first tries gta6, then gta6_bigmap; the second, gta6_bigmap at once"""
+    def order(videos):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "library.json").write_text(json.dumps({"videos": videos}), encoding="utf-8")
+            return bank.layout_order("gta6", tmp)
+    v = lambda p: {"profile": p}
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        inp, lib = tmp / "input", tmp / "library"
+        inp.mkdir()
+        lib.mkdir()
+        (lib / "library.json").write_text(json.dumps({"videos": {"Grand Theft Auto VI_20261130010000": v("gta6")}}),
+                                          encoding="utf-8")
+        names = ("Grand Theft Auto VI_20261206010000", "Grand Theft Auto VI_20261206020000")
+        for name in names:
+            (inp / f"{name}.webm").write_bytes(b"x")
+        asked = []
+        old, launch.probe_duration = launch.probe_duration, lambda v: 600.0
+        choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: HUD
+        try:
+            rows = bank.index_new(inp, lib, tmp / "bank", log=quiet, index_video=reader({n: BIG for n in names}, asked),
+                                  clip_runner=lambda v, p: None, check=False)
+        finally:
+            launch.probe_duration, launch.choose_profile = old, choose
+    return (order({}) == ["gta6", "gta6_bigmap"]
+            and order({"Grand Theft Auto VI_20261206010000": v("gta6_bigmap"), "Grand Theft Auto VI_20261130010000": v("gta6")})
+            == ["gta6_bigmap", "gta6"]
+            and order({"Grand Theft Auto VI_20261206010000": v("gta6_bigmap"), "Grand Theft Auto VI_20261215010000": v("gta6")})
+            == ["gta6", "gta6_bigmap"]
+            and order({"Grand Theft Auto VI_20261206010000": v("gta6_bigmap"),
+                       "Grand Theft Auto VI_20261209010000": v("gta6_nohud")}) == ["gta6_bigmap", "gta6"]
+            and asked == [("010000", "gta6"), ("010000", "gta6_bigmap"), ("020000", "gta6_bigmap")]
+            and [(r["mode"], r["profile"]) for r in rows] == [("hud", "gta6_bigmap")] * 2), (asked, rows)
+
+
+@check
+def a_reindex_keeps_every_lock_and_copies_the_bank_first():
+    """bank.py build --reindex-nohud-since: a Dec 6 recording indexed NO-HUD (the big minimap before Dec 10) is indexed again
+    and read with gta6_bigmap; one from before that day and one already read with the HUD are left alone. The dry run lists
+    it and changes nothing (no index, no copy, no file touched). The real one first copies the bank, library.json and its
+    index files to bank\\backups; _used_footage.json is never written; after the build the recording is in the bank with
+    the HUD (gta6_bigmap is GTA 6), and every moment on posted or rejected footage is still posted or rejected"""
+    dec, nov = "Grand Theft Auto VI_20261206010000", "Grand Theft Auto VI_20261128010000"
+    hud_one = "Grand Theft Auto VI_20261207010000"
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        lib, shorts, bdir = tmp / "library", tmp / "shorts", tmp / "bank"
+        (lib / "_cache").mkdir(parents=True)
+        shorts.mkdir()
+        (lib / "library.json").write_text(json.dumps({"videos": {}}), encoding="utf-8")
+        asked = []
+        read = reader({dec: BIG, nov: BIG, hud_one: SMALL}, asked)
+        for stem, profile in ((dec, "gta6_nohud"), (nov, "gta6_nohud"), (hud_one, "gta6")):
+            (tmp / f"{stem}.webm").write_bytes(b"x")
+            read(tmp / f"{stem}.webm", profile, 6.0, lib, None, quiet)
+            clip_run(shorts, stem)
+        used = {"shorts": [{"name": "posted-one", "spans": [[dec, 120.0, 140.0]], "status": "posted"}],
+                "rejected": [{"id": "x", "spans": [[dec, 430.0, 600.0]], "on": "2026-12-09", "label": "dull"}]}
+        used_file = shorts / footage_short.USED_FOOTAGE
+        used_file.write_text(json.dumps(used), encoding="utf-8")
+        ai = StandIn("Player drives down a city street", cache_dir=lib / "_cache")
+        first = build(lib, shorts, bdir, ai)
+        files = [bdir / bank.BANK_FILE, bdir / bank.PAGE_FILE, lib / "library.json", lib / dec / "index.json",
+                 used_file]
+        before = {f: f.read_bytes() for f in files}
+        asked.clear()
+        listed = bank.reindex_nohud(date(2026, 12, 1), lib, bdir, quiet, index_video=read, check=False, dry_run=True)
+        dry_ok = (listed == [{"recording": dec, "recorded": "2026-12-06", "duration_s": 600.0}] and asked == []
+                  and {f: f.read_bytes() for f in files} == before and not (bdir / "backups").exists())
+        choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: HUD
+        try:
+            rows = bank.reindex_nohud(date(2026, 12, 1), lib, bdir, quiet, index_video=read, check=False)
+        finally:
+            launch.choose_profile = choose
+        copies = sorted((bdir / "backups").iterdir())
+        kept = copies[0] if len(copies) == 1 else None
+        copied = kept is not None and all(
+            (kept / name).read_bytes() == before[f] for name, f in ((bank.BANK_FILE, files[0]), (bank.PAGE_FILE, files[1]),
+                                                                    ("library.json", files[2]),
+                                                                    (Path("library") / dec / "index.json", files[3])))
+        last = build(lib, shorts, bdir, ai)
+        spans = bank.status_spans(shorts)
+        status_right = all(m["status"] == bank.status_of(m, spans)[0] for m in last["moments"])
+        locked = [m for m in last["moments"] if m["video"] == dec and m["status"] in ("posted", "rejected")]
+        recs = {r["stem"]: (r["mode"], r["profile"]) for r in last["recordings"]}
+        used_same = used_file.read_bytes() == before[used_file]
+    return (dry_ok and asked == [("010000", "gta6"), ("010000", "gta6_bigmap")]
+            and [(r["recording"], r["mode"], r["profile"]) for r in rows] == [(dec, "hud", "gta6_bigmap")]
+            and copied and used_same and status_right
+            and {m["status"] for m in locked} == {"posted", "rejected"}
+            and all(m["status"] == "posted" for m in last["moments"] if m["video"] == dec
+                    and launch.overlap(m["start_s"], m["end_s"], 120.0, 140.0) >= 0.5)
+            and {m["status"] for m in first["moments"] if m["video"] == dec} >= {"posted", "rejected"}
+            and recs == {dec: ("hud", "gta6_bigmap"), nov: ("nohud", "gta6_nohud"), hud_one: ("hud", "gta6")}), (
+        dry_ok, asked, rows, copied, recs, sorted({m["status"] for m in locked}))
 
 
 # --- 4e. Statuses: footage is locked when it is posted, not when it is rendered ---
