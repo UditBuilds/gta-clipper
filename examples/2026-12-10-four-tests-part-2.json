@@ -65,16 +65,16 @@
       "red": []
     },
     {
-      "say": "In this motel, a guy in the bathtub keeps mumbling numbers. I typed them into the safe… and it opened. Inside was a collectible card. Then he said… 'I'm the only one who knows.'",
+      "say": "In this motel, someone keeps mumbling numbers. I typed them into the safe… and it opened. Inside was a collectible card. Then the guy in the bathtub said… 'I'm the only one who knows.'",
       "facts": [
         "own-bathtub-safe-code-card"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:09.5", "focus": 0.5, "seconds": 1.04},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:15.7", "focus": 0.45, "seconds": 1.1},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:53.6", "focus": 0.45, "seconds": 1.25},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:09.5", "focus": 0.5, "seconds": 1.0},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:53.6", "focus": 0.45, "seconds": 1.5},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:59.0", "focus": 0.45, "seconds": 2.1},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:04.0", "focus": 0.53, "seconds": 1.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:15.7", "focus": 0.45, "seconds": 1.1},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:12.3", "focus": 0.55}
       ],
       "green": [
@@ -83,14 +83,14 @@
       "red": []
     },
     {
-      "say": "And if you drive a stolen cop car into the Mud Club, the announcer calls you out live. Then I hit the jump… and he just said… 'Boring!'",
+      "say": "And if you drive a stolen cop car into the Mud Club, the announcer calls you out live. Then I hit the jump… and he said… 'Boring!'",
       "facts": [
         "own-mud-club-stolen-cop-car-boring"
       ],
       "beats": [
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "4:19.8", "focus": 0.5, "seconds": 2.8},
-        {"beat": "card", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "4:32.6", "card_aspect": "16:9", "seconds": 2.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "5:16.15", "focus": 0.5, "seconds": 1.47},
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "4:32.6", "card_aspect": "16:9", "seconds": 1.8},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "5:16.15", "focus": 0.5, "seconds": 1.4},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "5:20.5", "focus": 0.48}
       ],
       "green": [],
