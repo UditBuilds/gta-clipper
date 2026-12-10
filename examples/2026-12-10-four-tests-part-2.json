@@ -35,7 +35,7 @@
         "own-tow-cop-truck-two-stars"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:00.0", "focus": 0.6, "seconds": 2.3},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:00.5", "focus": 0.6, "seconds": 2.3},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:06.3", "focus": 0.75, "seconds": 1.9},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:08.9", "focus": 0.8, "seconds": 1.4},
         {"beat": "card", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:12.3", "card_aspect": "16:9", "seconds": 1.4},
@@ -74,7 +74,7 @@
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:15.7", "focus": 0.45, "seconds": 1.1},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:53.6", "focus": 0.45, "seconds": 1.25},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:59.0", "focus": 0.45, "seconds": 2.1},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:04.3", "focus": 0.53, "seconds": 1.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:04.0", "focus": 0.53, "seconds": 1.9},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:12.3", "focus": 0.55}
       ],
       "green": [
