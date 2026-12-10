@@ -1,0 +1,102 @@
+{
+  "topic": "Four things I tested in GTA 6 (Part 2): towing a cop truck while the cops watch, robbing a store with a pistol vs a shotgun, a safe code from a guy in a bathtub, and a stolen cop car at the Mud Club (the owner's Dec 6 and Dec 8 footage as proof)",
+  "topic_score": {
+    "score": 4,
+    "why": "four quick things any player can try in the open world, each shown start to result in the owner's own footage"
+  },
+  "title": "4 Things I TESTED in GTA 6 Part 2",
+  "description": "I tested 4 things in GTA 6 on PS5: towing a cop truck while the cops watch, robbing a store with a pistol vs a shotgun, a safe code from a guy in a bathtub, and a cop car at the Mud Club. All my own gameplay.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.0,
+  "music": "auto",
+  "music_volume": 1.5,
+  "sfx": "lines+hit",
+  "caption_style": "word",
+  "top_banner": {
+    "text": "4 THINGS I TESTED",
+    "until_s": 8
+  },
+  "loop_ending": false,
+  "approved": [
+    {"file": "input/Grand Theft Auto VI_20261208133204.webm", "from_s": "0:00", "to_s": "0:21", "why": "owner watched it Dec 10: 2 stars appear and it's all gameplay"},
+    {"file": "input/Grand Theft Auto VI_20261208131318.webm", "from_s": "0:00", "to_s": "0:33", "why": "owner watched it Dec 10: all gameplay"}
+  ],
+  "lines": [
+    {
+      "say": "If you hook your tow winch to a cop truck while the cops are standing right next to it, they just yell 'Stop!'… you get two stars… and you drive off with their truck.",
+      "facts": [
+        "own-four-tests-part-2",
+        "own-tow-cop-truck-two-stars"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:00.0", "focus": 0.6, "seconds": 2.3},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:06.3", "focus": 0.75, "seconds": 1.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:08.9", "focus": 0.8, "seconds": 1.4},
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:12.3", "card_aspect": "16:9", "seconds": 1.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208133204.webm", "at": "0:18.0", "focus": 0.42}
+      ],
+      "green": [
+        "STOP"
+      ],
+      "red": []
+    },
+    {
+      "say": "Does a bigger gun make store clerks hand over the cash? I robbed one store with a pistol, and one with a shotgun. Neither clerk handed it over. Both told me to grab it myself.",
+      "facts": [
+        "own-pistol-vs-shotgun-robbery"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208131318.webm", "at": "0:15.0", "focus": 0.4, "seconds": 1.39},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208130242.webm", "at": "0:44.6", "focus": 0.4, "seconds": 1.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208130242.webm", "at": "0:49.1", "focus": 0.5, "seconds": 1.8},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208131318.webm", "at": "0:22.7", "focus": 0.45, "seconds": 1.45},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208130242.webm", "at": "0:54.7", "focus": 0.5, "seconds": 1.55},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208131318.webm", "at": "0:30.0", "focus": 0.42}
+      ],
+      "green": [
+        "SHOTGUN"
+      ],
+      "red": []
+    },
+    {
+      "say": "In this motel, a guy in the bathtub keeps mumbling numbers. I typed them into the safe… and it opened. Inside was a collectible card. Then he said… 'I'm the only one who knows.'",
+      "facts": [
+        "own-bathtub-safe-code-card"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:09.5", "focus": 0.5, "seconds": 1.04},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:15.7", "focus": 0.45, "seconds": 1.1},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:53.6", "focus": 0.45, "seconds": 1.25},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "0:59.0", "focus": 0.45, "seconds": 2.1},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:04.3", "focus": 0.53, "seconds": 1.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208134909.webm", "at": "1:12.3", "focus": 0.55}
+      ],
+      "green": [
+        "SAFE"
+      ],
+      "red": []
+    },
+    {
+      "say": "And if you drive a stolen cop car into the Mud Club, the announcer calls you out live. Then I hit the jump… and he just said… 'Boring!'",
+      "facts": [
+        "own-mud-club-stolen-cop-car-boring"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "4:19.8", "focus": 0.5, "seconds": 2.8},
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "4:32.6", "card_aspect": "16:9", "seconds": 2.0},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "5:16.15", "focus": 0.5, "seconds": 1.47},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261206145657.webm", "at": "5:20.5", "focus": 0.48}
+      ],
+      "green": [],
+      "red": [
+        "BORING"
+      ]
+    }
+  ]
+}
