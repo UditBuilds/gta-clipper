@@ -915,8 +915,8 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                     not_ready.append(f"{where}: the bank never shows {n.get('id')}: {'; '.join(n.get('why', []))}")
         # The game the safety question is asked about: the recording's (a cut's own name has no "VI_": it was asked as
         # GTA V, GR#11); a cut whose recording isn't known is the owner's GTA 6 footage, all of it since Nov 19
-        game = ("GTA 6" if unknown or ((idx or {}).get("profile") or {}).get("name") == "gta6" or "VI_" in (stem or "")
-                else "GTA V")
+        # (Dec 10: an index's own profile, whatever it is called: gta6, gta6_bigmap or gta6_nohud)
+        game = "GTA 6" if unknown or library.game_name(idx, stem) == "GTA 6" or "VI_" in (stem or "") else "GTA V"
         try:
             if game not in checkers:
                 checkers[game] = (checker or (lambda g: safety.Checker(g, library_dir / "_cache", log=log)))(game)
