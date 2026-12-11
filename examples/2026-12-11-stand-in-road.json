@@ -54,7 +54,7 @@
         "own-stand-in-road-pickup-drives-into-me"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:28.4", "focus": 0.5, "seconds": 1.8},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:28.3", "focus": 0.5, "seconds": 2.1},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:33.4", "focus": 0.5, "seconds": 2.1},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:35.9", "focus": 0.49}
       ],
@@ -68,8 +68,8 @@
       ],
       "beats": [
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:40.1", "focus": 0.35, "seconds": 1.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:42.2", "focus": 0.47},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:46.7", "focus": 0.47, "seconds": 1.5}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:46.7", "focus": 0.47, "seconds": 1.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:51.4", "focus": 0.47}
       ],
       "green": [],
       "red": []
@@ -78,8 +78,7 @@
       "say": "Comment what I should test next.",
       "facts": [],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:51.4", "focus": 0.47, "seconds": 1.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:53.0", "focus": 0.58}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:52.62", "focus": 0.52}
       ],
       "green": [],
       "red": []
