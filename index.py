@@ -244,33 +244,71 @@ def reads_arrow(prof):
 def light_rule(prof):
     """LIGHT_ARROW for this profile: with the outline band its minimap's "light_edge" sets ([from, to] px from the
     arrow's middle), for an arrow of another size (Dec 10: GTA 6's big-minimap layout, profiles/gta6_bigmap.json, has a
-    1.19 times bigger arrow). A profile without one gets LIGHT_ARROW itself, so it reads, and saves in hud.json's
+    1.19 times bigger arrow), and round the light look's own centre its minimap's "light_centre" sets ([x, y] px; Dec 11:
+    gta6_bigmap's arrow is 1.6 px right of its profile centre, so the 1 px outline band lay half inside the white disc and
+    the light look, which the game shows while wanted, was missed: docs/wanted-minimap-2026-12-11.md). The dark look
+    keeps the profile's centre. A profile with neither gets LIGHT_ARROW itself, so it reads, and saves in hud.json's
     fields, exactly what it always did. clip.ProfileError when the band isn't two numbers, the first above 0 and below
-    the second."""
-    edge = ((getattr(prof, "data", None) or {}).get("minimap") or {}).get("light_edge")
-    if edge is None:
+    the second, or the centre isn't [x, y] inside the minimap box."""
+    mm = ((getattr(prof, "data", None) or {}).get("minimap") or {})
+    edge, centre = mm.get("light_edge"), mm.get("light_centre")
+    if edge is None and centre is None:
         return LIGHT_ARROW
-    if (not isinstance(edge, list) or len(edge) != 2 or any(isinstance(v, bool) or not isinstance(v, (int, float))
-                                                            for v in edge) or not 0 < edge[0] < edge[1]):
-        raise clip.ProfileError(f"{prof.name}.json: minimap light_edge must be [from, to] in px, 0 < from < to, "
-                                f"not {edge!r}")
-    return dict(LIGHT_ARROW, edge=[float(edge[0]), float(edge[1])])
+    number = lambda v: not isinstance(v, bool) and isinstance(v, (int, float))
+    rule = dict(LIGHT_ARROW)
+    if edge is not None:
+        if not isinstance(edge, list) or len(edge) != 2 or not all(map(number, edge)) or not 0 < edge[0] < edge[1]:
+            raise clip.ProfileError(f"{prof.name}.json: minimap light_edge must be [from, to] in px, 0 < from < to, "
+                                    f"not {edge!r}")
+        rule["edge"] = [float(edge[0]), float(edge[1])]
+    if centre is not None:
+        bx, by, bw, bh = mm.get("box") or getattr(prof, "bar_box", (0, 0, 0, 0))
+        if (not isinstance(centre, list) or len(centre) != 2 or not all(map(number, centre))
+                or not (bx <= centre[0] <= bx + bw and by <= centre[1] <= by + bh)):
+            raise clip.ProfileError(f"{prof.name}.json: minimap light_centre must be [x, y] in px inside the minimap box "
+                                    f"{[bx, by, bw, bh]}, not {centre!r}")
+        rule["centre"] = [float(centre[0]), float(centre[1])]
+    return rule
+
+
+def light_pixels(prof, a):
+    """(middle, ring, outline band) of the light look as byte offsets into the HUD frame (clip.arrow_pixels' layout):
+    round the profile's arrow centre, or round the light look's own centre when its rule has one (light_centre)."""
+    centre = tuple(a.get("centre") or prof.arrow["centre"])
+    key = (prof.bar_box, prof.star_box[3], prof.hud_w, centre, prof.arrow["core_r"], tuple(prof.arrow["ring"]),
+           tuple(a["edge"]))
+    if key not in _LIGHT_PIXELS:
+        (bx, by, bw, bh), (cx, cy), (lo, hi) = prof.bar_box, centre, a["edge"]
+        off = prof.star_box[3] * prof.hud_w * 3
+        core, ring, edge = [], [], []
+        for y in range(bh):
+            for x in range(bw):
+                d, p = math.hypot(bx + x + 0.5 - cx, by + y + 0.5 - cy), off + (y * prof.hud_w + x) * 3
+                if d <= prof.arrow["core_r"]:
+                    core.append(p)
+                elif prof.arrow["ring"][0] <= d <= prof.arrow["ring"][1]:
+                    ring.append(p)
+                if lo <= d < hi:
+                    edge.append(p)
+        if "centre" not in a:           # the profile's own middle and ring, exactly as clip.arrow_pixels makes them
+            core, ring = prof.arrow_pixels
+        _LIGHT_PIXELS[key] = (core, ring, edge)
+    return _LIGHT_PIXELS[key]
+
+
+_LIGHT_PIXELS = {}
 
 
 def light_arrow_seen(raw, prof):
     """GTA 6: the player arrow the other way round, a dark pointer in the middle of an outlined white disc."""
     a = light_rule(prof)
-    core, ring = prof.arrow_pixels
+    core, ring, edge = light_pixels(prof, a)
 
     def share(pixels, fits):
         return sum(1 for p in pixels if fits(clip.lum_at(raw, p))) / max(1, len(pixels))
     if (share(ring, lambda v: v >= a["ring_min"]) < a["ring_share"]
             or share(core, lambda v: v <= a["core_max"]) < a["core_share"]):
         return False
-    (cx, cy), (bx, by, bw, bh) = prof.arrow["centre"], prof.bar_box
-    off, (lo, hi) = prof.star_box[3] * prof.hud_w * 3, a["edge"]             # (clip.arrow_pixels' layout)
-    edge = [off + (y * prof.hud_w + x) * 3 for y in range(bh) for x in range(bw)
-            if lo <= math.hypot(bx + x + 0.5 - cx, by + y + 0.5 - cy) < hi]
     return share(edge, lambda v: v <= a["edge_max"]) >= a["edge_share"]
 
 

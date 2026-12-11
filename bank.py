@@ -5,6 +5,10 @@
                                                            first index again the GTA 6 recordings of that day on that
                                                            went NO-HUD, each HUD layout tried first (Dec 10: the big
                                                            minimap); --dry-run only lists what it would do
+  .venv\\Scripts\\python.exe bank.py build --reindex-all-since 2026-12-01 [--dry-run]
+                                                           the same for every GTA 6 recording of that day on, read
+                                                           with the HUD or not (Dec 11: after a change to how a
+                                                           layout reads the minimap)
   .venv\\Scripts\\python.exe bank.py posted ID --name "what it was" [--words overpass jump] [--on 2026-11-24] [--url URL]
   .venv\\Scripts\\python.exe bank.py rejected ID [--why "dull"]
   .venv\\Scripts\\python.exe bank.py page                  write bank.html again (statuses read fresh)
@@ -1126,17 +1130,19 @@ def index_layouts(v, choice, game, every, lib_dir, cache_dir, do_index, log=log_
     return run(nohud), "nohud", checks, nohud
 
 
-def nohud_since(since, game=GAME, lib_dir=None):
+def nohud_since(since, game=GAME, lib_dir=None, every_mode=False):
     """The game's recordings in the library whose index was made NO-HUD (<game>_nohud) and that were recorded on `since`
     or later (the day in their names), whose file is still there and isn't held out, in the order they were played:
-    [{"stem", "path", "recorded", "duration_s"}]."""
+    [{"stem", "path", "recorded", "duration_s"}]. every_mode: those read with any of the game's profiles (its layouts
+    and NO-HUD), for --reindex-all-since."""
     lib_dir = Path(lib_dir or index.LIBRARY)
     lib = index.read_json(lib_dir / "library.json") or {}
     out = []
     for stem in sorted(lib.get("videos") or {}, key=stamp):
         day = recorded_on(stem)
         idx = index.read_json(lib_dir / stem / "index.json") if day is not None and day >= since else None
-        if not idx or idx["profile"]["name"] != f"{game}_nohud":
+        if not idx or not (idx["profile"]["name"] == f"{game}_nohud"
+                           or every_mode and library.game_of(idx["profile"]["name"]) == game):
             continue
         path = Path(idx["video"]["path"])
         if path.is_file() and not index.off_limits(path):
@@ -1159,17 +1165,19 @@ def keep_copies(lib_dir, bank_dir, stems):
 
 
 def reindex_nohud(since, lib_dir=None, bank_dir=None, log=log_line, index_video=None, guided_run=None, check=True,
-                  dry_run=False):
+                  dry_run=False, every_mode=False):
     """bank.py build --reindex-nohud-since DAY: the GTA 6 recordings indexed NO-HUD that were recorded on DAY or later are
     indexed again, each with the HUD layouts tried first (index_layouts). First the bank and their index files are copied
     (keep_copies). Posted and rejected footage stays locked: the locks are seconds of a recording in _used_footage.json,
     which this never opens, and the build reads them fresh. dry_run: says what it would do and changes nothing (no lock,
     no copy, no index, no Ollama). Returns [{"recording", "recorded", "duration_s", "mode", "profile", "seconds"}] (dry run:
-    the recordings it would index again)."""
+    the recordings it would index again). every_mode (bank.py build --reindex-all-since DAY): every GTA 6 recording of DAY
+    on, whatever it was read with (Dec 11: gta6_bigmap's light look moved, so its saved HUD readings are made again)."""
     lib_dir, bank_dir = Path(lib_dir or index.LIBRARY), Path(bank_dir or BANK)
-    todo = nohud_since(since, GAME, lib_dir)
+    todo = nohud_since(since, GAME, lib_dir, every_mode)
     minutes = sum(r["duration_s"] for r in todo) / 60
-    log(f"{len(todo)} GTA 6 recording(s) recorded on {since.isoformat()} or later are indexed NO-HUD ({minutes:.1f} min); "
+    log(f"{len(todo)} GTA 6 recording(s) recorded on {since.isoformat()} or later are indexed "
+        f"{'(HUD or NO-HUD)' if every_mode else 'NO-HUD'} ({minutes:.1f} min); "
         f"the HUD layouts are tried in this order first: {', '.join(layout_order(GAME, lib_dir))}")
     for r in todo:
         log(f"  {r['stem']}  recorded {r['recorded']}  {r['duration_s'] / 60:.1f} min")
@@ -1737,10 +1745,10 @@ def page_text(bank, bank_dir):
 
 # --- The command ---
 
-def dry_run(since=None, no_index=False, input_dir=None, lib_dir=None, log=log_line):
+def dry_run(since=None, no_index=False, input_dir=None, lib_dir=None, log=log_line, every_mode=False):
     """bank.py build --dry-run: what a build would index, and nothing else (no lock, no copy, no index, no Ollama, no bank)."""
     if since is not None:
-        reindex_nohud(since, lib_dir=lib_dir, log=log, dry_run=True)
+        reindex_nohud(since, lib_dir=lib_dir, log=log, dry_run=True, every_mode=every_mode)
     if not no_index:
         new = [v for v in new_recordings(input_dir, lib_dir) if launch.probe_duration(v) >= launch.MIN_RECORDING_S]
         log(f"{len(new)} new recording(s) would be indexed" + "".join(f"\n  {v.name}" for v in new))
@@ -1768,6 +1776,8 @@ def main():
     b.add_argument("--reindex-nohud-since", metavar="YYYY-MM-DD",
                    help="first index again the GTA 6 recordings made on that day or later that were indexed NO-HUD, with "
                         "each HUD layout (gta6, gta6_bigmap) tried first; the bank and their index files are copied first")
+    b.add_argument("--reindex-all-since", metavar="YYYY-MM-DD",
+                   help="the same for every GTA 6 recording made on that day or later, read with the HUD or not")
     b.add_argument("--dry-run", action="store_true",
                    help="only say what would be indexed (new recordings, and again with --reindex-nohud-since); change "
                         "nothing")
@@ -1787,18 +1797,21 @@ def main():
     fastff.use()
     try:
         if args.do == "build":
-            since = None
-            if args.reindex_nohud_since:
+            since, every_mode = None, bool(args.reindex_all_since)
+            if args.reindex_nohud_since and args.reindex_all_since:
+                raise BankError("give --reindex-nohud-since or --reindex-all-since, not both")
+            if args.reindex_nohud_since or args.reindex_all_since:
+                flag = "--reindex-all-since" if every_mode else "--reindex-nohud-since"
                 try:
-                    since = date.fromisoformat(args.reindex_nohud_since)
+                    since = date.fromisoformat(args.reindex_all_since or args.reindex_nohud_since)
                 except ValueError:
-                    raise BankError("--reindex-nohud-since is a day: YYYY-MM-DD") from None
+                    raise BankError(f"{flag} is a day: YYYY-MM-DD") from None
             if args.dry_run:
-                dry_run(since, args.no_index)
+                dry_run(since, args.no_index, every_mode=every_mode)
                 return
             with heavy.job("bank.py build", log=log_line):
                 if since is not None:
-                    for row in reindex_nohud(since):
+                    for row in reindex_nohud(since, every_mode=every_mode):
                         log_line(f"  indexed again: {row}")
                 if not args.no_index:
                     for row in index_new():

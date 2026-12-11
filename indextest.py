@@ -302,6 +302,7 @@ def drawn(back, disc=None, pointer=None, outline=None, heading=0.0, seed=1):
 
 BIGMAP = clip.load_profile("gta6_bigmap")
 SMALL_CENTRE, BIG_CENTRE, BIG_SCALE = (183.0, 1014.6), (240.4, 994.4), 1.19   # gta6.json's arrow; the big minimap's
+BIG_LIGHT_CENTRE = (242.0, 994.75)   # Dec 11: where the big minimap's arrow really is (its light look is read there)
 
 
 def arrow_picture(centre, scale=1.0, look="dark", back=(110, 120, 100), heading=0.0, seed=1):
@@ -444,10 +445,11 @@ def only_an_arrow_profile_reads_the_light_look_and_old_readings_are_made_again()
 
 @check
 def each_minimap_layout_is_read_where_its_own_arrow_is():
-    """Dec 10: one made-up picture with the big minimap's arrow (1.19 times gta6.json's, at (240.4, 994.4)), in both looks,
-    at 8 headings on 5 backgrounds, cut the way each profile cuts it: gta6_bigmap sees it, gta6 doesn't. A picture with
-    gta6.json's arrow where gta6.json has it: gta6 sees it, gta6_bigmap doesn't. The big light look needs gta6_bigmap's
-    own outline band: with LIGHT_ARROW's (inside its bigger white disc) it isn't seen"""
+    """Dec 10: one made-up picture with the big minimap's arrow (1.19 times gta6.json's, at (240.4, 994.4); its light look
+    at (242.0, 994.75), where gta6_bigmap's light_centre reads it since Dec 11), in both looks, at 8 headings on 5
+    backgrounds, cut the way each profile cuts it: gta6_bigmap sees it, gta6 doesn't. A picture with gta6.json's arrow
+    where gta6.json has it: gta6 sees it, gta6_bigmap doesn't. The big light look needs gta6_bigmap's own outline band:
+    with LIGHT_ARROW's (inside its bigger white disc) it isn't seen"""
     backs = [(90, 130, 100), (170, 160, 150), (20, 40, 110), (120, 25, 35), (235, 235, 235)]
     old_band = copy.copy(BIGMAP)
     old_band.data = dict(BIGMAP.data, minimap={k: v for k, v in BIGMAP.data["minimap"].items() if k != "light_edge"})
@@ -456,15 +458,120 @@ def each_minimap_layout_is_read_where_its_own_arrow_is():
     for b, back in enumerate(backs):
         for k in range(8):
             for look in ("dark", "light"):
-                big = arrow_picture(BIG_CENTRE, BIG_SCALE, look, back, k * math.pi / 4, b * 8 + k)
+                big = arrow_picture(BIG_CENTRE if look == "dark" else BIG_LIGHT_CENTRE, BIG_SCALE, look, back,
+                                    k * math.pi / 4, b * 8 + k)
                 small = arrow_picture(SMALL_CENTRE, 1.0, look, back, k * math.pi / 4, b * 8 + k)
                 ok &= seen(big, BIGMAP) and not seen(big, GTA6) and seen(small, GTA6) and not seen(small, BIGMAP)
                 if look == "light":
                     light_needs_band &= not seen(big, old_band)
     return (ok and light_needs_band and BIGMAP.arrow["centre"] == BIG_CENTRE and GTA6.arrow["centre"] == (183.0, 1014.6)
-            and index.light_rule(BIGMAP)["edge"] == [9.8, 10.8]
-            and {k: v for k, v in index.light_rule(BIGMAP).items() if k != "edge"}
+            and index.light_rule(BIGMAP)["edge"] == [10.0, 11.0]
+            and index.light_rule(BIGMAP)["centre"] == list(BIG_LIGHT_CENTRE)
+            and {k: v for k, v in index.light_rule(BIGMAP).items() if k not in ("edge", "centre")}
             == {k: v for k, v in index.LIGHT_ARROW.items() if k != "edge"}), (ok, light_needs_band)
+
+
+# --- The big layout's arrow while wanted (Dec 11): real crops of Dec 5-9 frames, cut the way gta6_bigmap cuts them ---
+
+BIG_CROPS = json.loads((HERE / "testdata" / "gta6_bigmap_minimap_crops.json").read_text(encoding="utf-8"))
+
+
+def big_crops(look):
+    return [c for c in BIG_CROPS["crops"] if c["look"] == look]
+
+
+def on_big_hud(rgb):
+    """One HUD frame (clip.hud_filter's layout, the gta6_bigmap profile) with this 31 x 31 minimap crop in it."""
+    raw, (w, h) = bytearray(BIGMAP.frame_bytes), BIGMAP.bar_box[2:]
+    off = BIGMAP.star_box[3] * BIGMAP.hud_w * 3
+    for y in range(h):
+        i = off + y * BIGMAP.hud_w * 3
+        raw[i:i + w * 3] = rgb[y * w * 3:(y + 1) * w * 3]
+    return bytes(raw)
+
+
+def big_as_on_main():
+    """gta6_bigmap as PR 55 left it: no light_centre, the outline band 9.8-10.8 px round the profile's centre."""
+    prof = copy.copy(BIGMAP)
+    mm = {k: v for k, v in BIGMAP.data["minimap"].items() if k != "light_centre"}
+    prof.data = dict(BIGMAP.data, minimap=dict(mm, light_edge=[9.8, 10.8]))
+    return prof
+
+
+def seen_big(c, prof=None):
+    return index.minimap_seen(on_big_hud(crop_of(c)), prof or BIGMAP)
+
+
+def big_stretch_of(looks, sheets):
+    """The segments of a made-up gta6_bigmap recording: one real crop per half second, one model label per 6 s."""
+    seen = [seen_big(c) for c in looks]
+    tl = index.hud_timeline(samples(len(seen), minimap=seen), len(seen) / 2, BIGMAP)
+    return index.build_segments([k * 6.0 for k in range(len(sheets))], [record(a) for a in sheets], 6.0, len(seen) / 2, tl)
+
+
+@check
+def the_big_minimap_is_seen_while_wanted():
+    """Dec 11, real frames: while wanted the big minimap goes flat blue or red and its arrow takes the light look; read
+    round the arrow's own centre (light_centre) it is seen on blue, on red and between flashes, where gta6_bigmap as on
+    main missed it on every crop of _20261208133204's "cutscenes" (its outline band lay half inside the white disc); the
+    wanted crops it did see are still seen, and so is the dark look (driving, and once on the blue wanted minimap), read
+    as before"""
+    light, dark, old = big_crops("light"), big_crops("dark"), big_as_on_main()
+    missed = [c for c in light if not c["seen_on_main"]]
+    kinds = {k: sum(1 for c in missed if k in c["what"]) for k in ("blue", "red", "not flashing")}
+    return (len(light) == 9 and len(dark) == 3 and kinds == {"blue": 3, "red": 3, "not flashing": 1}
+            and all(seen_big(c) for c in light + dark)
+            and all(seen_big(c, old) == c["seen_on_main"] for c in light + dark)
+            and all(clip.minimap_seen(on_big_hud(crop_of(c)), BIGMAP) for c in dark)
+            and not any(clip.minimap_seen(on_big_hud(crop_of(c)), BIGMAP) for c in light)), kinds
+
+
+@check
+def real_frames_with_no_minimap_stay_unseen_in_the_big_layout():
+    """Dec 11, real frames with no minimap, read in the big layout's box: the store robbery's aiming seconds of _131318
+    (the game hides the minimap there: a real cutscene label), cutscenes, menus and loading screens the vision model is
+    sure of, and the 6 real frames nearest to the moved light rule: none is seen, with the rule as on main or as now"""
+    none = big_crops(None)
+    aim = [c for c in none if c["recording"] == "_131318"]
+    near = [c for c in none if c["what"].startswith("near miss")]
+    return (len(aim) == 5 and len(near) == 6 and len(none) == 19
+            and not any(seen_big(c) or seen_big(c, big_as_on_main()) or c["seen_on_main"] for c in none)), len(none)
+
+
+@check
+def the_wanted_tow_is_gameplay_and_the_aiming_store_still_a_cutscene():
+    """Dec 11: 20 s of the wanted light look (blue, red, between flashes) between 8 s of the dark look is usable footage,
+    not a cutscene; 20 s of the store's aiming frames (no minimap) in its place is one never_use cutscene, with the HUD's
+    0.5 s round it"""
+    dark, wanted, aim = big_crops("dark")[:1] * 16, big_crops("light"), [c for c in big_crops(None) if c["recording"] == "_131318"]
+    sheets = ["driving", "driving", "driving", "on_foot", "on_foot", "on_foot"]
+    play = big_stretch_of(dark + [wanted[k % len(wanted)] for k in range(40)] + dark, sheets)
+    cut = big_stretch_of(dark + [aim[k % len(aim)] for k in range(40)] + dark, sheets)
+    never = [(s["start_s"], s["end_s"], s["activity"], s["decided_by"]) for s in cut if s["never_use"]]
+    return (not any(s["never_use"] for s in play) and play[0]["start_s"] == 0.0 and play[-1]["end_s"] == 36.0
+            and never == [(7.5, 28.5, "cutscene", "hud: no minimap")]), never
+
+
+@check
+def a_light_centre_moves_only_the_light_look():
+    """Dec 11: a profile's minimap "light_centre" ([x, y] px inside its box) moves where the light look's middle, ring and
+    outline band are read; the dark look is read round the profile's centre as before (the same answer as clip.py's), and
+    gta6.json, which has neither key, still gets LIGHT_ARROW itself. A centre that isn't [x, y] inside the box is a
+    ProfileError"""
+    bad = []
+    for centre in ([242.0], "242,994", [True, 994.0], [300.0, 994.0], [242.0, 900.0]):
+        try:
+            index.light_rule(SimpleNamespace(name="x", data={"minimap": {"box": [225, 980, 31, 31], "light_centre": centre}}))
+        except clip.ProfileError:
+            bad.append(centre)
+    only = index.light_rule(SimpleNamespace(name="x", data={"minimap": {"box": [225, 980, 31, 31],
+                                                                        "light_centre": [242, 994.75]}}))
+    dark_same = all(index.minimap_seen(hud_of(arrow_picture(BIG_CENTRE, BIG_SCALE, "dark", back, k), BIGMAP), BIGMAP)
+                    == clip.minimap_seen(hud_of(arrow_picture(BIG_CENTRE, BIG_SCALE, "dark", back, k), BIGMAP), BIGMAP)
+                    is True for k, back in enumerate([(90, 130, 100), (20, 40, 110), (120, 25, 35)]))
+    return (len(bad) == 5 and only == dict(index.LIGHT_ARROW, centre=[242.0, 994.75]) and dark_same
+            and index.light_rule(GTA6) is index.LIGHT_ARROW
+            and BIGMAP.arrow["centre"] == BIG_CENTRE), bad
 
 
 @check

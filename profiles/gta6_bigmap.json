@@ -32,8 +32,12 @@
     "ring_share": 0.488,
     "min_share": 0.2,
     "light_edge": [
-      9.8,
-      10.8
+      10.0,
+      11.0
+    ],
+    "light_centre": [
+      242.0,
+      994.75
     ]
   },
   "stars": {
@@ -57,14 +61,15 @@
   "phone": {
     "on": false
   },
-  "notes": "GTA 6 with the big minimap (the layout the owner's recordings have from Dec 5, 2026: the minimap is about 40% bigger and shows a clock). Made by hand on 2026-12-10 as a copy of gta6.json with the minimap box and centre moved by (+57.4, -20.2) px. The centre is the mean of 27 frames of 11 recordings of Dec 5-9 (6 full-size stills in C:\\AI\\gta\\review\\2026-12-08\\part2-scout\\frames and 21 frames read from the recordings with index.py's HUD colour conversion): on each, the middle of the centres within 3 px of the best one where gta6.json's own arrow test passes (x 240.0 to 241.0, y 993.3 to 996.0). The same measurement gives (183.0, 1014.5) on the Nov 19 calibration frames and on Nov 30 recordings, gta6.json's (183, 1014.6). The box keeps gta6.json's offsets round the centre. The player arrow is also about 1.19 times bigger than in gta6.json's layout (its dark outline is darkest about 9.5 px from the middle, 8.0 px before; the light look's white disc ends about 9.6 px out, 8.1 px before; picture: C:\\AI\\gta\\review\\2026-12-10\\hud-fix\\frames\\_arrow_zoom_light3_dark_old.png). gta6.json's dark-look test (core_r, ring, core_min, core_share, ring_max, ring_share, min_share: all kept) still lies inside the bigger disc and passes on every dark-look frame measured (middle 0.72-0.95 bright, ring 0.84-0.97 dark). The light look (a white disc with a thin dark rim) is not: index.LIGHT_ARROW's outline band (7.8-8.8 px) lies inside the bigger white disc and passed 0 of 1,938 light-look samples of Dec 5-9 (11-14% of the gameplay the vision model is sure of). light_edge moves only that band (index.light_rule; every LIGHT_ARROW threshold kept): of the bands 9.0-10.0, 9.3-10.5, 9.6-10.6, 9.8-10.8 and 10.0-11.0 px, 9.8-10.8 and 10.0-11.0 were best on Dec 5-7 (772 and 776 of 867 samples), 9.8-10.8 is the one nearer the arrow, and on Dec 8-9 it passed 947 of 1,071; it saw the minimap on 1 more of 358 samples the model calls a cutscene, menu or loading screen than the dark look alone. Its margin is thin: the rim's dark share is 0.54 at the median against 0.5 needed (gta6's own light look: 0.69-0.77). The wanted stars did not move (same box) and the phone stays off. Rectangles are [x, y, w, h] in pixels of the 1920x1080 picture as shown. bank.py tries gta6 and gta6_bigmap (library.LAYOUTS) before NO-HUD; never calibrate over it.",
+  "notes": "GTA 6 with the big minimap (the layout the owner's recordings have from Dec 5, 2026: the minimap is about 40% bigger and shows a clock). Made by hand on 2026-12-10 as a copy of gta6.json with the minimap box and centre moved by (+57.4, -20.2) px. The centre is the mean of 27 frames of 11 recordings of Dec 5-9 (6 full-size stills in C:\\AI\\gta\\review\\2026-12-08\\part2-scout\\frames and 21 frames read from the recordings with index.py's HUD colour conversion): on each, the middle of the centres within 3 px of the best one where gta6.json's own arrow test passes (x 240.0 to 241.0, y 993.3 to 996.0). The same measurement gives (183.0, 1014.5) on the Nov 19 calibration frames and on Nov 30 recordings, gta6.json's (183, 1014.6). The box keeps gta6.json's offsets round the centre. The player arrow is also about 1.19 times bigger than in gta6.json's layout (its dark outline is darkest about 9.5 px from the middle, 8.0 px before; the light look's white disc ends about 9.6 px out, 8.1 px before; picture: C:\\AI\\gta\\review\\2026-12-10\\hud-fix\\frames\\_arrow_zoom_light3_dark_old.png). gta6.json's dark-look test (core_r, ring, core_min, core_share, ring_max, ring_share, min_share: all kept) still lies inside the bigger disc and passes on every dark-look frame measured (middle 0.72-0.95 bright, ring 0.84-0.97 dark). The light look (a white disc with a thin dark rim) is not: index.LIGHT_ARROW's outline band (7.8-8.8 px) lies inside the bigger white disc and passed 0 of 1,938 light-look samples of Dec 5-9 (11-14% of the gameplay the vision model is sure of). light_edge moves only that band (index.light_rule; every LIGHT_ARROW threshold kept): of the bands 9.0-10.0, 9.3-10.5, 9.6-10.6, 9.8-10.8 and 10.0-11.0 px, 9.8-10.8 and 10.0-11.0 were best on Dec 5-7 (772 and 776 of 867 samples), 9.8-10.8 is the one nearer the arrow, and on Dec 8-9 it passed 947 of 1,071; it saw the minimap on 1 more of 358 samples the model calls a cutscene, menu or loading screen than the dark look alone. Its margin is thin: the rim's dark share is 0.54 at the median against 0.5 needed (gta6's own light look: 0.69-0.77). The wanted stars did not move (same box) and the phone stays off. Rectangles are [x, y, w, h] in pixels of the 1920x1080 picture as shown. bank.py tries gta6 and gta6_bigmap (library.LAYOUTS) before NO-HUD; never calibrate over it. Dec 11 (docs/wanted-minimap-2026-12-11.md): the arrow itself is at about (242.0, 994.75), 1.6 px right of the centre above (the dark disc and the light look's white disc both span x 230.5-253.5 or 232-252 round 242.0 on every sample of 3 recordings), so the light look's 1 px outline band lay half inside its white disc and the light look was missed on 12-16% of samples and on nearly all of _20261208133204 (wanted: the minimap goes flat blue and red and the arrow takes the light look). light_centre moves only the light look's middle, ring and outline band there (index.light_rule; the dark look keeps the centre above and every threshold is kept); light_edge is now 10.0-11.0 px round it: of 9 centres within 0.25 px and 3 bands, all saw the 1,194 light-look samples of sure gameplay and none of 238 sure cutscene/menu/loading samples; this pair puts the rim's dark share at 0.79 median, 0.76 p10 (was 0.54 and 0.49). Measurements: C:\\AI\\gta\\review\\2026-12-11\\wanted-minimap.",
   "derived": {
     "from": "gta6.json",
     "on": "2026-12-10",
     "moved": [
       "minimap.box",
       "minimap.centre",
-      "minimap.light_edge"
+      "minimap.light_edge",
+      "minimap.light_centre"
     ],
     "measurements": "C:\\AI\\gta\\review\\2026-12-10\\hud-fix (read_hud.py, analyse.py, report.md)",
     "shift_px": [
@@ -81,6 +86,7 @@
       993.28,
       995.97
     ],
-    "arrow_scale": 1.19
+    "arrow_scale": 1.19,
+    "light_centre_on": "2026-12-11"
   }
 }
