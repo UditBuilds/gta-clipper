@@ -30,8 +30,8 @@
         "own-stand-in-road-pickup-drives-into-me"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:15.6", "focus": 0.42, "seconds": 1.9},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:24.5", "focus": 0.43, "seconds": 1.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:16.0", "focus": 0.42, "seconds": 1.8},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:24.5", "focus": 0.44, "seconds": 1.8},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:26.4", "focus": 0.45}
       ],
       "green": [],
@@ -43,10 +43,9 @@
         "own-stand-in-road-pickup-drives-into-me"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:28.4", "focus": 0.5, "seconds": 2.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:31.0", "focus": 0.53, "seconds": 1.6},
-        {"beat": "card", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:33.7", "card_aspect": "16:9", "seconds": 1.8},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:35.9", "focus": 0.47}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:28.4", "focus": 0.5, "seconds": 1.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:33.4", "focus": 0.5, "seconds": 2.1},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:35.9", "focus": 0.49}
       ],
       "green": [],
       "red": []
@@ -57,8 +56,7 @@
         "own-stand-in-road-next-driver-fight"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:40.1", "focus": 0.35, "seconds": 0.9},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:46.7", "focus": 0.47, "seconds": 1.5},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:40.1", "focus": 0.35, "seconds": 1.0},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:51.4", "focus": 0.47}
       ],
       "green": [],
@@ -70,8 +68,7 @@
       "say": "Comment what I should test next.",
       "facts": [],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:53.3", "focus": 0.55, "seconds": 1.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:55.45", "focus": 0.5}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:53.15", "focus": 0.58}
       ],
       "green": [],
       "red": []
