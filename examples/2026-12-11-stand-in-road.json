@@ -1,5 +1,5 @@
 {
-  "topic": "What happens if you just stand in the middle of the road in GTA 6: one driver stops in front of you and then drives into you, the next one gets out to fight (the owner's Dec 11 footage as proof)",
+  "topic": "What happens if you just stand in the middle of the road in GTA 6: the first driver goes around you, the next one stops and rolls into you, the third gets out and gets in your face (the owner's Dec 11 footage as proof)",
   "topic_score": {
     "score": 4,
     "why": "a test any player can try in the open world, shown start to result in the owner's own footage"
@@ -25,25 +25,36 @@
   "loop_ending": false,
   "lines": [
     {
-      "say": "What happens if you just stand in the middle of the road in GTA 6? I tried it.",
+      "say": "What happens if you just stand in the middle of the road in GTA 6? So I tried it.",
       "facts": [
         "own-stand-in-road-pickup-drives-into-me"
       ],
       "beats": [
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:16.0", "focus": 0.42, "seconds": 1.8},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:24.5", "focus": 0.44, "seconds": 1.8},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:26.4", "focus": 0.45}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:17.9", "focus": 0.42, "seconds": 1.8},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:19.7", "focus": 0.43}
       ],
       "green": [],
       "red": []
     },
     {
-      "say": "The first driver stops right in front of me… yells, 'Let's go! I can't lose this job!'… and then just drives into me.",
+      "say": "The first driver just goes around me.",
       "facts": [
         "own-stand-in-road-pickup-drives-into-me"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:28.4", "focus": 0.5, "seconds": 1.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:21.6", "focus": 0.5}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "The next one stops right in front of me… yells, 'Let's go! I can't lose this job!'… and then just rolls right into me.",
+      "facts": [
+        "own-stand-in-road-pickup-drives-into-me"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:28.4", "focus": 0.5, "seconds": 1.8},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:33.4", "focus": 0.5, "seconds": 2.1},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:35.9", "focus": 0.49}
       ],
@@ -51,24 +62,24 @@
       "red": []
     },
     {
-      "say": "And the next driver? He gets out… to fight me.",
+      "say": "And the third driver? He gets out… and gets right in my face.",
       "facts": [
         "own-stand-in-road-next-driver-fight"
       ],
       "beats": [
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:40.1", "focus": 0.35, "seconds": 1.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:51.4", "focus": 0.47}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:42.2", "focus": 0.47},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:46.7", "focus": 0.47, "seconds": 1.5}
       ],
       "green": [],
-      "red": [
-        "FIGHT"
-      ]
+      "red": []
     },
     {
       "say": "Comment what I should test next.",
       "facts": [],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:53.15", "focus": 0.58}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:51.4", "focus": 0.47, "seconds": 1.0},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:53.0", "focus": 0.58}
       ],
       "green": [],
       "red": []
