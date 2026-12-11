@@ -78,6 +78,30 @@ minimap a menu. Inside the index's HUD-made "cutscene" stretches of the 18 gta6_
 minimap is now seen on 356 (main: 223; a stretch keeps 0.5 s of padding, so some were seen before too); `_133204` 77 of 90 (main: 26), `_145438` 36 of 543, `_141045` 40 of 470. The rest
 are real: menus, wheels, aiming, the map, talks.
 
-## Re-index (Dec 11)
+## Re-index (Dec 11, owner-authorised)
 
-See the PR for the per-recording cutscene seconds before and after.
+`bank.py build --reindex-all-since 2026-12-01 --no-index` with Ollama on (every vision answer came from the cache;
+`--no-index` so a recording imported meanwhile is not picked up half-copied): the 31 GTA 6 recordings of Dec 5-9
+(130 min) in 23.8 min (13:56-14:20), bank build included. Copies first: `C:\AI\gta\bank\backups\20261211-135626` (the
+tool's) and `C:\AI\gta\review\2026-12-11\wanted-minimap\before-reindex` (the bank, library.json, the 31 recordings'
+index files and the owner's records). 21 recordings with the HUD (all gta6_bigmap), 10 NO-HUD: the same split as Dec 10.
+
+Cutscene seconds, all 31: **1,187.7 -> 1,097.2 (-90.5 s)**; none rose. The changes:
+
+| Recording | Before | After |
+|---|---:|---:|
+| _20261208133204 | 45.0 | 8.5 |
+| _20261207145438 | 283.6 | 268.1 |
+| _20261206150009 | 17.5 | 3.0 |
+| _20261209141045 | 235.0 | 226.0 |
+| _20261205123838 | 6.5 | 0.0 |
+| _20261206145657 | 168.6 | 163.1 |
+| _20261207123500 | 12.0 | 9.0 |
+
+`_133204` 0-21 s is now driving 0-12.5 and chase 12.5-36 (was cutscene 11-14.5 and 16-19). `_131318` 0-32 s is still
+cutscene (aiming in the store: real). The bank: 1,133 -> 1,140 moments (77 recordings); every status still agrees with
+`_used_footage.json`, which was not written (posted and rejected footage stays locked; the new chase moment on Part 2's
+posted seconds of `_133204` is "posted"). Full table: `C:\AI\gta\review\2026-12-11\wanted-minimap\compare.md`.
+
+To go back: copy the files in `C:\AI\gta\bank\backups\20261211-135626` over the live ones (library\<recording>\index.json
+and hud.json, library.json, content_bank.json, bank.html).
