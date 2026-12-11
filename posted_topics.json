@@ -42,6 +42,7 @@
   {"name": "He picked the wrong lady to bother", "type": "meme", "posted": "2026-11-30", "added": "2026-11-30T23:08:47", "rules": [{"all_words": ["lady"]}]},
   {"name": "Your PHONE Fixes Wrecked Cars in GTA 6", "type": "discovery", "posted": "2026-12-03", "added": "2026-12-04T12:14:05", "rules": [{"all_words": ["scooter", "repair"]}]},
   {"name": "5 Things I TESTED in GTA 6 Part 1", "type": "discovery", "posted": "2026-12-07", "added": "2026-12-07T22:23:51", "rules": [{"all_words": ["winch"]}]},
-  {"name": "4 Things I TESTED in GTA 6 Part 2", "type": "discovery", "posted": "2026-12-10", "added": "2026-12-10T23:02:12", "rules": [{"all_words": ["bathtub"]}]}
+  {"name": "4 Things I TESTED in GTA 6 Part 2", "type": "discovery", "posted": "2026-12-10", "added": "2026-12-10T23:02:12", "rules": [{"all_words": ["bathtub"]}]},
+  {"name": "stand in the road", "type": "discovery", "posted": "2026-12-11", "added": "2026-12-11T22:48:24", "rules": [{"all_words": ["road"]}]}
  ]
 }
