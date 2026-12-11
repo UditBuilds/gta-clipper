@@ -1,0 +1,80 @@
+{
+  "topic": "What happens if you just stand in the middle of the road in GTA 6: one driver stops in front of you and then drives into you, the next one gets out to fight (the owner's Dec 11 footage as proof)",
+  "topic_score": {
+    "score": 4,
+    "why": "a test any player can try in the open world, shown start to result in the owner's own footage"
+  },
+  "title": "What Happens If You STAND in the Road in GTA 6",
+  "description": "I stood in the middle of the road in GTA 6 to see what drivers do. All my own PS5 gameplay. Comment what I should test next.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.0,
+  "music": "auto",
+  "music_volume": 1.5,
+  "sfx": "lines+hit",
+  "caption_style": "word",
+  "top_banner": {
+    "text": "STAND IN THE ROAD",
+    "until_s": 8
+  },
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "What happens if you just stand in the middle of the road in GTA 6? I tried it.",
+      "facts": [
+        "own-stand-in-road-pickup-drives-into-me"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:15.6", "focus": 0.42, "seconds": 1.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:24.5", "focus": 0.43, "seconds": 1.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:26.4", "focus": 0.45}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "The first driver stops right in front of me… yells, 'Let's go! I can't lose this job!'… and then just drives into me.",
+      "facts": [
+        "own-stand-in-road-pickup-drives-into-me"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:28.4", "focus": 0.5, "seconds": 2.0},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:31.0", "focus": 0.53, "seconds": 1.6},
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:33.7", "card_aspect": "16:9", "seconds": 1.8},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:35.9", "focus": 0.47}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "And the next driver? He gets out… to fight me.",
+      "facts": [
+        "own-stand-in-road-next-driver-fight"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:40.1", "focus": 0.35, "seconds": 0.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:46.7", "focus": 0.47, "seconds": 1.5},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:51.4", "focus": 0.47}
+      ],
+      "green": [],
+      "red": [
+        "FIGHT"
+      ]
+    },
+    {
+      "say": "Comment what I should test next.",
+      "facts": [],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:53.3", "focus": 0.55, "seconds": 1.0},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "0:55.45", "focus": 0.5}
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}
