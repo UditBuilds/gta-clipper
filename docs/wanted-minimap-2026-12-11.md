@@ -73,8 +73,10 @@ Read with index.minimap_seen itself, gta6_bigmap as on main vs now (falsecheck.p
 | The 23 real no-minimap crops of testdata/gta6_minimap_crops.json, in the big box | 23 | 0 | 0 |
 | Dec 5-9, the vision model sure it is gameplay | 15,077 | 9,172 | 9,391 (+219) |
 
-The 56 are the same samples before and after; those viewed (e.g. `_155223` 251.5 s) are the model calling a real
-minimap a menu. Inside the index's HUD-made "cutscene" stretches of the 18 gta6_bigmap recordings, 2,315 samples: the
+The 56 are the same samples before and after; the one viewed (`_155223` 251.5 s) is the model calling a real red
+minimap a menu. The same check on what the re-index really wrote (the 21 HUD recordings' hud.json before and after, the
+before files made with main's rule): samples inside sure cutscene/menu/loading sheets with the minimap seen 45 of 190
+before and after (0 new); inside sure gameplay sheets 7,823 -> 8,042 of 10,043 (+219 half seconds, about 110 s). Inside the index's HUD-made "cutscene" stretches of the 18 gta6_bigmap recordings, 2,315 samples: the
 minimap is now seen on 356 (main: 223; a stretch keeps 0.5 s of padding, so some were seen before too); `_133204` 77 of 90 (main: 26), `_145438` 36 of 543, `_141045` 40 of 470. The rest
 are real: menus, wheels, aiming, the map, talks.
 
