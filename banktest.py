@@ -611,7 +611,7 @@ def reader(pictures, asked):
 
 
 BIG = indextest.arrow_picture(indextest.BIG_CENTRE, indextest.BIG_SCALE)
-BIG_LIGHT = indextest.arrow_picture(indextest.BIG_CENTRE, indextest.BIG_SCALE, "light")
+BIG_LIGHT = indextest.arrow_picture(indextest.BIG_LIGHT_CENTRE, indextest.BIG_SCALE, "light")   # (Dec 11: where it is)
 SMALL = indextest.arrow_picture(indextest.SMALL_CENTRE)
 HUD = {"profile": "gta6", "mode": "hud", "stars": True, "why": "profiles/gta6.json already exists", "attempts": []}
 
@@ -752,6 +752,56 @@ def a_reindex_keeps_every_lock_and_copies_the_bank_first():
             and {m["status"] for m in first["moments"] if m["video"] == dec} >= {"posted", "rejected"}
             and recs == {dec: ("hud", "gta6_bigmap"), nov: ("nohud", "gta6_nohud"), hud_one: ("hud", "gta6")}), (
         dry_ok, asked, rows, copied, recs, sorted({m["status"] for m in locked}))
+
+
+@check
+def a_reindex_of_every_mode_also_reads_hud_recordings_again():
+    """Dec 11, bank.py build --reindex-all-since: every GTA 6 recording of that day on is indexed again, the one read with
+    the HUD (Dec 7, gta6) as well as the NO-HUD one (after a change to how a layout reads the minimap its saved readings
+    are made again); one from before that day is left alone. The dry run lists both and changes nothing; the real run
+    copies both recordings' index files first and never writes _used_footage.json. --reindex-nohud-since still lists only
+    the NO-HUD one"""
+    dec, nov = "Grand Theft Auto VI_20261206010000", "Grand Theft Auto VI_20261128010000"
+    hud_one = "Grand Theft Auto VI_20261207010000"
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        lib, shorts, bdir = tmp / "library", tmp / "shorts", tmp / "bank"
+        (lib / "_cache").mkdir(parents=True)
+        shorts.mkdir()
+        (lib / "library.json").write_text(json.dumps({"videos": {}}), encoding="utf-8")
+        asked = []
+        read = reader({dec: BIG, nov: BIG, hud_one: SMALL}, asked)
+        for stem, profile in ((dec, "gta6_nohud"), (nov, "gta6_nohud"), (hud_one, "gta6")):
+            (tmp / f"{stem}.webm").write_bytes(b"x")
+            read(tmp / f"{stem}.webm", profile, 6.0, lib, None, quiet)
+            clip_run(shorts, stem)
+        used_file = shorts / footage_short.USED_FOOTAGE
+        used_file.write_text(json.dumps({"shorts": [{"name": "posted-one", "spans": [[hud_one, 120.0, 140.0]],
+                                                     "status": "posted"}]}), encoding="utf-8")
+        build(lib, shorts, bdir, StandIn("Player drives down a city street", cache_dir=lib / "_cache"))
+        files = [lib / "library.json", lib / dec / "index.json", lib / hud_one / "index.json", used_file]
+        before = {f: f.read_bytes() for f in files}
+        asked.clear()
+        nohud_only = [r["recording"] for r in bank.reindex_nohud(date(2026, 12, 1), lib, bdir, quiet, index_video=read,
+                                                                  check=False, dry_run=True)]
+        listed = bank.reindex_nohud(date(2026, 12, 1), lib, bdir, quiet, index_video=read, check=False, dry_run=True,
+                                    every_mode=True)
+        dry_ok = ([r["recording"] for r in listed] == [dec, hud_one] and asked == [] and nohud_only == [dec]
+                  and {f: f.read_bytes() for f in files} == before and not (bdir / "backups").exists())
+        choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: HUD
+        try:
+            rows = bank.reindex_nohud(date(2026, 12, 1), lib, bdir, quiet, index_video=read, check=False, every_mode=True)
+        finally:
+            launch.choose_profile = choose
+        copies = sorted((bdir / "backups").iterdir())
+        kept = copies[0] if len(copies) == 1 else None
+        copied = kept is not None and all((kept / "library" / s / "index.json").read_bytes() == before[f]
+                                          for s, f in ((dec, files[1]), (hud_one, files[2])))
+        nov_left = index.read_json(lib / nov / "index.json")["profile"]["name"] == "gta6_nohud"
+        used_same = used_file.read_bytes() == before[used_file]
+    return (dry_ok and copied and used_same and nov_left and {s for s, _ in asked} == {"010000"}
+            and sorted((r["recording"], r["mode"]) for r in rows) == [(dec, "hud"), (hud_one, "hud")]), (
+        dry_ok, copied, used_same, nov_left, asked, rows)
 
 
 # --- 4e. Statuses: footage is locked when it is posted, not when it is rendered ---

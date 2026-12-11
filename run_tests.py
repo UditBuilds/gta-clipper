@@ -61,9 +61,9 @@ SUITES = [
     suite("spreadtest", ".venv", 8),
     suite("vlmtest", ".venv", 39),
     suite("varietytest", ".venv", 14),
-    suite("banktest", ".venv", 78),
+    suite("banktest", ".venv", 79),
     suite("memetest", ".venv", 93),
-    suite("indextest", ".venv", 53),
+    suite("indextest", ".venv", 57),
     suite("shorttest", ".venv", 83),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
@@ -78,7 +78,7 @@ SUITES = [
     suite("explainertest", ".venv-tts", 112),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 710, "ci": 699}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
+MINIMUM = {"quick": 715, "ci": 704}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
                                          # clean-up's 14 new checks in, storytest's 7 out of --quick, + 2 of Dec 1 b,
                                          # + 1 of Dec 6, + 5 of Dec 8 (top banner, line hits), + 6 of Dec 8 b (review
                                          # fixes: facts, banner size, sound spacing, banner text,
@@ -86,7 +86,9 @@ MINIMUM = {"quick": 710, "ci": 699}      # fewer checks than this in all, and th
                                          # Dec 9 (the event meme kind; its 40 s render check is full only), + 3 of
                                          # Dec 10 (GTA 6's big-minimap layout: indextest), + 3 of Dec 10 (bank.py's
                                          # layouts and re-index: banktest), + 2 of Dec 10 (the game whatever its
-                                         # profile: memetest, footagetest);
+                                         # profile: memetest, footagetest), + 4 of Dec 11 (the big
+                                         # minimap while wanted: indextest), + 1 of Dec 11 (--reindex-all-since:
+                                         # banktest);
                                          # docs/archive.md lists every check retired on Nov 29)
 FROZEN_MINIMUM = {"quick": 7}            # what --frozen adds to --quick's minimum (storytest); --ci has it already
 
