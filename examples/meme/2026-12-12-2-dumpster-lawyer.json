@@ -1,0 +1,17 @@
+{
+ "recording": "Grand Theft Auto VI_20261211160226", "from_s": 74.5, "to_s": 95.82, "kind": "dialogue",
+ "punchline_s": 92.48, "reaction_end_s": 95.3,
+ "heard": [{"from_s": 74.84, "to_s": 76.54, "text": "So... how'd you end up here?"},
+           {"from_s": 77.32, "to_s": 82.42, "text": "I'm afraid that's classified. They'd give the sniper team the green light as soon as I opened my mouth, and I like you."},
+           {"from_s": 82.6, "to_s": 87.68, "text": "But if you ever find yourself in Las Venturas on friendly terms with the DA, he can fill you in."},
+           {"from_s": 87.98, "to_s": 89.42, "text": "These days I stay on the move."},
+           {"from_s": 90.2, "to_s": 91.7, "text": "Alright, I should get back to work."},
+           {"from_s": 92.48, "to_s": 95.3, "text": "And don't worry. You're my client. I've got your back."}],
+ "layout": "letterbox", "focus": [0.5, 0.5],
+ "captions": ["My lawyer lives here", "Best lawyer in town", "Free legal advice"], "star": 0,
+ "title": "My lawyer works out of a dumpster",
+ "slug": "dumpster-lawyer",
+ "what": "In a sunny back lot with green dumpsters and pink bougainvillea, an old lawyer in a suit and bow tie sits in a dumpster, holding the lid up, and talks to Jason like a big-shot attorney (the 'DUMPSTER LAWYER' side encounter): Jason asks 'So... how'd you end up here?' (1:14.84), and he answers 'I'm afraid that's classified. They'd give the sniper team the green light as soon as I opened my mouth, and I like you.', 'But if you ever find yourself in Las Venturas on friendly terms with the DA, he can fill you in.', 'These days I stay on the move.', 'Alright, I should get back to work.' and 'And don't worry. You're my client. I've got your back.' (heard to 1:35.30, subtitle off by 1:35.8)",
+ "why": "the owner's brief of 2026-12-12 asked for about 1:14.5-1:35.3, ending before Jason shoots him. The cut starts at 1:14.5, after the LEGAL ADVICE? / LIFE STORY? choice is made (its prompts fade by 1:15.0), with Jason's question at 0.34 s (rule 2: the first line by 0.5 s); it ends 0.52 s after the last line (rule 7) at 1:35.82, before the weapon-select blur that starts at 1:36.4 (the last clean frame seen is 1:36.2) and the shooting at 1:39-1:40. 21.3 s, dialogue. No drug talk inside the cut (that is 0:09.5-0:41), no swearing heard. Letterbox: the lawyer sits to the right of Jason's back and the subtitles stay whole",
+ "notes": "Line times: meme_short.py hear 68-100 (Whisper small.en, word starts) and the scout's run on 74.0-96.5 (segment ends); the game's subtitles read at 5 fps for the start and end (C:\\AI\\gta\\review\\2026-12-12\\dumpster\\). The dialogue prompts (LEGAL ADVICE? / LIFE STORY? / DUMPSTER LAWYER) stay greyed bottom-right through the cut. The weapon wheel opens at 1:36.4-1:37 and Jason shoots the lawyer at 1:39-1:40 (blood 1:41-1:45): never extend the end"
+}
