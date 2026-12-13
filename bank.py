@@ -17,6 +17,10 @@
 ID is the moment's id on the page (1119-135610-0469: the day, the recording's time, the second it starts). posted also
 takes a finished Short's folder. Nothing here uploads, moves or deletes anything.
 
+Saved clips (Dec 13, saved_clips.py): build also indexes the saved clips in C:\\AI\\gta\\marked that are their own
+footage (part of no recording, by the times in the file names), 15 s or more, under their own names; a clip that is a
+cut of a recording is read through that recording's index. --dry-run lists every saved clip and its origin.
+
 What it writes, in C:\\AI\\gta\\bank:
   content_bank.json   every moment: id, recording, start and end, shelf, label, how sure the label is (or "unsure"),
                       payoff, score, status
@@ -1840,8 +1844,8 @@ def main():
     b.add_argument("--reindex-all-since", metavar="YYYY-MM-DD",
                    help="the same for every GTA 6 recording made on that day or later, read with the HUD or not")
     b.add_argument("--dry-run", action="store_true",
-                   help="only say what would be indexed (new recordings, and again with --reindex-nohud-since); change "
-                        "nothing")
+                   help="only say what would be indexed (new recordings, and again with --reindex-nohud-since) and list "
+                        "every saved clip in marked with its origin; change nothing")
     sub.add_parser("page", help="write bank.html again with today's statuses")
     p = sub.add_parser("posted", help="you posted a Short of this moment: lock its footage, add its topic")
     p.add_argument("what", help="the moment's id on the page, or a finished Short's folder (/launch, make_short or footage_short)")
