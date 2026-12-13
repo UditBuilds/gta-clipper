@@ -1169,13 +1169,20 @@ RECORDINGS_IN = (ROOT / "input", ROOT / "marked")   # where a recording with no 
 VIDEO_SUFFIXES = (".webm", ".mp4", ".mkv", ".mov")
 
 
-def source_and_index(stem, source=None, lib=None, folders=RECORDINGS_IN):
+def source_and_index(stem, source=None, lib=None, folders=RECORDINGS_IN, root=None):
     """(video, index) for a render: the library's index when there is one for this file; else a bare one (Nov 28: the
     day's new recordings are not indexed yet, and `render` refused them all), which render() flags NOT INDEXED and
     checks with the safety question alone, as marked mode does. The video: `source`, else the index's, else the file
-    named `stem` in the input or marked folder. MemeError when there is no such file."""
+    named `stem` in the input or marked folder. MemeError when there is no such file.
+
+    A saved clip in root's marked folder (Dec 13) is placed first (make_short.footage_place: the owner's _sources.json
+    line, else the times in the file names). Its own footage: as above (bank.py build indexes it under its own name). A
+    cut of a recording: that recording's index, in the clip's seconds (cut_view), or a bare one when the recording has
+    none; either way it carries "origin", so the footage locks are checked on the recording's seconds. A clip with no
+    place: MemeError, with what to write in _sources.json (posting it could not lock the recording's seconds)."""
     import make_short                    # read_index: one that is there and can't be read is a StateError (R2#12)
     lib = Path(lib or index.LIBRARY)
+    root = Path(root or ROOT)
     idx = make_short.read_index(lib / stem / "index.json")
     if idx and (source is None or Path(idx["video"]["path"]).resolve() == Path(source).resolve()):
         return Path(source or idx["video"]["path"]), idx
@@ -1186,9 +1193,46 @@ def source_and_index(stem, source=None, lib=None, folders=RECORDINGS_IN):
         source = found[0]
     if not Path(source).is_file():
         raise MemeError(f"no file {source}")
-    return Path(source), {"video": {"stem": stem, "path": str(source)},
-                          "profile": {"name": "gta6" if "VI_" in stem else "gta5"}, "sheets": [], "segments": None,
-                          "every": 6.0}
+    bare = {"video": {"stem": stem, "path": str(source)}, "profile": {"name": "gta6" if "VI_" in stem else "gta5"},
+            "sheets": [], "segments": None, "every": 6.0}
+    if Path(source).resolve().parent != (root / "marked").resolve():
+        return Path(source), bare
+    place = make_short.footage_place(Path(source), root)
+    if place["why"]:
+        raise MemeError(place["why"])
+    rec = make_short.read_index(lib / place["recording"] / "index.json")
+    if place["recording"] == stem and not place["from_s"] and not place["pad_s"] and rec is None:
+        return Path(source), bare                     # its own footage, not indexed yet
+    origin = {"recording": place["recording"], "from_s": place["from_s"], "pad_s": place["pad_s"], "by": place["by"]}
+    if rec is None:
+        return Path(source), dict(bare, origin=origin)
+    return Path(source), cut_view(rec, stem, Path(source), origin)
+
+
+def cut_view(rec, stem, path, origin):
+    """A recording's index as a cut of it sees it (Dec 13): every segment and sheet moved back by the cut's from_s, so its
+    lines are in the cut's seconds (some fall before 0 or past its end: the footage round a cut is still the recording's),
+    the cut's own name and file, and "origin" (the recording, from_s, pad_s) for the footage locks."""
+    f = float(origin["from_s"])
+    return dict(rec, video=dict(rec.get("video") or {}, stem=stem, path=str(path)), origin=dict(origin),
+                segments=[dict(s, start_s=round(s["start_s"] - f, 3), end_s=round(s["end_s"] - f, 3))
+                          for s in rec.get("segments") or []],
+                sheets=[dict(s, t=round(s["t"] - f, 3)) for s in rec.get("sheets") or []])
+
+
+def places_of(idx, a, b):
+    """[(video, a, b)]: where a..b of the footage an index is of sits, for the footage locks and the never-shown list:
+    its own name; and for a cut (its "origin", Dec 13) its recording's seconds too, pad_s wider on each side."""
+    out = [(idx["video"]["stem"], a, b)]
+    o = idx.get("origin")
+    if o:
+        f, pad = float(o["from_s"]), float(o.get("pad_s") or 0.0)
+        out.append((o["recording"], round(a + f - pad, 3), round(b + f + pad, 3)))
+    return out
+
+
+def pad_of(idx):
+    return float((idx.get("origin") or {}).get("pad_s") or 0.0)
 
 
 def load_index(stem):
@@ -1230,7 +1274,6 @@ def footage_problems(spec, idx, used, never):
     rejected, nothing the bank may never show. An event's: every stretch it shows (event_footage_problems)."""
     if is_event(spec):
         return event_footage_problems(spec, idx, used, never)
-    stem = idx["video"]["stem"]
     a = float(spec["from_s"])
     rep = replay_of(spec)
     b = max(float(spec["to_s"]), float(spec["punchline_s"]) - float(rep["back_s"]) + float(rep["for_s"]) * REPLAY_SPEED
@@ -1240,39 +1283,43 @@ def footage_problems(spec, idx, used, never):
     # "cutscene" label for this spec only (Nov 28: the index made since the approval labels those seconds "cutscene", the
     # HUD being hidden). A menu or map, phone or loading segment in it or within 0.5 s still blocks.
     allow = ("cutscene",) if spec.get("approved_side_encounter") and not approval_problems(spec) else ()
+    pad = pad_of(idx)           # a cut placed by its name's time: its labels may be this far off too (Dec 13)
     if idx.get("segments") is None:
         pass                    # not indexed (marked mode: a saved clip, a new recording): the safety question alone
-    elif not footage_short.clean(idx, a, b, allow):
+    elif not footage_short.clean(idx, a - pad, b + pad, allow):
         out.append(f"rule 9: {library.hms(a)}-{library.hms(b)} is not clean footage in the index (a "
                    + ("menu, phone call or loading screen; the approved side encounter's cutscene label is allowed"
                       if allow else "cutscene, menu, phone call or loading screen") + " is in it or within 0.5 s)")
-    hit = overlap(stem, a, b, used_spans(used))
-    if hit:
-        out.append(f"rule 9: footage already used, posted or rejected: {hit[:3]}")
-    for n in never:
-        if n["video"] == stem and a < n["end_s"] and n["start_s"] < b:
-            out.append(f"rule 9: the bank never shows {n['id']}: {'; '.join(n.get('why', []))}")
-    return out
+    # Its own name, and a cut's recording (Dec 13: a lock through either file blocks the other)
+    for video, x, y in places_of(idx, a, b):
+        hit = overlap(video, x, y, used_spans(used))
+        if hit:
+            out.append(f"rule 9: footage already used, posted or rejected: {hit[:3]}")
+        for n in never:
+            if n["video"] == video and x < n["end_s"] and n["start_s"] < y:
+                out.append(f"rule 9: the bank never shows {n['id']}: {'; '.join(n.get('why', []))}")
+    return list(dict.fromkeys(out))
 
 
 def event_footage_problems(spec, idx, used, never):
     """footage_problems for an event: each stretch it shows (shown_merged: the parts, the cold open and the replay)
     inside clean footage, never used, posted or rejected, and nothing the bank never shows. A stretch cut between two
     parts is not shown, so not checked (posting still locks it: bank.py locks from_s-to_s)."""
-    stem = idx["video"]["stem"]
     allow = ("cutscene",) if spec.get("approved_side_encounter") and not approval_problems(spec) else ()
+    pad = pad_of(idx)
     out = []
     for a, b in shown_merged(spec):
-        if idx.get("segments") is not None and not footage_short.clean(idx, a, b, allow):
+        if idx.get("segments") is not None and not footage_short.clean(idx, a - pad, b + pad, allow):
             out.append(f"rule 9: {library.hms(a)}-{library.hms(b)} is not clean footage in the index (a "
                        + ("menu, phone call or loading screen; the approved side encounter's cutscene label is allowed"
                           if allow else "cutscene, menu, phone call or loading screen") + " is in it or within 0.5 s)")
-        hit = overlap(stem, a, b, used_spans(used))
-        if hit:
-            out.append(f"rule 9: footage already used, posted or rejected: {hit[:3]}")
-        for n in never:
-            if n["video"] == stem and a < n["end_s"] and n["start_s"] < b:
-                out.append(f"rule 9: the bank never shows {n['id']}: {'; '.join(n.get('why', []))}")
+        for video, x, y in places_of(idx, a, b):     # its own name, and a cut's recording (Dec 13)
+            hit = overlap(video, x, y, used_spans(used))
+            if hit:
+                out.append(f"rule 9: footage already used, posted or rejected: {hit[:3]}")
+            for n in never:
+                if n["video"] == video and x < n["end_s"] and n["start_s"] < y:
+                    out.append(f"rule 9: the bank never shows {n['id']}: {'; '.join(n.get('why', []))}")
     return list(dict.fromkeys(out))
 
 
@@ -1373,6 +1420,12 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
                          "safety question looked at every second instead. The never-shown rule (a child near "
                          "violence, a body with blood) read only the safety question's notes, one look a second "
                          "with no index lines to agree, so look for a child or a body yourself")
+        o = idx.get("origin")
+        if o:                            # Dec 13: a saved clip that is part of a recording
+            flags.append(f"CUT: {idx['video']['stem']} is part of the recording {o['recording']} from {o['from_s']:g} s"
+                         + (f" (by the file names' times, +/-{o['pad_s']:g} s)" if o.get("by") == "names"
+                            else " (your _sources.json line)")
+                         + ": its index and footage locks were read there; posting it locks the recording's seconds")
     source = Path(source or spec["recording"])
     info = clip.probe(shutil.which("ffprobe"), source)
     sw, sh = proof.shown_size(info)
@@ -1430,6 +1483,8 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
     run_log = {"mode": "meme", "made": date.today().isoformat(), "short": str(short), "spec": spec, "timeline": tl,
                "encoder": encoder, "sound": sound, "measured": measured, "safety": safety_log, "flags": flags,
                "source": str(source)}
+    if (idx or {}).get("origin"):        # a cut of a recording (Dec 13): the place its locks were checked at
+        run_log["origin"] = idx["origin"]
     if is_event(spec):                   # every piece's own seconds (posting locks from_s-to_s, which holds them all)
         run_log["shown"] = shown_spans(spec)
     # Whole or not at all (R2#9, Nov 30: written in place; bank.py posted reads its spec to lock the footage)
@@ -1500,15 +1555,29 @@ def gta6_indexes():
 
 # --- Commands ---
 
-def hear(stem, a, b, out=None):
-    """What is said in a..b of a recording (Whisper on that window alone, cut to a WAV first): [(t, word)] in the
-    recording's seconds, with the swear words."""
+def footage_file(stem, lib=None, folders=RECORDINGS_IN):
+    """The video file of a recording or saved clip: the one its index names, else the file called `stem` in the input or
+    marked folder (Dec 13: a saved clip with no index of its own, a cut of a recording or not indexed yet). MemeError
+    when there is neither."""
+    import make_short
+    idx = make_short.read_index(Path(lib or index.LIBRARY) / stem / "index.json")
+    if idx:
+        return Path(idx["video"]["path"])
+    found = [Path(d) / f"{stem}{ext}" for d in folders for ext in VIDEO_SUFFIXES if (Path(d) / f"{stem}{ext}").is_file()]
+    if not found:
+        raise MemeError(f"no index for {stem} and no file {stem}.webm in " + " or ".join(str(d) for d in folders))
+    return found[0]
+
+
+def hear(stem, a, b, out=None, lib=None, folders=RECORDINGS_IN):
+    """What is said in a..b of a recording or saved clip (Whisper on that window alone, cut to a WAV first): [(t, word)]
+    in the file's own seconds, with the swear words. A saved clip needs no index (Dec 13): only its sound is read."""
     import speech
     import tempfile
-    idx = load_index(stem)
+    video = footage_file(stem, lib, folders)
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "window.wav"
-        ex.ffmpeg(["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", idx["video"]["path"], "-vn", "-ac", "1", "-ar", "16000",
+        ex.ffmpeg(["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(video), "-vn", "-ac", "1", "-ar", "16000",
                    "-c:a", "pcm_s16le", wav])
         ws = speech.words(wav)
     got = [{"t": round(a + t0, 2), "end": round(a + t1, 2), "word": w, "swear": safety.profanity(w)} for t0, t1, w in ws]
