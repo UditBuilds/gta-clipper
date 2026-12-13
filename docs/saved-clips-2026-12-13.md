@@ -19,6 +19,25 @@ span is (end - its length, end), its length read with ffprobe (format duration).
 The owner's `_sources.json` line always wins. A line that names the clip's own stem from 0 (the two of Dec 7) makes
 it own footage.
 
+## What uses it
+
+- `make_short.footage_place` (and `footage_origin`, its old three answers): the owner's line, else the names. A Short
+  of a cut is checked on its recording's index and locks at those seconds, `NAME_ERROR_S` wider; a lock written
+  under the clip's own name (before Dec 13) still blocks it. `bank.py posted` of such a Short (`narrated_entry`)
+  locks the recording's seconds, as the render recorded them.
+- `meme_short.py render`: a cut is rendered from the clip itself, checked with its recording's index moved to the
+  clip's seconds (`cut_view`) and the locks of both names; the Short says `CUT: ...` in its flags, and `meme.json`
+  keeps the `origin`. `bank.py posted` of the meme (`meme_entry`) locks the recording's seconds. A clip with no
+  origin is refused (as make_short refuses it), with what to write in `_sources.json`.
+- `meme_short.py hear` needs no index: it reads the clip's sound, in the clip's own seconds.
+- `meme_short.py check` reads the spec only, as before.
+- `bank.py build` indexes the saved clips of their own footage, 15 s or more (`launch.MIN_RECORDING_S`), not
+  indexed yet, with the recordings and the same way (`index_layouts`: both HUD layouts before NO-HUD; clip.py
+  alongside), under their own names; so they go into the bank. A cut is not indexed again. `--dry-run` lists every
+  saved clip: its length, its origin and whether it would be indexed.
+- `meme_short.py marked` is unchanged (it still reads a clip's last 25 s; a clip indexed since is checked with its
+  index, as its own code already did).
+
 ## How far off the names are (measured Dec 13)
 
 Before trusting the names, saved clips were lined up with recordings by their sound (scratch 8 kHz WAVs of the
