@@ -2090,6 +2090,102 @@ def event_posting_locks_every_second_it_showed():
     return all(not missed for _, missed in got.values()), got
 
 
+class Lengths:
+    """A stand-in for saved_clips.duration_of over made-up files: their lengths by file name (None: can't be read)."""
+
+    def __init__(self, lengths):
+        self.lengths = lengths
+
+    def __enter__(self):
+        import saved_clips
+        self.real, saved_clips.duration_of = saved_clips.duration_of, lambda p: self.lengths.get(Path(p).name)
+        return self
+
+    def __exit__(self, *exc):
+        import saved_clips
+        saved_clips.duration_of = self.real
+
+
+@check
+def a_meme_of_a_saved_clip_reads_its_recording_and_locks_there():
+    """Dec 13: a saved clip that is part of a recording (by the names' times: from 120 s of it) is rendered from the clip,
+    checked with the recording's index moved to the clip's seconds (a cutscene the clip's own seconds would miss by the
+    names' 0.5 s blocks it), and with the footage locks of the recording, 0.5 s wider, and of the clip's own name. What
+    bank.py posted locks from such a meme (meme_entry) is the recording's seconds, so a meme of the recording itself there
+    is refused (the reverse). A clip of its own footage needs no index to be heard (footage_file) and renders bare; one
+    that overlaps a recording in part is refused with what to write in _sources.json, and so is posting it"""
+    import bank
+    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    root, lib = tmp / "gta", tmp / "library"
+    rec, cut = "Grand Theft Auto VI_20261205130000", "Grand Theft Auto VI_20261205125500"   # 12:50-13:00, 12:52-12:55
+    own, part = "Grand Theft Auto VI_20261205120000", "Grand Theft Auto VI_20261205130100"  # 11:59-12:00, 12:58-13:01
+    for d in (root / "input", root / "marked", lib / rec):
+        d.mkdir(parents=True)
+    (root / "input" / f"{rec}.webm").write_bytes(b"x")
+    for name in (cut, own, part):
+        (root / "marked" / f"{name}.webm").write_bytes(b"x")
+    folders = (root / "input", root / "marked")
+
+    def rec_index(segs):
+        (lib / rec / "index.json").write_text(json.dumps({
+            "video": {"stem": rec, "path": str(root / "input" / f"{rec}.webm")}, "profile": {"name": "gta6"}, "every": 6.0,
+            "sheets": [{"t": 222.0, "notable": "Jason walks past a car."}],
+            "segments": [{"start_s": a, "end_s": b, "activity": k, "never_use": k == "cutscene"} for k, a, b in segs]}),
+            encoding="utf-8")
+    posted = lambda *spans: {"shorts": [{"name": "old", "status": "posted", "spans": [list(s) for s in spans]}]}
+    got, errors = {}, {}
+    with Lengths({f"{rec}.webm": 600.0, f"{cut}.webm": 180.0, f"{own}.webm": 60.0, f"{part}.webm": 180.0}):
+        rec_index([("driving", 0.0, 600.0)])
+        src, view = meme_short.source_and_index(cut, lib=lib, folders=folders, root=root)
+        s = spec(recording=cut)                                          # the clip's 100-109 s: the recording's 220-229 s
+        got["free"] = meme_short.footage_problems(s, view, {"shorts": []}, [])
+        got["on_rec"] = meme_short.footage_problems(s, view, posted([rec, 229.2, 229.4]), [])
+        got["own_name"] = meme_short.footage_problems(s, view, posted([cut, 105.0, 106.0]), [])
+        got["never"] = meme_short.footage_problems(s, view, {"shorts": []}, [{"id": "n1", "video": rec, "start_s": 229.3,
+                                                                              "end_s": 231.0, "why": ["a body"]}])
+        rec_index([("driving", 0.0, 229.8), ("cutscene", 229.8, 260.0), ("driving", 260.0, 600.0)])
+        _, labelled = meme_short.source_and_index(cut, lib=lib, folders=folders, root=root)
+        got["label"] = meme_short.footage_problems(s, labelled, {"shorts": []}, [])
+        folder = tmp / "shorts" / "cut-meme"
+        folder.mkdir(parents=True)
+        (folder / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", "spec": s, "source": str(src)}),
+                                                  encoding="utf-8")
+        locks = bank.meme_entry(folder, root)["shown"]
+        rec_index([("driving", 0.0, 600.0)])
+        _, whole = meme_short.source_and_index(rec, lib=lib, folders=folders, root=root)
+        got["reverse"] = meme_short.footage_problems(spec(recording=rec, from_s=225.0, to_s=234.0, motion_s=225.5,
+                                                          punchline_s=229.0, reaction_end_s=233.0),
+                                                     whole, posted(*locks), [])
+        own_src, own_idx = meme_short.source_and_index(own, lib=lib, folders=folders, root=root)
+        heard = meme_short.footage_file(own, lib=lib, folders=folders)
+        for name, call in (("part", lambda: meme_short.source_and_index(part, lib=lib, folders=folders, root=root)),
+                           ("post_part", lambda: bank.meme_entry(part_folder(tmp, root, part, spec), root))):
+            try:
+                call()
+                errors[name] = None
+            except (meme_short.MemeError, bank.BankError) as e:
+                errors[name] = str(e)
+    o = view.get("origin") or {}
+    return (src == root / "marked" / f"{cut}.webm" and (o.get("recording"), o.get("from_s"), o.get("pad_s")) == (rec, 120.0, 0.5)
+            and view["video"]["stem"] == cut and view["sheets"][0]["t"] == 102.0 and view["segments"][0]["end_s"] == 480.0
+            and got["free"] == [] and got["label"] and "not clean" in got["label"][0]
+            and all(any("already used" in p for p in got[k]) for k in ("on_rec", "own_name"))
+            and any("never shows n1" in p for p in got["never"])
+            and locks == [[rec, 219.5, 229.5]] and any("already used" in p for p in got["reverse"])
+            and own_src == heard == root / "marked" / f"{own}.webm" and own_idx["segments"] is None and "origin" not in own_idx
+            and all(e and "_sources.json" in e for e in errors.values())), (got, locks, o, errors)
+
+
+def part_folder(tmp, root, part, make):
+    """A meme's folder made from the saved clip `part` (meme.json with its spec and source), for posting."""
+    folder = Path(tmp) / "shorts" / "part-meme"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", "spec": make(recording=part),
+                                                          "source": str(Path(root) / "marked" / f"{part}.webm")}),
+                                              encoding="utf-8")
+    return folder
+
+
 @check
 def event_music_ducks_under_every_showing_of_a_line():
     """short_heard() of an event lists each line every time it is heard: in the cold open, at 1x, in the 0.5x replay

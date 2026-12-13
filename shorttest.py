@@ -2197,6 +2197,144 @@ def r2_8_only_a_file_in_input_is_a_recording_and_a_cut_must_name_one_plainly():
             and all(got[k][0] is None and got[k][1] is None and "_sources.json" in str(got[k][2]) for k in refused)), got
 
 
+class Lengths:
+    """A stand-in for saved_clips.duration_of over made-up files: their lengths by file name (None: can't be read)."""
+
+    def __init__(self, lengths):
+        self.lengths = lengths
+
+    def __enter__(self):
+        import saved_clips
+        self.real, saved_clips.duration_of = saved_clips.duration_of, lambda p: self.lengths.get(Path(p).name)
+        return self
+
+    def __exit__(self, *exc):
+        import saved_clips
+        saved_clips.duration_of = self.real
+
+
+def stamped(hhmmss, day="20261205"):
+    return f"Grand Theft Auto VI_{day}{hhmmss}"
+
+
+@check
+def saved_clips_are_placed_by_their_names_time_and_the_owners_line_wins():
+    """Dec 13: a saved clip in marked\\ is placed by the times in the file names (each ends when the file ended), against
+    the recordings in input: wholly inside one, a cut of it from the second it starts there, its lock checks 0.5 s wider
+    (saved_clips.NAME_ERROR_S, the names' measured error); touching none, its own footage from 0; partly overlapping, inside
+    two, a clip or a nearby recording whose length can't be read, or no time in its name: no place, and the reason says
+    to write _sources.json. A clip that is the recording of the same name (one file in both folders) is a cut from 0 with
+    no pad. The owner's _sources.json line always wins, a line naming the clip itself making it own footage. A file
+    elsewhere is never placed by its name (R2#8 stays)"""
+    import saved_clips
+    # rec 12:50-13:00, rec2 14:50-15:00 with 145800 (14:53-14:58) inside it, rec3 ends 23:00 (its length can't be read)
+    rec, rec2, rec3 = stamped("130000"), stamped("150000"), stamped("230000")
+    clips = {"inside": stamped("125200"), "own": stamped("120000"), "partial": stamped("130100"), "same": rec,
+             "two": stamped("145700"), "unread": stamped("110000"), "near_unknown": stamped("225000"),
+             "owner": stamped("130200"), "owner_self": stamped("130300"), "edge": stamped("125100"),
+             "over_edge": stamped("125101")}
+    lengths = {f"{rec}.webm": 600.0, f"{rec2}.webm": 600.0, f"{stamped('145800')}.webm": 300.0,
+               f"{clips['inside']}.webm": 60.0, f"{clips['own']}.webm": 30.0, f"{clips['partial']}.webm": 180.0,
+               f"{clips['two']}.webm": 120.0, f"{clips['near_unknown']}.webm": 30.0,      # "same": rec's own 600 s
+               f"{clips['owner']}.webm": 180.0, f"{clips['owner_self']}.webm": 180.0,
+               f"{clips['edge']}.webm": 60.3,           # starts 0.3 s before rec does: inside, within the names' error
+               f"{clips['over_edge']}.webm": 61.8}      # starts 0.8 s before it: not inside, and overlapping it
+    with tempfile.TemporaryDirectory() as tmp, Lengths(lengths):
+        root = Path(tmp) / "gta"
+        for d in ("input", "marked", "shorts/_samples"):
+            (root / d).mkdir(parents=True)
+        for name in (rec, rec2, stamped("145800"), rec3):       # rec3's length can't be read
+            (root / "input" / f"{name}.webm").write_bytes(b"x")
+        (root / "input" / "test1.webm").write_bytes(b"x")       # no time in its name: not compared
+        for name in clips.values():
+            (root / "marked" / f"{name}.webm").write_bytes(b"x")
+        (root / "marked" / "nostamp.webm").write_bytes(b"x")
+        (root / "shorts" / "_samples" / f"{clips['inside']}.webm").write_bytes(b"x")
+        (root / "marked" / "_sources.json").write_text(json.dumps({
+            f"{clips['owner']}.webm": {"recording": rec2, "from_s": 12.0},
+            f"{clips['owner_self']}.webm": {"recording": clips["owner_self"], "from_s": 0}}), encoding="utf-8")
+        got = {k: make_short.footage_place(root / "marked" / f"{v}.webm", root) for k, v in clips.items()}
+        got["nostamp"] = make_short.footage_place(root / "marked" / "nostamp.webm", root)
+        got["elsewhere"] = make_short.footage_place(f"shorts/_samples/{clips['inside']}.webm", root)
+        rel = make_short.footage_origin(f"marked/{clips['inside']}.webm", root)
+        kinds = {k: saved_clips.kind_of(p, clips.get(k, "")) for k, p in got.items()}
+    pad = saved_clips.NAME_ERROR_S
+    placed = lambda k: (got[k]["recording"], got[k]["from_s"], got[k]["pad_s"], got[k]["by"])
+    refused = ("partial", "two", "unread", "near_unknown", "nostamp", "elsewhere", "over_edge")
+    return (placed("inside") == (rec, 60.0, pad, "names") and rel == (rec, 60.0, None)
+            and placed("own") == (clips["own"], 0.0, 0.0, "names") and placed("same") == (rec, 0.0, 0.0, "names")
+            and placed("edge") == (rec, 0.0, pad, "names") and "in part" in got["over_edge"]["why"]
+            and placed("owner") == (rec2, 12.0, 0.0, "owner") and placed("owner_self") == (clips["owner_self"], 0.0, 0.0, "owner")
+            and all(got[k]["recording"] is None and got[k]["from_s"] is None and "_sources.json" in got[k]["why"]
+                    for k in refused)
+            and "in part" in got["partial"]["why"] and "more than one" in got["two"]["why"]
+            and "can't be read" in got["unread"]["why"] and rec3 in got["near_unknown"]["why"]
+            and kinds == {"inside": "cut", "own": "own", "partial": "none", "same": "cut", "two": "none", "unread": "none",
+                          "near_unknown": "none", "owner": "cut", "owner_self": "own", "edge": "cut", "over_edge": "none",
+                          "nostamp": "none", "elsewhere": "none"}), (got, kinds)
+
+
+CLIP_STEM = "Grand Theft Auto VI_20261101115500"     # a saved clip of 60 s: 11:54-11:55, inside GAME_STEM (11:50-12:00)
+CLIP = f"marked/{CLIP_STEM}.mp4"
+
+
+def clip_visuals(file, at):
+    """The default visuals of gameplay_run, the footage beat at `at` of `file` (its loop tail 1.5 s before it)."""
+    return [{"line": 1, "source": f"{file}@{at}, focus 0.5", "source_start_s": at, "seconds": 1.6, "start_s": 0.0},
+            {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 1.6},
+            {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5},
+            {"line": 7, "source": f"{file}@{at}, focus 0.5", "source_start_s": at - 1.5, "seconds": 1.5, "loop_tail": True,
+             "start_s": 34.5}]
+
+
+def clip_run(tmp, file, at, used=None):
+    """gameplay_run with the footage beat at `at` s of `file` (the recording, or the saved clip CLIP): the recording is
+    600 s by its length, driving all through its index; the clip is a copy of the tiny video, 60 s by its length."""
+    tmp = Path(tmp)
+    script = short_script()
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": file, "at": make_short.clock(at)}
+    video = tmp / "gta" / GAME
+    video.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x36:d=20:r=5", "-c:v", "libx264",
+                    "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)], check=True)
+    (tmp / "gta" / "marked").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(video, tmp / "gta" / CLIP)
+    with Lengths({f"{GAME_STEM}.mp4": 600.0, f"{CLIP_STEM}.mp4": 60.0}):
+        run = gameplay_run(tmp, segments=[("driving", 0.0, 600.0)], used=used, script=script,
+                           visuals=clip_visuals(file, at))
+        if run["out"] is not None and (run["out"] / "log.json").is_file():
+            import bank
+            run["locks"] = bank.narrated_entry(run["out"], tmp / "gta")
+    return run
+
+
+@check
+def a_saved_clip_cut_from_a_recording_is_checked_and_locked_as_that_recording():
+    """Dec 13: make_short on a saved clip that is part of a recording (by the names' times: from 240 s of it): READY when
+    its seconds are free there, recording what it showed in the recording's seconds, 0.5 s wider on each side, which is
+    what bank.py posted locks too (narrated_entry); a lock on the recording's seconds blocks it, one just past what it
+    shows too (the names may be 0.5 s off), and so does a lock under the clip's own name (written before Dec 13). And
+    the reverse: once its spans are locked, a Short of the recording itself at those seconds is NOT READY"""
+    pad = 0.5
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        good = clip_run(tmp / "good", CLIP, 10.0)
+        posted = lambda spans: {"shorts": [{"name": "old", "spans": spans, "status": "posted"}]}
+        on_rec = clip_run(tmp / "on_rec", CLIP, 10.0, used=posted([[GAME_STEM, 250.5, 251.0]]))
+        near = clip_run(tmp / "near", CLIP, 10.0, used=posted([[GAME_STEM, 251.9, 252.5]]))
+        own_name = clip_run(tmp / "own_name", CLIP, 10.0, used=posted([[CLIP_STEM, 10.5, 11.0]]))
+        mine = [e for e in (good["used"] or {}).get("shorts", []) if e["name"] == good["out"].name]
+        spans = mine[0]["spans"] if mine else []
+        reverse = clip_run(tmp / "reverse", GAME, 250.0, used=posted(spans))
+        free = clip_run(tmp / "free", GAME, 300.0, used=posted(spans))
+    want = sorted([[GAME_STEM, 248.5 - pad, 250.0 + pad], [GAME_STEM, 250.0 - pad, 251.6 + pad]])
+    return (good["ready"] and sorted(spans) == want and sorted((good.get("locks") or {}).get("shown", [])) == want
+            and all(not r["ready"] and "posted or rejected" in r["why"] for r in (on_rec, near, own_name, reverse))
+            and free["ready"]), ({k: r["why"] for k, r in (("good", good), ("on_rec", on_rec), ("near", near),
+                                                            ("own_name", own_name), ("reverse", reverse),
+                                                            ("free", free))}, spans, good.get("locks"))
+
+
 @check
 def r2_13_the_closing_shot_knows_one_recording_spelled_two_ways():
     """R2#13 (Gemini's second review, Nov 30): closing_shot compared the last shot's file with the payoff's without the
