@@ -578,6 +578,112 @@ def only_recordings_without_an_index_are_indexed_prepares_way():
             and again == [])
 
 
+# --- 4c. Saved clips (Dec 13): indexed when they are their own footage ---
+
+class Lengths:
+    """A stand-in for saved_clips.duration_of over made-up files: their lengths by file name (None: can't be read)."""
+
+    def __init__(self, lengths):
+        self.lengths = lengths
+
+    def __enter__(self):
+        import saved_clips
+        self.real, saved_clips.duration_of = saved_clips.duration_of, lambda p: self.lengths.get(Path(p).name)
+        return self
+
+    def __exit__(self, *exc):
+        import saved_clips
+        saved_clips.duration_of = self.real
+
+
+SAVED = {"own": "Grand Theft Auto VI_20261205120000", "short": "Grand Theft Auto VI_20261205110000",
+         "done": "Grand Theft Auto VI_20261205100000", "owner_self": "Grand Theft Auto VI_20261205090000",
+         "cut": "Grand Theft Auto VI_20261205125500", "part": "Grand Theft Auto VI_20261205130100"}
+SAVED_REC = "Grand Theft Auto VI_20261205130000"           # 12:50-13:00: the cut is 12:52-12:55 in it, part 12:58-13:01
+SAVED_LENGTHS = {f"{SAVED_REC}.webm": 600.0, f"{SAVED['own']}.webm": 30.0, f"{SAVED['short']}.webm": 14.9,
+                 f"{SAVED['done']}.webm": 60.0, f"{SAVED['owner_self']}.webm": 60.0, f"{SAVED['cut']}.webm": 180.0,
+                 f"{SAVED['part']}.webm": 180.0}
+
+
+def saved_clip_folders(tmp):
+    """root (input with one recording, already indexed; marked with a saved clip of each kind: its own footage, one of
+    14.9 s, one already indexed, one the owner's _sources.json line names as itself, a cut of the recording, one that
+    overlaps it in part) and the library."""
+    root, lib = Path(tmp) / "gta", Path(tmp) / "gta" / "library"
+    for d in (root / "input", root / "marked", lib):
+        d.mkdir(parents=True, exist_ok=True)
+    (root / "input" / f"{SAVED_REC}.webm").write_bytes(b"x")
+    for name in SAVED.values():
+        (root / "marked" / f"{name}.webm").write_bytes(b"x")
+    (root / "marked" / "_sources.json").write_text(json.dumps(
+        {f"{SAVED['owner_self']}.webm": {"recording": SAVED["owner_self"], "from_s": 0}}), encoding="utf-8")
+    (lib / "library.json").write_text(json.dumps({"videos": {SAVED_REC: {}, SAVED["done"]: {}}}), encoding="utf-8")
+    return root, lib
+
+
+def files_under(folder):
+    return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for p in Path(folder).rglob("*")}
+
+
+@check
+def the_dry_run_lists_every_saved_clip_and_writes_nothing():
+    """Dec 13: bank.py build --dry-run lists every saved clip in marked\\: its length, its origin (a cut of the recording
+    from its second there, its own footage, the owner's line, or none and why) and whether the build would index it (its
+    own footage of 15 s or more, not indexed yet). It writes nothing: no file under the folders is added or changed"""
+    said = []
+    with tempfile.TemporaryDirectory() as tmp, Lengths(SAVED_LENGTHS):
+        root, lib = saved_clip_folders(tmp)
+        before = files_under(tmp)
+        old, launch.probe_duration = launch.probe_duration, lambda v: 600.0
+        try:
+            bank.dry_run(input_dir=root / "input", lib_dir=lib, log=said.append)
+        finally:
+            launch.probe_duration = old
+        after = files_under(tmp)
+    text = "\n".join(said)
+    line = lambda k: next((x for x in said if SAVED[k] in x), "")
+    return (before == after and "0 new recording(s) would be indexed" in text
+            and "6 saved clip(s) in" in text and "1 cut(s) of a recording, 4 of your own footage, 1 with no origin; 2 would "
+                                                 "be indexed" in text
+            and "30.0 s  own footage; WOULD BE INDEXED" in line("own")
+            and "own footage (your _sources.json line); WOULD BE INDEXED" in line("owner_self")
+            and "not indexed: under 15 s" in line("short") and "already indexed" in line("done")
+            and f"cut of {SAVED_REC} at 120 s (+/-0.5 s)" in line("cut") and "no origin: it overlaps a recording in part"
+            in line("part") and text.endswith("Dry run: nothing was changed.")), text
+
+
+@check
+def the_build_indexes_saved_clips_of_their_own_footage_only():
+    """Dec 13: bank.py build's indexing (index_new) indexes the saved clips that are their own footage, 15 s or more and
+    not indexed yet, the way it indexes a recording (the profile, the HUD layouts, clip.py alongside), under their own
+    names: the plain one and the one the owner's line names as itself. A cut of a recording, a clip with no origin, one
+    of 14.9 s and one already indexed are not; a second build indexes nothing"""
+    asked, clips = [], []
+    with tempfile.TemporaryDirectory() as tmp, Lengths(SAVED_LENGTHS):
+        root, lib = saved_clip_folders(tmp)
+
+        def index_video(video, profile, every, library, cache_dir, log):
+            asked.append((Path(video).parent.name, Path(video).stem, profile))
+            data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
+            data["videos"][Path(video).stem] = {"video": str(video)}
+            (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
+            return {"timing_s": {"model_calls": 7}}
+        old, launch.probe_duration = launch.probe_duration, lambda v: 600.0
+        choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: {"profile": "gta6_nohud", "mode": "nohud",
+                                                                                "why": "x"}
+        try:
+            kw = {"index_video": index_video, "clip_runner": lambda v, p: clips.append(v.stem), "check": False, "log": quiet}
+            rows = bank.index_new(root / "input", lib, Path(tmp) / "bank", **kw)
+            again = bank.index_new(root / "input", lib, Path(tmp) / "bank", **kw)
+        finally:
+            launch.probe_duration, launch.choose_profile = old, choose
+    want = [SAVED["owner_self"], SAVED["own"]]
+    return (asked == [("marked", s, "gta6_nohud") for s in want] and clips == want
+            and [(r["recording"], r.get("saved_clip"), r["duration_s"]) for r in rows] == [(want[0], True, 60.0),
+                                                                                           (want[1], True, 30.0)]
+            and again == []), (asked, clips, rows, again)
+
+
 # --- 4d. The HUD's layouts (Dec 10: the big minimap) ---
 
 def reader(pictures, asked):
