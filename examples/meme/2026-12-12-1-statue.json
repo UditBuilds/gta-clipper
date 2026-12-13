@@ -1,0 +1,18 @@
+{
+ "recording": "Grand Theft Auto VI_20261209152933", "from_s": 220.18, "to_s": 244.08, "kind": "dialogue",
+ "motion_s": 220.2, "punchline_s": 238.6, "reaction_end_s": 243.58,
+ "heard": [{"from_s": 221.64, "to_s": 223.4, "text": "Hey, you're pretty good."},
+           {"from_s": 225.26, "to_s": 226.98, "text": "How long can you do this for?"},
+           {"from_s": 229.34, "to_s": 231.7, "text": "Just don't get bent out of shape, okay?"},
+           {"from_s": 237.1, "to_s": 238.6, "text": "Okay, well, yeah, congratulations! You did it! You threw me off!"},
+           {"from_s": 238.6, "to_s": 241.4, "text": "Hey! Don't touch that statue! This is our arrest!"},
+           {"from_s": 240.44, "to_s": 241.1, "text": "Ohh shit."},
+           {"from_s": 241.72, "to_s": 243.58, "text": "Wait, she's got the cops on her?"}],
+ "layout": "letterbox", "focus": [0.5, 0.5],
+ "captions": ["Committed to the bit", "Statue caught a ride", "Best statue in town"], "star": 0,
+ "title": "This human statue never breaks character",
+ "slug": "statue",
+ "what": "At night on a Capri shopping street a gold-painted human statue (a street performer) is carried on the front of Jason's truck, pinned against a lamp post, and keeps her pose while Jason and Lucia talk to her ('Hey, you're pretty good.', 'How long can you do this for?', 'Just don't get bent out of shape, okay?'); she drops off the truck (3:52-3:55), says 'Okay, well, yeah, congratulations! You did it! You threw me off!', and a cop runs up: 'Hey! Don't touch that statue! This is our arrest!' (on screen alone 3:58.6-4:00.0, pushed up by the statue's 'Ohh sh-t.' 4:00.2-4:01.2, gone by 4:01.6); Jason: 'Wait, she's got the cops on her?' (on screen 4:02.0-4:03.0)",
+ "why": "the owner's brief of 2026-12-12 asked for about 3:38.5-4:00.1, ending before the statue's 'Ohh sh-t.' if rule 7 allows. It doesn't: the cop's line stays on screen until 4:01.4-4:01.6 and Whisper never heard its second half ('This is our arrest!'), which most likely plays under the statue's 'Oh sh-t!' (heard 4:00.44-4:01.10), so a cut at 4:00.1 stops inside the punchline. Ending 0.5 s after the cop's line would land on Jason's line, so the cut runs to 0.5 s after Jason's 'Wait, she's got the cops on her?' (4:04.08, before the next line heard at 4:04.14 and with no subtitle on screen 4:03.2-4:04.4). Rule 1 caps dialogue at 24 s, so the start moves to 3:40.18, on the fast camera swing round the truck (motion from the first frame, rule 2); the first line ('Jason: Hey...') comes at 1.5 s. The statue's 'Ohh sh-t.' (audio and subtitle) is inside the cut: game-audio swears are allowed in memes, the owner's brief said to include it if rule 7 needs it. Captions are from what is seen (she keeps her pose riding the truck) and don't give away the cop's line. Letterbox: the truck, the statue and the cop are spread across the frame and the subtitles stay whole",
+ "notes": "No index for this saved clip (meme_short.py hear refused); line times from Whisper small.en on a scratch WAV of 210-245 s under heavy.py's lock (C:\\AI\\gta\\review\\2026-12-12\\hear_152933_210-245.json) plus the scout's run on 218-264 s and the game's subtitles read at 5 fps (C:\\AI\\gta\\review\\2026-12-12\\statue\\). Whisper heard the statue's line only as 'Okay. Well, yeah.' (237.10-238.22) and the cop's as 'Don't touch that statue!' (238.22/238.60-240.06); their ends here are read from the subtitles. Jason's line ends 243.24 in the scout's run and 243.58 in this one: reaction_end_s takes the later. Next lines: 'Moving forward!' at 244.14, 'God damn it!' 245.26, 'Okay b-tch!' 246.14"
+}
