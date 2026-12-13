@@ -81,5 +81,6 @@ on real data only when the owner says so. Never change, move or delete a recordi
   in `C:\AI\tools\ffmpeg` once a run and uses the faster (on Dec 1 the copy took 1.9 s to start, the installed one
   0.03 s). Nothing happens on import. run_tests.py makes the same choice for the suites.
 - One heavy job at a time (heavy.py): renders, Kokoro, Whisper, Ollama, test runs. Never work round its lock.
+- A meme's punchline is what the owner's note or the owner says it is. Never end a cut before the payoff to avoid a flag (blood, weapon wheel): include it and list the flags in the report (Dec 13).
 - Never commit recordings or other media; test fixtures stay under 5 MB in all.
 - The owner merges. Never merge a PR, never delete a branch, never force-push.

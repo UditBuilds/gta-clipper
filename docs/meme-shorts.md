@@ -218,6 +218,8 @@ Each rule is a function in `meme_short.py` that returns problems ("rule N: ...")
 refuses a spec with any. `memetest.py` has specs that must pass and specs that must fail for each one, and tiny real renders whose
 frames are measured.
 
+**The punchline is the owner's (Dec 13).** A meme's punchline is what the owner's note or the owner says it is. Never end a cut before the payoff to avoid a flag (blood, weapon wheel): include it and list the flags in the report.
+
 1. **Length** (`length_problems`): a gag (physics or a sight gag) 7-12 s; dialogue that builds to one payoff 15-24 s; never over 30 s.
 2. **First second** (`first_second_problems`): motion or an impact by 1.0 s, or the first spoken line by 0.5 s; a gag's punchline at
    0:02-0:06. The motion is declared (`motion_s`) and, since Nov 28, also **measured on the cut itself** (`measure_start`,
