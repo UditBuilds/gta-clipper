@@ -200,6 +200,15 @@ def same_path(a, b):
     return os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
 
 
+def real_path(path):
+    """path as the file system spells it (Path.resolve: a relative path, a short 8.3 name such as RUNNER~1 or a link
+    spelled out), to tell two spellings of one file apart from two files; the path as given when it can't be resolved."""
+    try:
+        return Path(path).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return Path(path)
+
+
 def lock_stem(video):
     """The file stem a lock's video names: "X", "X.webm" and "input\\X.webm" are all X."""
     p = Path(str(video).replace("\\", "/"))
@@ -211,7 +220,8 @@ def known_files(root, lib_dir=None, held_out=None):
     "where", "start", "end", "length"}] of the videos in root's input, marked, import-unsure and heldout folders whose
     name has a PS5 time and whose length ffprobe reads (duration_of), and of every recording in lib_dir's library.json
     (default root\\library) whose file is in none of them any more (it left input), by its index's full_duration_s (else
-    library.json's duration_s). unread: [{"file", "stem", "why"}] of the files with no time in their name, a length that
+    library.json's duration_s); the paths are compared as the file system spells them, and a saved clip's own entry
+    while a clip of its name is in marked is that clip (Dec 14 b: a clip was listed twice). unread: [{"file", "stem", "why"}] of the files with no time in their name, a length that
     can't be read, or held out (index.OFF_LIMITS, or held_out: never opened, so never probed). Nothing is guessed: a lock
     on an unread file stays under its own name only."""
     import index
@@ -242,10 +252,15 @@ def known_files(root, lib_dir=None, held_out=None):
     if lib is None:
         unread.append({"file": str(lib_file), "stem": None, "why": "can't be read, so the recordings that left input "
                                                                    "aren't known"})
+    real_here = {os.path.normcase(str(real_path(p))) for p in here}
+    in_marked = {p.stem for p in here if p.parent.name.lower() == "marked"}
     for stem, v in sorted(((lib or {}).get("videos") or {}).items()):
         path = v.get("video") if isinstance(v, dict) else None
-        if not path or any(same_path(path, p) for p in here) or stamp_of(stem) is None:
-            continue                       # still in a folder above (read there), or not a PS5 recording (test1)
+        if (not path or stamp_of(stem) is None or any(same_path(path, p) for p in here)
+                or os.path.normcase(str(real_path(path))) in real_here
+                or saved_clip_entry(v) and stem in in_marked):
+            continue                       # still in a folder above (read there, however its path is spelled: Dec 14 b,
+                                           # a saved clip was listed twice), or not a PS5 recording (test1)
         idx = index.read_json(lib_dir / str(v.get("index") or f"{stem}/index.json")) or {}
         length = (real_length((idx.get("video") or {}).get("full_duration_s"))
                   or real_length((idx.get("video") or {}).get("duration_s")) or real_length(v.get("duration_s")))
