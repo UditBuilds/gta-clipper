@@ -969,8 +969,12 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                    or (v == path.stem != stem and float(s["start_s"]) < y and x < float(s["end_s"]))]
             if hit:
                 not_ready.append(f"{where} shows posted or rejected footage ({hit[0][0]:.1f}-{hit[0][1]:.1f} s)")
+            # ...and under a cut's own name at its own seconds (Gemini #11, Dec 14): a cut a _sources.json places
+            # outside marked has no time in its name, so the never-shown list can't be matched on it by time
             for n in never:
-                if n.get("video") == stem and a - pad < n["end_s"] and n["start_s"] < b + pad:
+                if ((n.get("video") == stem and a - pad < n["end_s"] and n["start_s"] < b + pad)
+                        or (n.get("video") == path.stem != stem and float(s["start_s"]) < n["end_s"]
+                            and n["start_s"] < float(s["end_s"]))):
                     not_ready.append(f"{where}: the bank never shows {n.get('id')}: {'; '.join(n.get('why', []))}")
         # The game the safety question is asked about: the recording's (a cut's own name has no "VI_": it was asked as
         # GTA V, GR#11); a cut whose recording isn't known is the owner's GTA 6 footage, all of it since Nov 19

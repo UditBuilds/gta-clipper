@@ -2480,10 +2480,11 @@ def lock_spans_are_moved_by_the_names_times_onto_every_file_of_that_gameplay():
 def gemini_11_a_cuts_approval_flag_uses_its_pad_and_its_own_names_never_shown_moments_count():
     """Dec 14 (Gemini #11): make_short checks a cut's index labels its pad wider on each side (0.5 s), but looked for
     the APPROVED flag in its exact seconds only, so a cutscene label the owner's approval let through inside that pad
-    got no flag. The flag uses the same pad now. And a moment the bank never shows, written under the saved clip's own
-    name, blocks a Short of the clip as a cut (the never-shown list is matched by gameplay time since step 1). Not
-    changed: a lock under the clip's own name is matched at the clip's own seconds, with no pad, as those seconds are
-    the clip's own (no name error in them)"""
+    got no flag. The flag uses the same pad now. And a moment the bank never shows, written under a cut's own name,
+    blocks a Short of the cut: a saved clip's (matched by gameplay time since step 1) and a cut elsewhere that the
+    owner's _sources.json places (shorts\\_samples: no time in its name, so only its own name can match it). Not
+    changed: a lock or never-shown moment under the cut's own name is matched at the cut's own seconds, with no pad, as
+    those seconds are the cut's own (no name error in them)"""
     segs = [("driving", 0.0, 252.2), ("cutscene", 252.2, 260.0), ("driving", 260.0, 600.0)]   # the recording's seconds
     ok = [{"file": CLIP, "from_s": 11.0, "to_s": 20.0, "why": "the crash cam, not a cutscene: I watched it"}]
     with tempfile.TemporaryDirectory() as tmp:
@@ -2492,9 +2493,17 @@ def gemini_11_a_cuts_approval_flag_uses_its_pad_and_its_own_names_never_shown_mo
         bare = clip_run(tmp / "bare", CLIP, 10.0, segments=segs)
         never = clip_run(tmp / "never", CLIP, 10.0, never=[{"id": "n2", "video": CLIP_STEM, "start_s": 10.5,
                                                             "end_s": 11.0, "why": ["a body"]}])
+        samples = tmp / "sample" / "gta" / "shorts" / "_samples"
+        samples.mkdir(parents=True)
+        (samples / "_sources.json").write_text(json.dumps({"sample.mp4": {"recording": GAME_STEM, "from_s": 240.0}}),
+                                               encoding="utf-8")
+        sample = clip_run(tmp / "sample", "shorts/_samples/sample.mp4", 10.0, clip="shorts/_samples/sample.mp4",
+                          never=[{"id": "n3", "video": "sample", "start_s": 10.5, "end_s": 11.0, "why": ["a body"]}])
+    runs = (("approved", approved), ("bare", bare), ("never", never), ("sample", sample))
     return (approved["ready"] and "APPROVED" in approved["why"] and not bare["ready"] and "not clean" in bare["why"]
-            and not never["ready"] and "never shows n2" in never["why"]), (
-        {k: (r["ready"], r["why"][:600]) for k, r in (("approved", approved), ("bare", bare), ("never", never))})
+            and not never["ready"] and "never shows n2" in never["why"]
+            and not sample["ready"] and "never shows n3" in sample["why"]), (
+        {k: (r["ready"], r["why"][:600]) for k, r in runs})
 
 
 @check
