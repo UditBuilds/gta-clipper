@@ -20,6 +20,9 @@ and (Dec 14) every recording in `library.json` whose file has left `input` (by i
 - (Dec 14) overlapping a dated file in `import-unsure` or `heldout`, or within 4 hours before one whose length isn't
   read (a held-out file is never opened): **no origin**, with the reason.
 
+A saved clip's own index is never a recording that left `input` (Dec 14: after the first real build, 32 clips became
+cuts of themselves; `saved_clips.saved_clip_entry`: an entry whose file is in a marked folder, or `"saved_clip": true`).
+
 `_sources.json` is read with or without a byte-order mark, and a file's line is found whatever the case of its name
 (Dec 14).
 
