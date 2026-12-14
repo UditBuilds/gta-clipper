@@ -2347,6 +2347,44 @@ def a_saved_clips_library_entry_is_never_a_recording_that_left_input():
     return got == [(GONE_STEM, 600.0)], got
 
 
+@check
+def the_lock_files_list_a_saved_clip_once_however_its_path_is_spelled():
+    """Dec 14 b (found by GitHub's run of the check above's bank twin): saved_clips.known_files lists every file a lock
+    can be moved onto: the folders' videos, and the recordings in library.json whose file is in none of them. A saved
+    clip's own entry holds the path index.py resolved (C:\\Users\\runneradmin\\...), and the folders were read under
+    root as given (C:\\Users\\RUNNER~1\\...; here a relative root), so the two spellings didn't match and the clip was
+    listed twice: from marked, and as a file that left. It is listed once now (the paths compared as the file system
+    spells them), and so is a clip whose entry names a marked folder elsewhere (its own entry, its clip still in marked);
+    a lock on it moves onto nothing. A recording that has left input is still listed from library.json"""
+    import os
+    import saved_clips
+    clip, moved = stamped("120000"), stamped("110000")
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{clip}.webm": 60.0, f"{moved}.webm": 60.0}):
+        root, lib = Path(tmp) / "gta", Path(tmp) / "gta" / "library"
+        for d in ("input", "marked"):
+            (root / d).mkdir(parents=True)
+        for name in (clip, moved):
+            (root / "marked" / f"{name}.webm").write_bytes(b"x")
+        gone_library(lib, root)                                      # GONE_STEM: 600 s, its file gone from input
+        data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
+        data["videos"].update({
+            clip: {"video": str((root / "marked" / f"{clip}.webm").resolve()), "duration_s": 60.0,   # as index.py
+                   "index": f"{clip}\\index.json"},                                                   # writes it
+            moved: {"video": str(Path(tmp) / "old" / "marked" / f"{moved}.webm"), "duration_s": 60.0,
+                    "index": f"{moved}\\index.json"}})
+        (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
+        cwd = os.getcwd()
+        os.chdir(tmp)
+        try:
+            files, unread = saved_clips.known_files(Path("gta"), Path("gta") / "library", held_out=())
+            spread, _ = saved_clips.by_time([[clip, 10.0, 20.0], [moved, 10.0, 20.0]], files)
+        finally:
+            os.chdir(cwd)
+    where = sorted(f["where"].split(" (")[0] for f in files)
+    return (where == sorted([f"marked\\{clip}.webm", f"marked\\{moved}.webm", f"library: {GONE_STEM}"])
+            and spread == [] and unread == []), (where, spread, unread)
+
+
 CLIP_STEM = "Grand Theft Auto VI_20261101115500"     # a saved clip of 60 s: 11:54-11:55, inside GAME_STEM (11:50-12:00)
 CLIP = f"marked/{CLIP_STEM}.mp4"
 GONE_STEM = "Grand Theft Auto VI_20261101113000"     # a recording of 600 s (11:20-11:30) that has left input: in
