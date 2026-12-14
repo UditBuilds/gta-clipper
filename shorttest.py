@@ -2351,13 +2351,16 @@ def clip_visuals(file, at):
              "start_s": 34.5}]
 
 
-def clip_run(tmp, file, at, used=None, clip=CLIP, gone=False, never=()):
+def clip_run(tmp, file, at, used=None, clip=CLIP, gone=False, never=(), segments=None, approved=None):
     """gameplay_run with the footage beat at `at` s of `file` (the recording, or the saved clip CLIP): the recording is
     600 s by its length, driving all through its index; the clip (`clip`) is a copy of the tiny video, 60 s by its
-    length. gone: library.json lists GONE_STEM, a recording that has left input (Dec 14). never: the bank's never_used."""
+    length. gone: library.json lists GONE_STEM, a recording that has left input (Dec 14). never: the bank's never_used.
+    segments: the recording's index (default driving all through); approved: the script's "approved" list."""
     tmp = Path(tmp)
     script = short_script()
     script["lines"][0]["beats"][0] = {"beat": "full", "file": file, "at": make_short.clock(at)}
+    if approved is not None:
+        script["approved"] = approved
     video = tmp / "gta" / GAME
     video.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x36:d=20:r=5", "-c:v", "libx264",
@@ -2367,7 +2370,7 @@ def clip_run(tmp, file, at, used=None, clip=CLIP, gone=False, never=()):
     if gone:
         gone_library(tmp / "library", tmp / "gta")
     with Lengths({f"{GAME_STEM}.mp4": 600.0, f"{CLIP_STEM}.mp4": 60.0, f"{CLIP2_STEM}.mp4": 60.0}):
-        run = gameplay_run(tmp, segments=[("driving", 0.0, 600.0)], used=used, script=script,
+        run = gameplay_run(tmp, segments=segments or [("driving", 0.0, 600.0)], used=used, script=script,
                            visuals=clip_visuals(file, at), never=never)
         if run["out"] is not None and (run["out"] / "log.json").is_file():
             import bank
@@ -2471,6 +2474,45 @@ def lock_spans_are_moved_by_the_names_times_onto_every_file_of_that_gameplay():
             and any("can't be read" in w for k, w in why.items() if "170000" in k)
             and any("held out" in w for k, w in why.items() if "180000" in k)
             and not any(f["stem"] == stamped("180000") for f in files)), (got, unread)
+
+
+@check
+def gemini_11_a_cuts_approval_flag_uses_its_pad_and_its_own_names_never_shown_moments_count():
+    """Dec 14 (Gemini #11): make_short checks a cut's index labels its pad wider on each side (0.5 s), but looked for
+    the APPROVED flag in its exact seconds only, so a cutscene label the owner's approval let through inside that pad
+    got no flag. The flag uses the same pad now. And a moment the bank never shows, written under the saved clip's own
+    name, blocks a Short of the clip as a cut (the never-shown list is matched by gameplay time since step 1). Not
+    changed: a lock under the clip's own name is matched at the clip's own seconds, with no pad, as those seconds are
+    the clip's own (no name error in them)"""
+    segs = [("driving", 0.0, 252.2), ("cutscene", 252.2, 260.0), ("driving", 260.0, 600.0)]   # the recording's seconds
+    ok = [{"file": CLIP, "from_s": 11.0, "to_s": 20.0, "why": "the crash cam, not a cutscene: I watched it"}]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        approved = clip_run(tmp / "approved", CLIP, 10.0, segments=segs, approved=ok)    # the clip's 10-11.6 s
+        bare = clip_run(tmp / "bare", CLIP, 10.0, segments=segs)
+        never = clip_run(tmp / "never", CLIP, 10.0, never=[{"id": "n2", "video": CLIP_STEM, "start_s": 10.5,
+                                                            "end_s": 11.0, "why": ["a body"]}])
+    return (approved["ready"] and "APPROVED" in approved["why"] and not bare["ready"] and "not clean" in bare["why"]
+            and not never["ready"] and "never shows n2" in never["why"]), (
+        {k: (r["ready"], r["why"][:600]) for k, r in (("approved", approved), ("bare", bare), ("never", never))})
+
+
+@check
+def gemini_14_sources_json_with_a_bom_or_another_case_is_read():
+    """Dec 14 (Gemini #14): _sources.json is read as UTF-8 with or without a byte-order mark (Notepad writes one; json
+    refused it, so every clip it listed had no place), and a file's line is found whatever the case of its name (Windows
+    file names: "grand theft auto vi_...WEBM" is the same file)"""
+    rec, clip = stamped("130000"), stamped("125500")
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{rec}.webm": 600.0, f"{clip}.webm": 180.0}):
+        root = Path(tmp) / "gta"
+        for d in ("input", "marked"):
+            (root / d).mkdir(parents=True)
+        (root / "input" / f"{rec}.webm").write_bytes(b"x")
+        (root / "marked" / f"{clip}.webm").write_bytes(b"x")
+        line = {f"{clip}.webm".lower().replace(".webm", ".WEBM"): {"recording": rec, "from_s": 100.0}}
+        (root / "marked" / "_sources.json").write_bytes(b"\xef\xbb\xbf" + json.dumps(line).encode("utf-8"))
+        got = make_short.footage_place(root / "marked" / f"{clip}.webm", root)
+    return (got["recording"], got["from_s"], got["by"], got["why"]) == (rec, 100.0, "owner", None), got
 
 
 @check

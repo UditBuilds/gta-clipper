@@ -697,6 +697,32 @@ def footage_origin(f, root=GTA_ROOT):
     return place["recording"], place["from_s"], place["why"]
 
 
+def sources_line(side, name):
+    """The line of a _sources.json (side) for the file called name, or None. Read as UTF-8 with or without a byte-order
+    mark (Notepad writes one), and the file's name matched whatever its case, as Windows does (Gemini #14, Dec 14).
+    FileNotFoundError when there is no such file; ValueError when it isn't JSON, or holds two different lines for the
+    name; AttributeError when it isn't a {file: line} object."""
+    data = json.loads(Path(side).read_text(encoding="utf-8-sig"))
+    if name in data:
+        return data[name]
+    lines = [v for k, v in data.items() if isinstance(k, str) and os.path.normcase(k) == os.path.normcase(name)]
+    if len({json.dumps(v, sort_keys=True) for v in lines}) > 1:
+        raise ValueError(f"two lines for {name} (its name in other cases)")
+    return lines[0] if lines else None
+
+
+def listed_in_sources(f):
+    """Whether the _sources.json beside a file has a line for it (Gemini #6, Dec 14: a cut outside marked that the
+    owner placed is placed wherever it is). One that can't be read counts as listed, so footage_place says why."""
+    p = Path(str(f))
+    try:
+        return sources_line(p.parent / CUT_SOURCES, p.name) is not None
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
 def footage_place(f, root=GTA_ROOT):
     """Where a footage file's seconds are: {"recording" (stem), "from_s", "pad_s", "by", "why", "duration_s"}. Until
     Nov 30 a cut (shorts\\_samples\\heat-zoom\\hud_stars_go.mp4) was checked under its own name, which no lock names, so
@@ -721,7 +747,7 @@ def footage_place(f, root=GTA_ROOT):
     how = (f"add it to {side} as {{\"{p.name}\": {{\"recording\": \"<the recording's file name in input, no folder>\", "
            "\"from_s\": <the recording's second where the cut starts>}}")
     try:
-        listed = json.loads(side.read_text(encoding="utf-8")).get(p.name)
+        listed = sources_line(side, p.name)
     except FileNotFoundError:
         listed = None
     except (OSError, ValueError, AttributeError) as e:
@@ -932,8 +958,9 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                                  f"screen is in it or within {footage_short.GUARD_S:g} s"
                                  + ("; your approval lets only the cutscene and phone labels through, inside its seconds "
                                     "only (" + "; ".join(approval_line(x) for _, _, x in mine) + ")" if mine else ""))
-            elif view is not idx and not footage_short.clean(idx, a, b):
-                g = footage_short.GUARD_S
+            elif view is not idx and not footage_short.clean(idx, a - pad, b + pad):
+                # the same pad as the clean check (Gemini #11, Dec 14): a label let through inside the pad is flagged too
+                g = footage_short.GUARD_S + pad
                 flags.append(f"APPROVED: {where} has the index's cutscene or phone label in it or within {g:g} s, let "
                              "through by your approval: "
                              + "; ".join(approval_line(x) for lo, hi, x in mine if lo < b + g and a - g < hi))

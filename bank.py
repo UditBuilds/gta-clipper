@@ -1487,7 +1487,10 @@ def saved_clip_place(data, rec, root=None):
     same = lambda a, b: os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
     src = data.get("source") if isinstance(data, dict) else None
     if src:
-        clip = Path(src) if same(Path(src).parent, marked) else None
+        # A relative source is root's (Gemini #6, Dec 14); a cut elsewhere that the owner's _sources.json lists is
+        # placed too
+        p = Path(src) if Path(src).is_absolute() else root / src
+        clip = p if same(p.parent, marked) or make_short.listed_in_sources(p) else None
     else:
         clip = next((marked / f"{rec}{ext}" for ext in VIDEO_SUFFIXES if (marked / f"{rec}{ext}").is_file()), None)
     return make_short.footage_place(clip, root) if clip is not None else None

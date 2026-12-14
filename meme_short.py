@@ -1193,14 +1193,16 @@ def source_and_index(stem, source=None, lib=None, folders=RECORDINGS_IN, root=No
             raise MemeError(f"no index for {stem} and no file {stem}.webm in " + " or ".join(str(d) for d in folders))
         source = found[0]
     own = idx if idx and Path(idx["video"]["path"]).resolve() == Path(source).resolve() else None
-    in_marked = Path(source).resolve().parent == (root / "marked").resolve()
-    if own is not None and not in_marked:
+    # A saved clip in marked, or a cut elsewhere that the owner's _sources.json lists (Gemini #6, Dec 14), is placed
+    placed = (Path(source).resolve().parent == (root / "marked").resolve()
+              or make_short.listed_in_sources(Path(source)))
+    if own is not None and not placed:
         return Path(source), own
     if not Path(source).is_file():
         raise MemeError(f"no file {source}")
     bare = {"video": {"stem": stem, "path": str(source)}, "profile": {"name": "gta6" if "VI_" in stem else "gta5"},
             "sheets": [], "segments": None, "every": 6.0}
-    if not in_marked:
+    if not placed:
         return Path(source), bare
     # A saved clip is placed before any index is used (Dec 14, Gemini #2): its own index (bank.py build's, made when it
     # was its own footage) only while it is its own footage; a clip that has become a cut since gets its recording's

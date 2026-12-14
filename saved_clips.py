@@ -40,7 +40,8 @@ def times():
 
 def duration_of(path):
     """A video's length in seconds (ffprobe's format duration, as launch.probe_duration reads it), or None when it
-    can't be read or is 0. Kept in memory by path, size and modified time, so a run probes each file once."""
+    can't be read or is no finite length above 0 (Gemini #10, Dec 14: "inf" was taken as a length). Kept in memory by
+    path, size and modified time, so a run probes each file once."""
     path = Path(path)
     try:
         st = path.stat()
@@ -50,11 +51,7 @@ def duration_of(path):
     if key not in _lengths:
         done = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
                               capture_output=True, text=True)
-        try:
-            seconds = float(done.stdout.strip())
-        except ValueError:
-            seconds = None
-        _lengths[key] = seconds if seconds is not None and seconds > 0 else None
+        _lengths[key] = real_length(done.stdout.strip())
     return _lengths[key]
 
 

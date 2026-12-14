@@ -94,9 +94,13 @@ class Paths:
 # --- Times ---
 
 def stamp_of(name):
-    """The time in a PS5 file name (..._YYYYMMDDHHMMSS), or None."""
+    """The time in a PS5 file name (..._YYYYMMDDHHMMSS), or None: also when the 14 digits are no real date and time
+    (Gemini #10, Dec 14: _20261399250000 raised ValueError and ended the run; import_ps5.stamp_of says None too)."""
     m = STAMP.search(Path(name).stem if Path(name).suffix.lower() in VIDEO_EXTS else str(name))
-    return datetime.strptime(m.group(1), "%Y%m%d%H%M%S") if m else None
+    try:
+        return datetime.strptime(m.group(1), "%Y%m%d%H%M%S") if m else None
+    except ValueError:
+        return None
 
 
 def span_of(name, duration):
