@@ -578,6 +578,112 @@ def only_recordings_without_an_index_are_indexed_prepares_way():
             and again == [])
 
 
+# --- 4c. Saved clips (Dec 13): indexed when they are their own footage ---
+
+class Lengths:
+    """A stand-in for saved_clips.duration_of over made-up files: their lengths by file name (None: can't be read)."""
+
+    def __init__(self, lengths):
+        self.lengths = lengths
+
+    def __enter__(self):
+        import saved_clips
+        self.real, saved_clips.duration_of = saved_clips.duration_of, lambda p: self.lengths.get(Path(p).name)
+        return self
+
+    def __exit__(self, *exc):
+        import saved_clips
+        saved_clips.duration_of = self.real
+
+
+SAVED = {"own": "Grand Theft Auto VI_20261205120000", "short": "Grand Theft Auto VI_20261205110000",
+         "done": "Grand Theft Auto VI_20261205100000", "owner_self": "Grand Theft Auto VI_20261205090000",
+         "cut": "Grand Theft Auto VI_20261205125500", "part": "Grand Theft Auto VI_20261205130100"}
+SAVED_REC = "Grand Theft Auto VI_20261205130000"           # 12:50-13:00: the cut is 12:52-12:55 in it, part 12:58-13:01
+SAVED_LENGTHS = {f"{SAVED_REC}.webm": 600.0, f"{SAVED['own']}.webm": 30.0, f"{SAVED['short']}.webm": 14.9,
+                 f"{SAVED['done']}.webm": 60.0, f"{SAVED['owner_self']}.webm": 60.0, f"{SAVED['cut']}.webm": 180.0,
+                 f"{SAVED['part']}.webm": 180.0}
+
+
+def saved_clip_folders(tmp):
+    """root (input with one recording, already indexed; marked with a saved clip of each kind: its own footage, one of
+    14.9 s, one already indexed, one the owner's _sources.json line names as itself, a cut of the recording, one that
+    overlaps it in part) and the library."""
+    root, lib = Path(tmp) / "gta", Path(tmp) / "gta" / "library"
+    for d in (root / "input", root / "marked", lib):
+        d.mkdir(parents=True, exist_ok=True)
+    (root / "input" / f"{SAVED_REC}.webm").write_bytes(b"x")
+    for name in SAVED.values():
+        (root / "marked" / f"{name}.webm").write_bytes(b"x")
+    (root / "marked" / "_sources.json").write_text(json.dumps(
+        {f"{SAVED['owner_self']}.webm": {"recording": SAVED["owner_self"], "from_s": 0}}), encoding="utf-8")
+    (lib / "library.json").write_text(json.dumps({"videos": {SAVED_REC: {}, SAVED["done"]: {}}}), encoding="utf-8")
+    return root, lib
+
+
+def files_under(folder):
+    return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for p in Path(folder).rglob("*")}
+
+
+@check
+def the_dry_run_lists_every_saved_clip_and_writes_nothing():
+    """Dec 13: bank.py build --dry-run lists every saved clip in marked\\: its length, its origin (a cut of the recording
+    from its second there, its own footage, the owner's line, or none and why) and whether the build would index it (its
+    own footage of 15 s or more, not indexed yet). It writes nothing: no file under the folders is added or changed"""
+    said = []
+    with tempfile.TemporaryDirectory() as tmp, Lengths(SAVED_LENGTHS):
+        root, lib = saved_clip_folders(tmp)
+        before = files_under(tmp)
+        old, launch.probe_duration = launch.probe_duration, lambda v: 600.0
+        try:
+            bank.dry_run(input_dir=root / "input", lib_dir=lib, log=said.append)
+        finally:
+            launch.probe_duration = old
+        after = files_under(tmp)
+    text = "\n".join(said)
+    line = lambda k: next((x for x in said if SAVED[k] in x), "")
+    return (before == after and "0 new recording(s) would be indexed" in text
+            and "6 saved clip(s) in" in text and "1 cut(s) of a recording, 4 of your own footage, 1 with no origin; 2 would "
+                                                 "be indexed" in text
+            and "30.0 s  own footage; WOULD BE INDEXED" in line("own")
+            and "own footage (your _sources.json line); WOULD BE INDEXED" in line("owner_self")
+            and "not indexed: under 15 s" in line("short") and "already indexed" in line("done")
+            and f"cut of {SAVED_REC} at 120 s (+/-0.5 s)" in line("cut") and "no origin: it overlaps a recording in part"
+            in line("part") and text.endswith("Dry run: nothing was changed.")), text
+
+
+@check
+def the_build_indexes_saved_clips_of_their_own_footage_only():
+    """Dec 13: bank.py build's indexing (index_new) indexes the saved clips that are their own footage, 15 s or more and
+    not indexed yet, the way it indexes a recording (the profile, the HUD layouts, clip.py alongside), under their own
+    names: the plain one and the one the owner's line names as itself. A cut of a recording, a clip with no origin, one
+    of 14.9 s and one already indexed are not; a second build indexes nothing"""
+    asked, clips = [], []
+    with tempfile.TemporaryDirectory() as tmp, Lengths(SAVED_LENGTHS):
+        root, lib = saved_clip_folders(tmp)
+
+        def index_video(video, profile, every, library, cache_dir, log):
+            asked.append((Path(video).parent.name, Path(video).stem, profile))
+            data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
+            data["videos"][Path(video).stem] = {"video": str(video)}
+            (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
+            return {"timing_s": {"model_calls": 7}}
+        old, launch.probe_duration = launch.probe_duration, lambda v: 600.0
+        choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: {"profile": "gta6_nohud", "mode": "nohud",
+                                                                                "why": "x"}
+        try:
+            kw = {"index_video": index_video, "clip_runner": lambda v, p: clips.append(v.stem), "check": False, "log": quiet}
+            rows = bank.index_new(root / "input", lib, Path(tmp) / "bank", **kw)
+            again = bank.index_new(root / "input", lib, Path(tmp) / "bank", **kw)
+        finally:
+            launch.probe_duration, launch.choose_profile = old, choose
+    want = [SAVED["owner_self"], SAVED["own"]]
+    return (asked == [("marked", s, "gta6_nohud") for s in want] and clips == want
+            and [(r["recording"], r.get("saved_clip"), r["duration_s"]) for r in rows] == [(want[0], True, 60.0),
+                                                                                           (want[1], True, 30.0)]
+            and again == []), (asked, clips, rows, again)
+
+
 # --- 4d. The HUD's layouts (Dec 10: the big minimap) ---
 
 def reader(pictures, asked):
@@ -1211,6 +1317,144 @@ def marking_a_moment_rejected_takes_only_that_moment_out():
             and ms[1]["id"] in offered and used["shorts"] == [{"name": "s", "spans": [["z", 1.0, 2.0]], "status": "posted"}]
             and used["rejected"][0]["why"] == "dull" and ("GTA_20261119120000", ms[0]["start_s"], ms[0]["end_s"]) in launch_spans(used)
             and copies and len(still) == 1)
+
+
+class Lengths:
+    """A stand-in for saved_clips.duration_of over made-up files: their lengths by file name (None: can't be read)."""
+
+    def __init__(self, lengths):
+        self.lengths = lengths
+
+    def __enter__(self):
+        import saved_clips
+        self.real, saved_clips.duration_of = saved_clips.duration_of, lambda p: self.lengths.get(Path(p).name)
+        return self
+
+    def __exit__(self, *exc):
+        import saved_clips
+        saved_clips.duration_of = self.real
+
+
+BY_TIME_REC, BY_TIME_CLIP = "Grand Theft Auto VI_20261205130000", "Grand Theft Auto VI_20261205125500"  # 12:50-13:00,
+BY_TIME_LENGTHS = {f"{BY_TIME_REC}.webm": 600.0, f"{BY_TIME_CLIP}.webm": 180.0}                         # 12:52-12:55
+
+
+def by_time_root(tmp, used):
+    """tmp as C:\\AI\\gta: a recording in input, a saved clip of it in marked (from 120 s), _used_footage.json."""
+    root = Path(tmp)
+    for d in ("input", "marked", "shorts"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+    (root / "input" / f"{BY_TIME_REC}.webm").write_bytes(b"x")
+    (root / "marked" / f"{BY_TIME_CLIP}.webm").write_bytes(b"x")
+    (root / "shorts" / footage_short.USED_FOOTAGE).write_text(json.dumps(used), encoding="utf-8")
+    return root / "shorts"
+
+
+@check
+def bank_statuses_match_locks_by_gameplay_time():
+    """Dec 14 (Gemini #3): the bank's statuses (status_spans, which the page, the picker's candidates and refresh read)
+    match a lock by gameplay time: a moment of the recording whose seconds were posted, rendered or rejected under a
+    saved clip's own name (the clip's 105-106 s are the recording's 225-226 s) has that status, and a moment elsewhere
+    stays new"""
+    used = {"shorts": [{"name": "p", "status": "posted", "spans": [[BY_TIME_CLIP, 105.0, 106.0]]},
+                       {"name": "r", "status": "rendered", "spans": [[BY_TIME_CLIP, 135.0, 136.0]]}],
+            "rejected": [{"id": "x", "spans": [[BY_TIME_CLIP, 160.0, 162.0]]}]}
+    with tempfile.TemporaryDirectory() as tmp, Lengths(BY_TIME_LENGTHS):
+        spans = bank.status_spans(by_time_root(tmp, used))
+    at = lambda a, b: bank.status_of({"video": BY_TIME_REC, "start_s": a, "end_s": b}, spans)[0]
+    got = {"posted": at(224.0, 227.0), "rendered": at(254.0, 257.0), "rejected": at(280.0, 282.0), "new": at(400.0, 403.0)}
+    return got == {"posted": "posted", "rendered": "rendered", "rejected": "rejected", "new": "new"}, got
+
+
+@check
+def translated_locks_are_never_written_to_used_footage():
+    """Dec 14: the lock checks read _used_footage.json with every span also moved by gameplay time onto the other files
+    (footage_short.locks); that view is never written. Every writer (save_used, set_status: a render and bank.py posted;
+    bank.py rejected; bank.py migrate) reads the raw file and writes back exactly what was there plus its own change, and
+    write_used refuses the view itself"""
+    raw = {"shorts": [{"name": "p", "status": "posted", "spans": [[BY_TIME_CLIP, 105.0, 106.0]]}],
+           "rejected": [{"id": "x", "spans": [[BY_TIME_REC, 300.0, 302.0]]}]}
+    with tempfile.TemporaryDirectory() as tmp, Lengths(BY_TIME_LENGTHS):
+        shorts = by_time_root(tmp, raw)
+        bdir = Path(tmp) / "bank"
+        index.write_json(bdir / bank.BANK_FILE, {"moments": [{"id": "m9", "video": BY_TIME_REC, "start_s": 500.0,
+                                                              "end_s": 506.0, "label": {"name": "crash"}}]})
+        view = footage_short.locks(shorts)
+        footage_short.save_used(shorts, "new", [[BY_TIME_REC, 1.0, 2.0]], "rendered")
+        footage_short.set_status(shorts, "post", [[BY_TIME_REC, 3.0, 4.0]], "posted", posted="2026-12-14")
+        real = bank.refresh, bank.write          # the bank's own page and statuses are not the point here
+        bank.refresh, bank.write = (lambda b, shorts_dir=None: b), (lambda *a, **k: None)
+        try:
+            bank.mark_rejected("m9", "dull", shorts, bdir, quiet)
+        finally:
+            bank.refresh, bank.write = real
+        file_ = json.loads((shorts / footage_short.USED_FOOTAGE).read_text(encoding="utf-8"))
+        try:
+            footage_short.write_used(shorts, view)
+            refused = False
+        except index.StateError:
+            refused = True
+        after = (shorts / footage_short.USED_FOOTAGE).read_bytes()
+        unchanged = json.loads(after) == file_
+    want = {"shorts": raw["shorts"] + [{"name": "new", "spans": [[BY_TIME_REC, 1.0, 2.0]], "status": "rendered"},
+                                       {"name": "post", "spans": [[BY_TIME_REC, 3.0, 4.0]], "status": "posted",
+                                        "posted": "2026-12-14"}],
+            "rejected": raw["rejected"]}
+    rej = file_.get("rejected", [])
+    moved = [s for e in view["shorts"] for s in e["spans"] if s[0] == BY_TIME_REC]
+    return (moved == [[BY_TIME_REC, 224.5, 226.5]] and file_["shorts"] == want["shorts"] and len(rej) == 2
+            and rej[0] == raw["rejected"][0] and rej[1]["spans"] == [[BY_TIME_REC, 500.0, 506.0]]
+            and refused and unchanged), (view, file_)
+
+
+@check
+def a_saved_clip_indexed_as_its_own_footage_that_is_now_a_cut_gives_no_second_copy():
+    """Dec 14 (Gemini #3, part 2): bank.py build indexed a saved clip of its own footage under its own name; once its
+    recording is in input (or the owner's _sources.json places it), it is a cut, and its own index would give the bank,
+    the meme finder and the library a second copy of the recording's moments. bank.load_recs, meme_short.gta6_indexes
+    and library.load_library leave such an index out (and one with no place now); a clip still of its own footage keeps
+    its index"""
+    import meme_short
+    rec, cut, own = BY_TIME_REC, BY_TIME_CLIP, "Grand Theft Auto VI_20261205120000"      # own: 11:59-12:00
+    with tempfile.TemporaryDirectory() as tmp, Lengths(dict(BY_TIME_LENGTHS, **{f"{own}.webm": 60.0})):
+        lib, shorts, bdir = bank_of(tmp, {rec: crash_at(102), cut: crash_at(102), own: crash_at(30)})
+        for stem, folder in ((rec, "input"), (cut, "marked"), (own, "marked")):
+            (Path(tmp) / folder).mkdir(exist_ok=True)
+            moved = Path(tmp) / folder / f"{stem}.webm"
+            (Path(tmp) / f"{stem}.webm").replace(moved)
+            idx = json.loads((lib / stem / "index.json").read_text(encoding="utf-8"))
+            idx["video"]["path"] = str(moved)
+            (lib / stem / "index.json").write_text(json.dumps(idx), encoding="utf-8")
+        recs = sorted(bank.load_recs(lib, shorts, bdir, hud6=lambda *a, **k: [], log=quiet))
+        real = index.LIBRARY
+        index.LIBRARY = lib
+        try:
+            finder = sorted(meme_short.gta6_indexes())
+        finally:
+            index.LIBRARY = real
+        listed = sorted(i["video"]["stem"] for i in library.load_library(lib))
+    want = sorted([rec, own])
+    return recs == want and finder == want and listed == want, {"recs": recs, "finder": finder, "library": listed}
+
+
+@check
+def the_dry_run_warns_of_files_the_locks_cant_be_matched_on_by_time():
+    """Dec 14: bank.py build --dry-run lists, each with a WARNING, the files a lock can't be matched on by gameplay time
+    (saved_clips.known_files): no PS5 time in the name, or a length that can't be read. A lock on one of them stays
+    under its own name only"""
+    odd = "Grand Theft Auto VI_20261205140000"
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{BY_TIME_REC}.webm": 600.0}):      # odd's length: unread
+        root = Path(tmp)
+        for d in ("input", "marked"):
+            (root / d).mkdir()
+        for rel in (f"input/{BY_TIME_REC}.webm", "input/test1.webm", f"marked/{odd}.webm"):
+            (root / rel).write_bytes(b"x")
+        said = []
+        bank.dry_run(no_index=True, input_dir=root / "input", lib_dir=root / "library", log=said.append)
+    text = "\n".join(said)
+    return ("1 file(s) placed by their names' times; 2 can't be" in text
+            and "WARNING: input\\test1.webm: no PS5 time" in text
+            and f"WARNING: marked\\{odd}.webm: its length can't be read" in text), text
 
 
 def launch_spans(used):

@@ -691,33 +691,82 @@ CUT_SOURCES = "_sources.json"             # beside clips cut from a recording: {
 
 def footage_origin(f, root=GTA_ROOT):
     """Which recording a footage file's seconds are, and from where (GR#11, Nov 30): (stem, from_s, None) for a recording
-    itself (from_s 0) or for a cut listed in the _sources.json beside it; (None, None, why) for anything else. Until Nov
-    30 a cut (shorts\\_samples\\heat-zoom\\hud_stars_go.mp4) was checked under its own name, which no lock names, so
-    posted footage in it passed.
+    itself (from_s 0), a cut listed in the _sources.json beside it, or a saved clip placed by its name's time (Dec 13);
+    (None, None, why) for anything else. footage_place() has the whole answer (the pad a saved clip's lock checks get)."""
+    place = footage_place(f, root)
+    return place["recording"], place["from_s"], place["why"]
 
-    A recording is a file directly in root's input folder, whatever the spelling (R2#8, Nov 30: any name ending in
-    _<14 digits>, a saved clip in marked\\ too, or any folder called "input" was taken as a whole recording from 0 s).
-    In _sources.json, "recording" is the recording's file name in input (a ".webm" or other video ending is taken off; a
-    folder or ".." is refused) and "from_s" a real second from 0 up; anything else is not a place (R2#8: written with
-    ".webm", a folder, a negative or NaN second, every lock check missed it)."""
+
+def sources_line(side, name):
+    """The line of a _sources.json (side) for the file called name, or None. Read as UTF-8 with or without a byte-order
+    mark (Notepad writes one), and the file's name matched whatever its case, as Windows does (Gemini #14, Dec 14).
+    FileNotFoundError when there is no such file; ValueError when it isn't JSON, or holds two different lines for the
+    name; AttributeError when it isn't a {file: line} object."""
+    data = json.loads(Path(side).read_text(encoding="utf-8-sig"))
+    if name in data:
+        return data[name]
+    lines = [v for k, v in data.items() if isinstance(k, str) and os.path.normcase(k) == os.path.normcase(name)]
+    if len({json.dumps(v, sort_keys=True) for v in lines}) > 1:
+        raise ValueError(f"two lines for {name} (its name in other cases)")
+    return lines[0] if lines else None
+
+
+def listed_in_sources(f):
+    """Whether the _sources.json beside a file has a line for it (Gemini #6, Dec 14: a cut outside marked that the
+    owner placed is placed wherever it is). One that can't be read counts as listed, so footage_place says why."""
+    p = Path(str(f))
+    try:
+        return sources_line(p.parent / CUT_SOURCES, p.name) is not None
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def footage_place(f, root=GTA_ROOT):
+    """Where a footage file's seconds are: {"recording" (stem), "from_s", "pad_s", "by", "why", "duration_s"}. Until
+    Nov 30 a cut (shorts\\_samples\\heat-zoom\\hud_stars_go.mp4) was checked under its own name, which no lock names, so
+    posted footage in it passed (GR#11).
+
+    A recording is a file directly in root's input folder, whatever the spelling (by "input"; R2#8, Nov 30: any name
+    ending in _<14 digits>, or any folder called "input", was taken as a whole recording from 0 s). Else the line in the
+    _sources.json beside it, which always wins (by "owner"): "recording" is the recording's file name in input (a ".webm"
+    or other video ending is taken off; a folder or ".." is refused) and "from_s" a real second from 0 up; anything else is
+    not a place (R2#8: written with ".webm", a folder, a negative or NaN second, every lock check missed it). Else a saved
+    clip directly in root's marked folder is placed by the times in the file names (by "names", saved_clips.origin, Dec
+    13): a cut of the one recording it is inside, from the second it starts there, its lock checks pad_s wider on each
+    side (the names' measured error); or its own footage (its own stem from 0). Anything else has no place: recording and
+    from_s None, and why says what to write in _sources.json."""
     p = Path(str(f))
     full = p if p.is_absolute() else Path(root) / p
     same = lambda a, b: os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
+    out = {"recording": None, "from_s": None, "pad_s": 0.0, "by": None, "why": None, "duration_s": None}
     if same(full.parent, Path(root) / "input"):
-        return p.stem, 0.0, None
+        return dict(out, recording=p.stem, from_s=0.0, by="input")
     side = full.parent / CUT_SOURCES
     how = (f"add it to {side} as {{\"{p.name}\": {{\"recording\": \"<the recording's file name in input, no folder>\", "
            "\"from_s\": <the recording's second where the cut starts>}}")
     try:
-        listed = json.loads(side.read_text(encoding="utf-8")).get(p.name)
+        listed = sources_line(side, p.name)
     except FileNotFoundError:
         listed = None
     except (OSError, ValueError, AttributeError) as e:
-        return None, None, f"{f}: {side} can't be read ({type(e).__name__}), so which recording it was cut from isn't known"
+        return dict(out, why=f"{f}: {side} can't be read ({type(e).__name__}), so which recording it was cut from isn't "
+                             "known")
+    if listed is None and same(full.parent, Path(root) / "marked"):
+        import saved_clips                # a saved clip: its place from the times in the file names (Dec 13)
+        got = saved_clips.origin(full, Path(root) / "input", Path(root) / "library",
+                                 (Path(root) / "import-unsure", Path(root) / "heldout"))
+        if got["kind"] != "none":
+            return dict(out, recording=got["recording"], from_s=got["from_s"], pad_s=got["pad_s"], by="names",
+                        duration_s=got["duration_s"], kind=got["kind"])
+        return dict(out, duration_s=got["duration_s"], reason=got["why"], why=(
+            f"{f} is a saved clip that can't be placed by its name's time ({got['why']}), so the footage locks (posted or "
+            f"rejected), the index and the bank's never-shown list can't be checked on it: {how}"))
     if listed is None:
-        return None, None, (f"{f} is not one of your recordings in {Path(root) / 'input'}, and which recording it was cut "
-                            f"from isn't written down, so the footage locks (posted or rejected), the index and the "
-                            f"bank's never-shown list can't be checked on it: {how}")
+        return dict(out, why=(f"{f} is not one of your recordings in {Path(root) / 'input'}, and which recording it was "
+                              f"cut from isn't written down, so the footage locks (posted or rejected), the index and the "
+                              f"bank's never-shown list can't be checked on it: {how}"))
     rec = listed.get("recording") if isinstance(listed, dict) else None
     from_s = listed.get("from_s") if isinstance(listed, dict) else None
     name = rec.strip() if isinstance(rec, str) else ""
@@ -726,9 +775,9 @@ def footage_origin(f, root=GTA_ROOT):
     if (not name or any(c in name for c in "/\\:") or name.strip(".") == ""
             or isinstance(from_s, bool) or not isinstance(from_s, (int, float)) or not math.isfinite(from_s)
             or from_s < 0):
-        return None, None, (f"{f}: {side} lists it as {json.dumps(listed)}, which isn't a place in a recording, so its "
-                            f"footage locks can't be checked: {how}, a second from 0 up")
-    return name, float(from_s), None
+        return dict(out, why=(f"{f}: {side} lists it as {json.dumps(listed)}, which isn't a place in a recording, so its "
+                              f"footage locks can't be checked: {how}, a second from 0 up"))
+    return dict(out, recording=name, from_s=float(from_s), by="owner")
 
 
 # --- Seconds the owner approved (Dec 1) ---
@@ -864,10 +913,15 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                              "checked (take the shot out or give it an \"at\")")
     if not shown:
         return not_ready, flags, []
-    used = footage_short.load_used(shorts_dir)
+    # The locks and the never-shown list matched by gameplay time (Dec 14): a lock under a saved clip's name blocks its
+    # recording, and the reverse, also once the recording has left input (saved_clips.lock_view)
+    import saved_clips
+    known, _ = saved_clips.known_files(root, library_dir)
+    used = saved_clips.lock_view(footage_short.load_used(shorts_dir), root, files=known)
     taken = ([tuple(s) for e in used["shorts"] if footage_short.locked(e) and e.get("name") != name
               for s in e.get("spans", [])] + footage_short.rejected_spans(used))
-    never = (index.read_record(bank_file or BANK_FILE, "moments") or {}).get("never_used", [])
+    never = saved_clips.never_view((index.read_record(bank_file or BANK_FILE, "moments") or {}).get("never_used", []),
+                                   root, files=known)
     first = first_stretches(run_log, files, root=root)
     checkers, work, moved = {}, Path(short).parent / "safety", {}   # moved: file -> (recording stem, from_s) or None
     for f in sorted({s["video"] for s in shown}):
@@ -877,11 +931,13 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
             not_ready.append(f"{f} is not in {root}, so nothing of it could be checked")
             continue
         # A cut of a recording is checked as that recording, at its seconds there (GR#11); one whose recording isn't
-        # written down is NOT READY, and gets the safety question alone
-        stem, shift, unknown = footage_origin(f, root)
+        # written down is NOT READY, and gets the safety question alone. A saved clip placed by its name's time (Dec 13)
+        # is checked pad wider on each side, as the names may be that far off
+        place = footage_place(f, root)
+        stem, shift, unknown, pad = place["recording"], place["from_s"], place["why"], place["pad_s"]
         if unknown:
             not_ready.append(unknown)
-        moved[f] = (stem, shift) if stem else None
+        moved[f] = (stem, shift, pad) if stem else None
         idx = read_index(library_dir / stem / "index.json") if stem else None
         if stem and idx is None:
             flags.append(f"NOT INDEXED: {stem} has no index, so its cutscene, menu, phone and loading labels could not "
@@ -897,21 +953,28 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
             a, b = float(s["start_s"]) + shift, float(s["end_s"]) + shift
             where = (f"line {s['line']}: {stem if shift else path.name} {library.hms(a)}-{library.hms(b)} ({s['what']}"
                      + (f", in the cut {path.name})" if stem != path.stem else ")"))
-            if idx is not None and not footage_short.clean(view, a, b):
+            if idx is not None and not footage_short.clean(view, a - pad, b + pad):
                 not_ready.append(f"{where} is not clean footage in the index: a cutscene, menu, phone call or loading "
                                  f"screen is in it or within {footage_short.GUARD_S:g} s"
                                  + ("; your approval lets only the cutscene and phone labels through, inside its seconds "
                                     "only (" + "; ".join(approval_line(x) for _, _, x in mine) + ")" if mine else ""))
-            elif view is not idx and not footage_short.clean(idx, a, b):
-                g = footage_short.GUARD_S
+            elif view is not idx and not footage_short.clean(idx, a - pad, b + pad):
+                # the same pad as the clean check (Gemini #11, Dec 14): a label let through inside the pad is flagged too
+                g = footage_short.GUARD_S + pad
                 flags.append(f"APPROVED: {where} has the index's cutscene or phone label in it or within {g:g} s, let "
                              "through by your approval: "
                              + "; ".join(approval_line(x) for lo, hi, x in mine if lo < b + g and a - g < hi))
-            hit = [(x, y) for v, x, y in taken if v == stem and a < y and x < b]
+            # ...and a cut's own name at its own seconds too: a lock written under a saved clip's name before Dec 13
+            hit = [(x, y) for v, x, y in taken if (v == stem and a - pad < y and x < b + pad)
+                   or (v == path.stem != stem and float(s["start_s"]) < y and x < float(s["end_s"]))]
             if hit:
                 not_ready.append(f"{where} shows posted or rejected footage ({hit[0][0]:.1f}-{hit[0][1]:.1f} s)")
+            # ...and under a cut's own name at its own seconds (Gemini #11, Dec 14): a cut a _sources.json places
+            # outside marked has no time in its name, so the never-shown list can't be matched on it by time
             for n in never:
-                if n.get("video") == stem and a < n["end_s"] and n["start_s"] < b:
+                if ((n.get("video") == stem and a - pad < n["end_s"] and n["start_s"] < b + pad)
+                        or (n.get("video") == path.stem != stem and float(s["start_s"]) < n["end_s"]
+                            and n["start_s"] < float(s["end_s"]))):
                     not_ready.append(f"{where}: the bank never shows {n.get('id')}: {'; '.join(n.get('why', []))}")
         # The game the safety question is asked about: the recording's (a cut's own name has no "VI_": it was asked as
         # GTA V, GR#11); a cut whose recording isn't known is the owner's GTA 6 footage, all of it since Nov 19
@@ -973,9 +1036,10 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                              + ", ".join(f"{w!r} at {t:.1f} s" for t, w in heard["early"]))
         flags += [f"SWEARING: {w!r} is said at {t:.1f} s (speech check); cut it or mute that part"
                   for t, w in heard.get("later", [])]
-    # What got on screen, in the recordings' own seconds (a cut's shifted to its recording: that is what a lock names)
-    spans = sorted({(moved[s["video"]][0], round(s["start_s"] + moved[s["video"]][1], 3),
-                     round(s["end_s"] + moved[s["video"]][1], 3)) if moved.get(s["video"])
+    # What got on screen, in the recordings' own seconds (a cut's shifted to its recording: that is what a lock names;
+    # a saved clip placed by its name's time, pad wider on each side)
+    spans = sorted({(moved[s["video"]][0], round(s["start_s"] + moved[s["video"]][1] - moved[s["video"]][2], 3),
+                     round(s["end_s"] + moved[s["video"]][1] + moved[s["video"]][2], 3)) if moved.get(s["video"])
                     else (Path(s["video"]).stem, s["start_s"], s["end_s"]) for s in shown})
     return list(dict.fromkeys(not_ready)), list(dict.fromkeys(flags)), [list(s) for s in spans]
 

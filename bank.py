@@ -17,6 +17,10 @@
 ID is the moment's id on the page (1119-135610-0469: the day, the recording's time, the second it starts). posted also
 takes a finished Short's folder. Nothing here uploads, moves or deletes anything.
 
+Saved clips (Dec 13, saved_clips.py): build also indexes the saved clips in C:\\AI\\gta\\marked that are their own
+footage (part of no recording, by the times in the file names), 15 s or more, under their own names; a clip that is a
+cut of a recording is read through that recording's index. --dry-run lists every saved clip and its origin.
+
 What it writes, in C:\\AI\\gta\\bank:
   content_bank.json   every moment: id, recording, start and end, shelf, label, how sure the label is (or "unsure"),
                       payoff, score, status
@@ -76,6 +80,7 @@ import launch
 import library
 import payoffs
 import safety
+import saved_clips
 import vlm
 
 BANK = Path(os.environ.get("GTA_BANK", r"C:\AI\gta\bank"))
@@ -267,6 +272,10 @@ def load_recs(lib_dir=None, shorts_dir=None, bank_dir=None, stems=None, hud6=Non
             continue
         idx = index.read_json(lib_dir / stem / "index.json")
         if not idx or not Path(idx["video"]["path"]).is_file() or index.off_limits(idx["video"]["path"]):
+            continue
+        stale = saved_clips.stale_own_index(idx["video"]["path"])      # a saved clip that is a cut now (Dec 14)
+        if stale:
+            log(f"  {stem}: its own index is left out: {stale}")
             continue
         profile = idx["profile"]["name"]
         if library.game_of(profile) != game:         # (Dec 10: gta6_bigmap is GTA 6 too)
@@ -850,7 +859,7 @@ def shelf_of(m):
 def status_spans(shorts_dir=None):
     """{"posted" | "rendered" | "rejected": [(stem, from, to, name)]} from _used_footage.json. An entry with no status
     counts as posted (locked): only an explicit "rendered" unlocks footage."""
-    used = footage_short.load_used(shorts_dir or launch.SHORTS_DIR)
+    used = footage_short.locks(shorts_dir or launch.SHORTS_DIR)        # matched by gameplay time (Dec 14)
     out = {"posted": [], "rendered": [], "rejected": []}
     for s in used["shorts"]:
         key = "posted" if footage_short.locked(s) else "rendered"
@@ -1026,23 +1035,45 @@ def new_recordings(input_dir=None, lib_dir=None):
     return out
 
 
+def gta_root(input_dir=None, root=None):
+    """The folder the saved clips' marked folder is in (and whose input folder their recordings are in): root, else the
+    input folder's own (C:\\AI\\gta\\input: C:\\AI\\gta), else C:\\AI\\gta."""
+    import make_short
+    return Path(root) if root else Path(input_dir).parent if input_dir else Path(make_short.GTA_ROOT)
+
+
+def saved_clip_rows(input_dir=None, lib_dir=None, root=None):
+    """saved_clips.survey of the marked folder (Dec 13): every saved clip, its origin, and whether a build indexes it."""
+    import saved_clips
+    return saved_clips.survey(gta_root(input_dir, root), Path(lib_dir or index.LIBRARY), launch.MIN_RECORDING_S,
+                              launch.GAME_FILES[GAME])
+
+
 def index_new(input_dir=None, lib_dir=None, bank_dir=None, log=log_line, index_video=None, clip_runner=None,
-              guided_run=None, check=True):
+              guided_run=None, check=True, root=None):
     """Index the GTA 6 recordings that have no index, the way /launch prepare does (the HUD checked against the model,
     NO-HUD where it can't be trusted), but with every HUD layout of the game tried before NO-HUD (index_layouts), with
-    clip.py alongside. One under 15 s is left out. Returns [{"recording", "duration_s", "mode", "profile", "vision_calls",
-    "seconds"}]."""
+    clip.py alongside. One under 15 s is left out. Since Dec 13 the saved clips in the marked folder that are their own
+    footage (part of no recording: saved_clips) are indexed with them, the same way, under their own names; a saved clip
+    that is a cut of a recording is not (its recording's index is read at the offset). Returns [{"recording",
+    "duration_s", "mode", "profile", "vision_calls", "seconds"}] ("saved_clip": true on a saved clip's)."""
     lib_dir, bank_dir = Path(lib_dir or index.LIBRARY), Path(bank_dir or BANK)
     durations = {v.stem: launch.probe_duration(v) for v in new_recordings(input_dir, lib_dir)}
     todo = [v for v in new_recordings(input_dir, lib_dir) if durations[v.stem] >= launch.MIN_RECORDING_S]
+    clips = [r for r in saved_clip_rows(input_dir, lib_dir, root) if r["index"] and r["clip"] not in durations]
+    for r in clips:
+        durations[r["clip"]] = r["duration_s"]
+        todo.append(Path(r["path"]))
+    saved = {r["clip"] for r in clips}
     if not todo:
         log("No new recordings to index.")
         return []
     if check:
         launch.preflight(index.MODEL, log)
     choice = launch.choose_profile(GAME, GAME, todo, durations, launch.GAMES[GAME]["slots"], log, guided_run)
-    log(f"Indexing {len(todo)} new recording(s), {sum(durations[v.stem] for v in todo) / 60:.1f} min, with "
-        f"{choice['profile']}: {choice['why']}")
+    log(f"Indexing {len(todo) - len(clips)} new recording(s)"
+        + (f" and {len(clips)} saved clip(s) of your own footage" if clips else "")
+        + f", {sum(durations[v.stem] for v in todo) / 60:.1f} min, with {choice['profile']}: {choice['why']}")
     runner = clip_runner or (lambda v, p: launch.run_clip(v, p, bank_dir / "clip_runs", bank_dir / "logs"))
     pool, out = concurrent.futures.ThreadPoolExecutor(max_workers=1), []
     try:
@@ -1054,7 +1085,7 @@ def index_new(input_dir=None, lib_dir=None, bank_dir=None, log=log_line, index_v
                                                index_video or index.index_video, log)
             out.append({"recording": v.stem, "duration_s": round(durations[v.stem], 1), "mode": mode, "profile": used,
                         "vision_calls": (idx.get("timing_s") or {}).get("model_calls", 0),
-                        "seconds": round(time.perf_counter() - t, 1)})
+                        "seconds": round(time.perf_counter() - t, 1), **({"saved_clip": True} if v.stem in saved else {})})
         for j in jobs:
             j.result()
     finally:
@@ -1427,13 +1458,15 @@ def narrated_entry(folder, root=None):
         for name, a in make_short.shown_sources(v):
             if not name or not gameplay(name):
                 continue
-            stem, shift, why = make_short.footage_origin(name, root)
+            place = make_short.footage_place(name, root)
+            stem, shift, why, pad = place["recording"], place["from_s"], place["why"], place["pad_s"]
             if why:
                 unknown.append(why)
             elif not isinstance(a, (int, float)) or isinstance(a, bool):
                 unknown.append(f"line {v.get('line')}: {name}: its log doesn't say which seconds of it got on screen")
             else:                        # make_short.gameplay_checks' own sums, so the spans are the ones it recorded
-                shown.append([stem, round(a + shift, 3), round(round(a + seconds, 3) + shift, 3)])
+                # (a saved clip placed by its name's time: pad wider on each side, Dec 13)
+                shown.append([stem, round(a + shift - pad, 3), round(round(a + seconds, 3) + shift + pad, 3)])
     if unknown:
         raise BankError(f"{folder}: what it showed can't all be locked, so nothing was changed: " + "; ".join(
             dict.fromkeys(unknown)))
@@ -1443,10 +1476,32 @@ def narrated_entry(folder, root=None):
 VIDEO_SUFFIXES = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")      # explainer.VIDEO_EXTS
 
 
-def meme_entry(folder):
+def saved_clip_place(data, rec, root=None):
+    """make_short.footage_place of the saved clip a meme was cut from (Dec 13), or None when it wasn't cut from one: the
+    file it was rendered from (meme.json's "source") when that is directly in root's marked folder, else (no source
+    written) the file called `rec` there. Read when the Short is posted, so the owner's _sources.json line wins, as
+    everywhere."""
+    import make_short
+    root = Path(root or make_short.GTA_ROOT)
+    marked = root / "marked"
+    same = lambda a, b: os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
+    src = data.get("source") if isinstance(data, dict) else None
+    if src:
+        # A relative source is root's (Gemini #6, Dec 14); a cut elsewhere that the owner's _sources.json lists is
+        # placed too
+        p = Path(src) if Path(src).is_absolute() else root / src
+        clip = p if same(p.parent, marked) or make_short.listed_in_sources(p) else None
+    else:
+        clip = next((marked / f"{rec}{ext}" for ext in VIDEO_SUFFIXES if (marked / f"{rec}{ext}").is_file()), None)
+    return make_short.footage_place(clip, root) if clip is not None else None
+
+
+def meme_entry(folder, root=None):
     """A meme Short's folder (meme_short.py: meme.json, no log.json, no render.json; G#3b, Nov 29: posting one was refused):
     {"title", "shown", "type"} from its spec: the cut's seconds, and a replay's own seconds. None with no meme.json; a
-    meme.json that can't be read or has no spec is a BankError (nothing is locked from a guess)."""
+    meme.json that can't be read or has no spec is a BankError (nothing is locked from a guess). A meme cut from a saved
+    clip (Dec 13) locks its recording's seconds (saved_clip_place): a cut's are shifted to the recording it is part of,
+    pad wider on each side when the names placed it; a clip with no place is a BankError."""
     import meme_short                    # it imports what this module does; not at the top
     path = Path(folder) / meme_short.LOG_NAME
     try:
@@ -1466,6 +1521,13 @@ def meme_entry(folder):
     if rep:
         r0 = round(float(spec["punchline_s"]) - float(rep["back_s"]), 3)
         shown.append([rec, r0, round(r0 + float(rep["for_s"]) * meme_short.REPLAY_SPEED, 3)])
+    place = saved_clip_place(data, rec, root)
+    if place is not None and place["why"]:
+        raise BankError(f"{path}: it was cut from a saved clip whose place isn't known, so what it showed can't be locked "
+                        f"and nothing was changed: {place['why']}")
+    if place is not None:
+        f, pad = place["from_s"], place["pad_s"]
+        shown = [[place["recording"], round(x + f - pad, 3), round(y + f + pad, 3)] for _, x, y in shown]
     return {"title": spec.get("title"), "shown": shown, "type": "meme"}
 
 
@@ -1511,7 +1573,7 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         log_ = index.read_json(folder.parent / launch.RENDER_LOG) or {}
         e = next((x for x in log_.get("shorts", []) if x.get("folder") and Path(x["folder"]).name == folder.name), None)
         if e is None:
-            e = narrated_entry(folder, root) or meme_entry(folder)
+            e = narrated_entry(folder, root) or meme_entry(folder, root)
         if e is None or not e.get("shown"):
             raise BankError(f"no moment in the bank has the id {what!r}, and it is not a finished Short's folder")
         entry_name, old = own_entry(shorts_dir, folder)
@@ -1574,7 +1636,7 @@ def mark_rejected(what, why=None, shorts_dir=None, bank_dir=None, log=log_line):
     used["rejected"] = [r for r in used.get("rejected", []) if r.get("spans") != spans] + [       # (PR 35: by its footage)
         {"id": what, "spans": spans, "on": date.today().isoformat(),
          "label": m["label"]["name"], **({"why": why} if why else {})}]
-    index.write_json(used_file, used)
+    footage_short.write_used(shorts_dir, used)
     write(refresh(bank, shorts_dir), bank_dir)
     log(f"Rejected: {what} ({m['label']['name']}). Copy of the file as it was: {saved}")
     return used["rejected"][-1]
@@ -1613,7 +1675,7 @@ def migrate(shorts_dir=None, bank_dir=None, posted_file=None, log=log_line):
     kept = [{k: v for k, v in s.items() if k in b} for s, b in zip(after["shorts"], before["shorts"])]
     if len(after["shorts"]) != len(before["shorts"]) or kept != before["shorts"]:
         raise BankError("the migration would change or lose an entry: nothing was written")
-    index.write_json(used_file, after)
+    footage_short.write_used(shorts_dir, after)
     for s in after["shorts"]:
         log(f"  {s['status']:9s} {s.get('posted') or '':10s} {s['name']}" + (f" (posted as \"{s['posted_as']}\")"
                                                                              if s.get("posted_as") else ""))
@@ -1745,13 +1807,29 @@ def page_text(bank, bank_dir):
 
 # --- The command ---
 
-def dry_run(since=None, no_index=False, input_dir=None, lib_dir=None, log=log_line, every_mode=False):
-    """bank.py build --dry-run: what a build would index, and nothing else (no lock, no copy, no index, no Ollama, no bank)."""
+def dry_run(since=None, no_index=False, input_dir=None, lib_dir=None, log=log_line, every_mode=False, root=None):
+    """bank.py build --dry-run: what a build would index, and nothing else (no lock, no copy, no index, no Ollama, no bank).
+    Since Dec 13 it also lists every saved clip in the marked folder: its length, its origin (a cut of which recording
+    from which second, its own footage, or none and why) and whether the build would index it; since Dec 14, the files
+    the locks can't be matched on by time (saved_clips.known_files), each with a WARNING."""
+    import saved_clips
     if since is not None:
         reindex_nohud(since, lib_dir=lib_dir, log=log, dry_run=True, every_mode=every_mode)
     if not no_index:
         new = [v for v in new_recordings(input_dir, lib_dir) if launch.probe_duration(v) >= launch.MIN_RECORDING_S]
         log(f"{len(new)} new recording(s) would be indexed" + "".join(f"\n  {v.name}" for v in new))
+    rows = saved_clip_rows(input_dir, lib_dir, root)
+    count = {k: sum(1 for r in rows if r["kind"] == k) for k in saved_clips.KINDS}
+    todo = 0 if no_index else sum(1 for r in rows if r["index"])
+    log(f"{len(rows)} saved clip(s) in {gta_root(input_dir, root) / 'marked'}: {count['cut']} cut(s) of a recording, "
+        f"{count['own']} of your own footage, {count['none']} with no origin; {todo} would be indexed"
+        + (" (--no-index)" if no_index else ""))
+    for r in rows:
+        log(saved_clips.line_of(dict(r, index=r["index"] and not no_index), launch.MIN_RECORDING_S))
+    # Locks by time (Dec 14): the files a lock can't be moved onto (no time in the name, no length, held out)
+    files, unread = saved_clips.known_files(gta_root(input_dir, root), lib_dir or index.LIBRARY)
+    log(f"Locks by time: {len(files)} file(s) placed by their names' times; {len(unread)} can't be (a lock on one stays "
+        "under its own name only)" + "".join(f"\n  WARNING: {u['file']}: {u['why']}" for u in unread))
     log("Dry run: nothing was changed.")
 
 
@@ -1779,8 +1857,8 @@ def main():
     b.add_argument("--reindex-all-since", metavar="YYYY-MM-DD",
                    help="the same for every GTA 6 recording made on that day or later, read with the HUD or not")
     b.add_argument("--dry-run", action="store_true",
-                   help="only say what would be indexed (new recordings, and again with --reindex-nohud-since); change "
-                        "nothing")
+                   help="only say what would be indexed (new recordings, and again with --reindex-nohud-since) and list "
+                        "every saved clip in marked with its origin; change nothing")
     sub.add_parser("page", help="write bank.html again with today's statuses")
     p = sub.add_parser("posted", help="you posted a Short of this moment: lock its footage, add its topic")
     p.add_argument("what", help="the moment's id on the page, or a finished Short's folder (/launch, make_short or footage_short)")

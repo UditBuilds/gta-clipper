@@ -94,9 +94,13 @@ class Paths:
 # --- Times ---
 
 def stamp_of(name):
-    """The time in a PS5 file name (..._YYYYMMDDHHMMSS), or None."""
+    """The time in a PS5 file name (..._YYYYMMDDHHMMSS), or None: also when the 14 digits are no real date and time
+    (Gemini #10, Dec 14: _20261399250000 raised ValueError and ended the run; import_ps5.stamp_of says None too)."""
     m = STAMP.search(Path(name).stem if Path(name).suffix.lower() in VIDEO_EXTS else str(name))
-    return datetime.strptime(m.group(1), "%Y%m%d%H%M%S") if m else None
+    try:
+        return datetime.strptime(m.group(1), "%Y%m%d%H%M%S") if m else None
+    except ValueError:
+        return None
 
 
 def span_of(name, duration):
@@ -637,16 +641,17 @@ class Tools:
         return rec.get("answer") or {"seen": "", "captions": [], "title": "", "error": rec.get("error")}
 
     def index_of(self, path):
-        """The library's index of this file when there is one for it; else a bare one (not indexed: the safety
-        question alone checks it). One that is there and can't be read is an index.StateError, never "not indexed"
-        (R2#12, Nov 30: its cutscene, menu and phone labels went unchecked); the run lists that moment as failed."""
-        import make_short
-        stem = Path(path).stem
-        idx = make_short.read_index(index.LIBRARY / stem / "index.json")
-        if idx and Path(idx.get("video", {}).get("path", "")).resolve() == Path(path).resolve():
-            return idx
-        return {"video": {"stem": stem, "path": str(path)}, "profile": {"name": "gta6" if "VI_" in stem else "gta5"},
-                "sheets": [], "segments": None, "every": 6.0}
+        """The index the render checks this file with: meme_short.source_and_index (Dec 14, Gemini #1/#12), as
+        meme_short.py render does. A recording's own index (bare when it has none: the safety question alone checks
+        it). A saved clip in a marked folder is placed first (make_short.footage_place, the folder above it as the
+        root): a cut gets its recording's index in its own seconds and its origin, so the recording's labels and locks
+        are checked (a clip copied from a recording in input gets that recording's index); its own footage, its own
+        index or a bare one; a clip with no place is a MemeError saying what to write in _sources.json, so the run lists
+        it as failed and never makes it. One that is there and can't be read is an index.StateError, never "not
+        indexed" (R2#12, Nov 30)."""
+        path = Path(path)
+        root = path.parent.parent if path.parent.name.lower() == "marked" else ROOT
+        return meme_short.source_and_index(path.stem, source=path, lib=index.LIBRARY, root=root)[1]
 
     def render(self, spec, folder, source, idx):
         return meme_short.render(spec, folder, source=source, checks="all", idx=idx, log=self.log)
@@ -790,8 +795,22 @@ def run(paths, now, tools, log=print):
                           "clock": f"{at['clock']:%Y-%m-%d %H:%M:%S}", "at_s": at["at_s"]})
     counts["unreadable"] = len(unreadable)
 
+    # A saved clip is placed before anything is measured (Dec 14): its index is its recording's when it is a cut, and
+    # one with no place (or an index that can't be read) is listed as failed with why, never made
+    for it in items:
+        if it["kind"] != "clip":
+            continue
+        try:
+            it["idx"] = tools.index_of(it["path"])
+        except RunStop:
+            raise
+        except Exception as e:
+            it["reason"] = problem(e)
+
     # Measure, find the punch, hear the lines, cut
     for it in items:
+        if it.get("reason"):
+            continue
         try:
             a = max(0.0, it["window"][0] - MEASURE_BEFORE_S)
             b = min(it["duration"], it["window"][1] + MEASURE_AFTER_S)
@@ -872,7 +891,8 @@ def run(paths, now, tools, log=print):
             set_entry(rec, it["key"], status="failed", day=today.isoformat(), last_try=stamp, folder=str(folder),
                       reason="the run stopped during its render; it is tried again by the next run", **base)
             write_record(paths.record, rec)
-            got = tools.render(spec, folder, it["path"], tools.index_of(it["path"]))
+            got = tools.render(spec, folder, it["path"], it["idx"] if it.get("idx") is not None
+                               else tools.index_of(it["path"]))
         except BaseException as e:
             if isinstance(e, Exception) and not isinstance(e, RunStop):   # one moment's surprise: listed, the run goes on
                 unfinished(folder)                        # a render can fail a check after writing it: never upload that

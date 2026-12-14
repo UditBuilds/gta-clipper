@@ -23,6 +23,14 @@ import safety
 import testkit
 
 CHECKS = []
+# Every check's own folder is made in this one, which is removed when the suite ends (Gemini #13, Dec 14: 34 checks
+# left their tempfile.mkdtemp folders behind in %TEMP%, made-up videos and all)
+_TMP = tempfile.TemporaryDirectory(prefix="memetest_", ignore_cleanup_errors=True)
+
+
+def mkdtemp():
+    """A new empty folder for one check, inside the suite's own temporary folder."""
+    return tempfile.mkdtemp(dir=_TMP.name)
 
 
 def check(fn):
@@ -135,7 +143,7 @@ def made_up_start(folder, still_s):
 def a_dead_start_is_measured_on_the_footage_and_refused():
     """Rule 2 measured on a real file: a cut whose first 2 s are still and silent is refused (and a render that measures
     its start stops before it encodes anything); the same cut starting where the bar moves and the tone sounds passes"""
-    tmp = tempfile.mkdtemp(prefix="memetest_")
+    tmp = mkdtemp()
     src = made_up_start(tmp, 2.0)
     dead = meme_short.measure_start(src, 0.0, 9.0)
     live = meme_short.measure_start(src, 2.0, 7.5)
@@ -174,7 +182,7 @@ def a_silent_a_humming_or_a_frozen_cut_is_not_a_live_start():
     (-90 dB in both), one steady hum (as loud at 0 s as after) or a frozen picture (no change in both) passed. Each is
     refused now, measured on real files, and so is a tone 60 dB down over silence (it rises, but is under the -45 dB floor);
     a quiet start that a line breaks at 0.2 s still passes, and so does a bar that moves from 0 s with the hum under it"""
-    tmp = tempfile.mkdtemp(prefix="memetest_")
+    tmp = mkdtemp()
     got = {name: meme_short.measure_start(made_up_clip(tmp, name, still, sound), 0.0, 9.0)
            for name, still, sound in (("silent", 1.0, "silent"), ("hum", 1.0, "hum"), ("frozen", 10.0, "silent"),
                                       ("frozen_hum", 10.0, "hum"), ("faint", 1.0, "faint"), ("line", 1.0, "line"),
@@ -210,7 +218,7 @@ def the_first_frame_change_is_measured_so_a_cut_and_its_stretch_agree():
     longer stretch (marked mode's plan_cut) disagreed on the first 0.1 s. The first frame's change is from the frame
     before now: on a bar that moves all through, the cut's first value matches the stretch's within 0.1, and a cut from
     the file's very first frame is not 0"""
-    tmp = tempfile.mkdtemp(prefix="memetest_")
+    tmp = mkdtemp()
     src = made_up_start(tmp, 0.0)
     cut, _ = meme_short.start_series(src, 2.0, 3.0)
     stretch, _ = meme_short.start_series(src, 1.0, 4.0)
@@ -522,7 +530,7 @@ _shared = {}
 def full_render():
     """One full-bleed render with a swap, shared by the checks that look at it."""
     if "full" not in _shared:
-        tmp = tempfile.mkdtemp(prefix="memetest_")
+        tmp = mkdtemp()
         src = made_up(tmp)
         s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0,
                  swap={"text": "THAT strong", "at_s": 5.5})
@@ -561,7 +569,7 @@ def a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4():
     so a file that failed one sat in the folder as if finished. It is muxed in the work folder and becomes short.mp4 only
     when every check passes: a caption out of place, the wrong loudness or the wrong length leave no short.mp4 (and no
     meme.json); a render that passes them all still gets one, measured, with its true peak under the limit"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     src = made_up(tmp, seconds=12.0)
     s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0)
     real = meme_short.measure
@@ -592,7 +600,7 @@ def r2_9_meme_json_is_written_whole_or_not_at_all():
     beside it and swapped in (index.write_text): a real render whose meme.json write breaks half way stops with the error
     and leaves the last whole meme.json"""
     import pathlib
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     src = made_up(tmp, seconds=12.0)
     s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0)
     out = tmp / "out"
@@ -625,7 +633,7 @@ def r2_9_meme_json_is_written_whole_or_not_at_all():
 def a_letterbox_render_keeps_black_bars_and_the_caption_in_the_top_bar():
     """A real letterbox render: the picture fills rows 656-1263; above and below it is black but for the caption, which is
     wholly inside the top bar on the first and last frames"""
-    tmp = tempfile.mkdtemp(prefix="memetest_")
+    tmp = mkdtemp()
     src = made_up(tmp, box=True)
     s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0,
              layout="letterbox")
@@ -650,7 +658,7 @@ def a_letterbox_render_keeps_black_bars_and_the_caption_in_the_top_bar():
 def a_punch_in_zooms_toward_the_subject_by_its_factor():
     """A real punch-in of 1.25x at the punchline: the white square is 1.25 times as wide (within 3 %) during it as before
     it, and the render keeps its length"""
-    tmp = tempfile.mkdtemp(prefix="memetest_")
+    tmp = mkdtemp()
     src = made_up(tmp, box=True)
     s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0,
              edit={"type": "punch", "at_s": 5.0, "for_s": 1.5, "zoom": 1.25})
@@ -672,7 +680,7 @@ def a_punch_in_zooms_toward_the_subject_by_its_factor():
 def a_replay_jumps_back_and_plays_at_half_speed():
     """A real replay: after the main part it shows the source from 0.8 s before the punchline at 0.5x for 2.8 s (a
     moving bar says which second of the source each frame shows, to about a frame), and the Short is that much longer"""
-    tmp = tempfile.mkdtemp(prefix="memetest_")
+    tmp = mkdtemp()
     src = made_up(tmp, bar=True)
     s = spec(recording=str(src), from_s=1.0, to_s=5.5, motion_s=1.2, punchline_s=5.0, reaction_end_s=None,
              layout="letterbox", edit={"type": "replay", "back_s": 0.8, "for_s": 2.8})
@@ -696,7 +704,7 @@ def a_length_that_is_not_whole_frames_keeps_every_frame():
     """A cut whose length rounds UP to whole frames (9.16 s = 274.8 frames -> 275) keeps all 275: the sound is cut to the
     same whole frames as the picture, so the final mux's -shortest never ends on the sound first and drops the last
     frames the B-frames hold back (marked mode's first unindexed run lost 4 of 335 and failed rule 1)"""
-    tmp = tempfile.mkdtemp(prefix="memetest_")
+    tmp = mkdtemp()
     src = made_up(tmp)
     s = spec(recording=str(src), from_s=1.0, to_s=10.16, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0)
     try:
@@ -807,7 +815,7 @@ def the_done_record_keeps_rendered_moments_and_retries_the_rest():
     """The record of what is done: a rendered moment is never made again; a failed or waiting one is tried again on the
     next run; a mark's clock times are worked out once, when it is first seen, and kept (saving marks.txt again
     tomorrow doesn't move it); a record that can't be read stops the run (never read as empty)"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     path = tmp / "marked_record.json"
     rec = meme_marked.read_record(path)
     meme_marked.set_entry(rec, "k1", status="rendered", folder="x")
@@ -960,7 +968,7 @@ def a_marked_run_makes_each_moment_once_and_lists_every_one_it_could_not():
     """One run: a saved clip and a mark in a copied recording are cut and rendered; a mark no recording covers, a line
     it can't read and a mark on the same moment as the clip are listed in picks.md with the reason; a second run renders
     nothing again and picks.md still lists everything"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     paths = meme_marked.Paths(marks=tmp / "marks.txt", clips=tmp / "marked", record=tmp / "marked" / "record.json",
                               input=tmp / "input", out=tmp / "shorts")
     paths.clips.mkdir()
@@ -1001,7 +1009,7 @@ class FailOnce(Stand):
 def a_failed_moment_is_tried_again_in_its_own_folder_and_its_bad_file_renamed():
     """A render that fails after writing short.mp4 leaves it renamed short.FAILED.mp4 (never uploaded by mistake); the
     next run tries the moment again in the same folder, not a new numbered one"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     paths = meme_marked.Paths(marks=tmp / "marks.txt", clips=tmp / "marked", record=tmp / "marked" / "record.json",
                               input=tmp / "input", out=tmp / "shorts")
     paths.clips.mkdir()
@@ -1065,7 +1073,7 @@ def g6_a_mark_after_midnight_under_the_evening_date_line_is_never_cut_from_the_n
     with both nights copied it is listed for the owner ("unsure"), and with only the night before copied it waits
     (tonight's recording may not be copied yet). Undated lines (the latest such time before marks.txt was saved) were
     right and stay right"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     durations, spikes = {NIGHT_BEFORE: 3600.0, TONIGHT: 7200.0}, {NIGHT_BEFORE: 2410.0, TONIGHT: 6010.0}  # 00:40:10
     got = {}
@@ -1096,7 +1104,7 @@ def g6_a_date_line_written_above_a_waiting_mark_is_used_by_the_next_run():
     move it. But it was kept even after the owner dated the line (a date line written above it, as picks.md tells them),
     so a mark that guessed the wrong day waited forever. A mark not made yet now takes the date line; a made one never
     changes"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     paths = marked_paths(tmp)
     rec = gta("20261128170000")                                  # 2026-11-28 16:00-17:00
     (paths.input / rec).write_bytes(b"x")
@@ -1143,7 +1151,7 @@ def g7_am_and_pm_are_read_right_and_a_time_that_can_be_either_is_never_guessed()
              and only_afternoon.get("status") == "waiting" and name(only_afternoon) is None
              and undated.get("status") == "unsure")
     # A whole run: the bare time is listed, not made; written with "pm" it is made, from the afternoon
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     paths = marked_paths(tmp)
     for f in (afternoon, night):
         (paths.input / f).write_bytes(b"x")
@@ -1203,7 +1211,7 @@ def g8_a_file_that_cant_be_read_or_ends_early_is_listed_and_tried_again_and_the_
     its window was cut from what was there. Now each is listed in picks.md with the reason and tried again by the next
     run, the run goes on with the rest, and once the file is whole it is made, once. A clip with no cut that fits is
     listed and tried again too"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     paths = marked_paths(tmp)
     good, broken, half, dead = (gta(s) for s in ("20261130010000", "20261130011000", "20261130012000", "20261130013000"))
     bad_input = gta("20261130020000")
@@ -1241,7 +1249,7 @@ def g8_a_render_that_breaks_any_way_leaves_no_finished_short_and_is_retried_in_i
     run made the moment again in a new numbered folder: two Shorts of one moment. Now any error is listed with its
     file renamed short.FAILED.mp4 and the run goes on; the folder is in the record before the render starts, so a
     stopped one is tried again in that same folder (its unchecked short.mp4 renamed first)"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     a, b = gta("20261130010000"), gta("20261130011000")
     paths = marked_paths(tmp / "error")
@@ -1285,7 +1293,7 @@ def gr1_a_short_mp4_the_record_never_called_made_is_renamed_on_every_path():
     render again. When the next run found its clip unreadable, or its cut no longer fitting, it was listed as failed and
     skipped, and the finished-looking short.mp4 stayed in its folder. Now every moment not made has its folder's short.mp4
     renamed, whatever stops it"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     a, b = gta("20261130010000"), gta("20261130011000")
     paths = marked_paths(tmp)
@@ -1313,7 +1321,7 @@ def gr3_a_mark_that_may_be_in_a_file_that_cant_be_read_yet_waits_for_it():
     same with the 13:15 moment in an unreadable saved clip. A file's name still says when it ended, so a reading that may
     be inside an unreadable file now waits for it; once the file reads, the mark is unsure (two readings with a
     recording) and the owner writes am or pm"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     afternoon, night = gta("20261129140000"), gta("20261130020000")      # 11-29 12:00-14:00; 11-30 00:00-02:00
     clip = gta("20261129131530")                                         # a saved clip, 13:14:30-13:15:30
@@ -1345,7 +1353,7 @@ def r2_11_a_file_that_cant_be_read_says_which_folder_it_is_in_and_what_to_do():
     could mean only one moment. A saved clip that can't be read wasn't listed under "Files that can't be read" either.
     Now each says its folder (input or marked) and to move it out or delete it if it is broken; the "write am/pm or the
     day" advice comes only with a mark that can mean more than one moment; and unreadable clips are listed too"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     rec, clip = gta("20261129140000"), gta("20261129160000")             # 11-29 12:00-14:00; a clip ending 16:00
     paths = marked_paths(tmp)
@@ -1375,7 +1383,7 @@ def r2_12_an_index_that_cant_be_read_is_an_error_never_not_indexed():
     flag); load_index crashed with a bare JSON error. Now an index that isn't there is "not indexed", and one that is there
     and can't be read is index.StateError (make_short.read_index): marked mode lists that moment as failed with the reason
     and never renders it"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     stem = "Grand Theft Auto VI_20261130010000"
     lib = tmp / "library"
     (lib / stem).mkdir(parents=True)
@@ -1418,7 +1426,7 @@ def gr2_a_mark_can_name_its_own_day_and_the_waiting_text_says_how():
     (G#6). What was missing is a way to say which day: the waiting text told the owner to write am/pm or a date line,
     which can't settle it. Now a date on the line itself ("2026-11-29 00:40:10 bridge crash") is that day exactly, under
     any date line, and the waiting text gives that line"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     durations, spikes = {NIGHT_BEFORE: 3600.0, TONIGHT: 7200.0}, {NIGHT_BEFORE: 2410.0, TONIGHT: 6010.0}  # 00:40:10
     got = {}
@@ -1450,7 +1458,7 @@ def gr4_a_mark_dated_after_it_was_first_seen_is_read_against_the_newest_save():
     owner at 18:00 ("2026-11-28" above it, as picks.md says) was still read against 09:00: today's 16:20 was "later than
     marks.txt was saved", so it stayed unsure for good. seen_at now holds only for undated marks; a dated one is read
     against when marks.txt was last saved"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     paths = marked_paths(tmp)
     rec = gta("20261128170000")                                  # 2026-11-28 16:00-17:00, copied in the evening
     tools = Stand({rec: 3600.0}, {rec: 1210.0})                  # the moment at 16:20:10
@@ -1470,7 +1478,7 @@ def gr13_only_a_made_clip_makes_a_mark_the_same_moment():
     became of the clip: one that couldn't be read, or that failed its cut, then never made that moment at all. Now only a
     clip made into a Short makes the mark "same" (decided after the renders, so a clip made in the same run counts);
     while the clip isn't made, the mark waits for it, and says so"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 28, 14, 0)
     clip, rec = gta("20261128120000"), gta("20261128115500")     # the clip 11:59:00-12:00:00; the recording to 11:55
     rec2 = gta("20261128120500")                                 # 11:55:00-12:05:00, covers the clip's moment
@@ -1498,7 +1506,7 @@ def gr10_picks_md_is_never_left_half_written():
     first, so it never happened and this check couldn't fail; it now breaks the write whatever name it goes to, and the
     run must have stopped with it"""
     import pathlib
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     a = gta("20261130010000")
     paths = marked_paths(tmp)
@@ -1546,7 +1554,7 @@ def g8_a_clip_made_once_is_never_made_again_when_copied_again_and_old_records_st
     """G#8: a clip's record key held its size, so the same clip copied again (or still growing when first seen) was a
     new moment and was made a second time. A clip is now its PS5 file name (when it ended, to the second). A record from
     before (name and size) still counts: made is made, and a failed one is tried again in its own folder"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     a, b, c = gta("20261130010000"), gta("20261130011000"), gta("20261130012000")
     paths = marked_paths(tmp / "again")
@@ -1576,7 +1584,7 @@ def render_takes_a_recording_with_no_index_and_flags_it():
     """Nov 28: `meme_short.py render` refused every recording not indexed yet (load_index raised). source_and_index
     finds the file in the input folder and gives a bare index (no segments, so render flags NOT INDEXED); the library's
     index still wins when it is the same file; a stem with no file anywhere is a MemeError"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     lib, inp, other = tmp / "library", tmp / "input", tmp / "other"
     for d in (lib, inp, other):
         d.mkdir()
@@ -1807,7 +1815,7 @@ def dec1_d_a_moment_made_after_a_stopped_run_loses_the_stopped_note():
     during its render; it is tried again by the next run" (in the record before the render starts, G#8). When the next
     run made it, its status became "rendered" but that reason stayed in marked_record.json, so a made Short still said
     its run had stopped. A made moment now keeps no reason from an earlier try"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     a = gta("20261130010000")
     paths = marked_paths(tmp)
@@ -2075,7 +2083,7 @@ def event_posting_locks_every_second_it_showed():
     piece's own seconds and each piece's real last frame, for the 40.4 s event, one with cut stretches between its parts
     and one whose last 4x part is not a whole number of frames"""
     import bank
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     three = event(parts=[{"from_s": 110.0, "to_s": 130.0, "speed": 4}, {"from_s": 132.0, "to_s": 134.0, "speed": 0.5},
                          {"from_s": 140.0, "to_s": 142.0, "hold_s": 1.0}], cold_open=None, from_s=110.0, to_s=142.0)
     odd = ev_part(4, to_s=147.91, speed=4)
@@ -2088,6 +2096,368 @@ def event_posting_locks_every_second_it_showed():
         got[name] = (locks, [x for x in shown if not any(v == x[0] and a - 1e-9 <= x[1] and x[2] <= b + 1e-9
                                                           for v, a, b in locks)])
     return all(not missed for _, missed in got.values()), got
+
+
+class Lengths:
+    """A stand-in for saved_clips.duration_of over made-up files: their lengths by file name (None: can't be read)."""
+
+    def __init__(self, lengths):
+        self.lengths = lengths
+
+    def __enter__(self):
+        import saved_clips
+        self.real, saved_clips.duration_of = saved_clips.duration_of, lambda p: self.lengths.get(Path(p).name)
+        return self
+
+    def __exit__(self, *exc):
+        import saved_clips
+        saved_clips.duration_of = self.real
+
+
+@check
+def a_meme_of_a_saved_clip_reads_its_recording_and_locks_there():
+    """Dec 13: a saved clip that is part of a recording (by the names' times: from 120 s of it) is rendered from the clip,
+    checked with the recording's index moved to the clip's seconds (a cutscene the clip's own seconds would miss by the
+    names' 0.5 s blocks it), and with the footage locks of the recording, 0.5 s wider, and of the clip's own name. What
+    bank.py posted locks from such a meme (meme_entry) is the recording's seconds, so a meme of the recording itself there
+    is refused (the reverse). A clip of its own footage needs no index to be heard (footage_file) and renders bare; one
+    that overlaps a recording in part is refused with what to write in _sources.json, and so is posting it"""
+    import bank
+    tmp = Path(mkdtemp())
+    root, lib = tmp / "gta", tmp / "library"
+    rec, cut = "Grand Theft Auto VI_20261205130000", "Grand Theft Auto VI_20261205125500"   # 12:50-13:00, 12:52-12:55
+    own, part = "Grand Theft Auto VI_20261205120000", "Grand Theft Auto VI_20261205130100"  # 11:59-12:00, 12:58-13:01
+    for d in (root / "input", root / "marked", lib / rec):
+        d.mkdir(parents=True)
+    (root / "input" / f"{rec}.webm").write_bytes(b"x")
+    for name in (cut, own, part):
+        (root / "marked" / f"{name}.webm").write_bytes(b"x")
+    folders = (root / "input", root / "marked")
+
+    def rec_index(segs):
+        (lib / rec / "index.json").write_text(json.dumps({
+            "video": {"stem": rec, "path": str(root / "input" / f"{rec}.webm")}, "profile": {"name": "gta6"}, "every": 6.0,
+            "sheets": [{"t": 222.0, "notable": "Jason walks past a car."}],
+            "segments": [{"start_s": a, "end_s": b, "activity": k, "never_use": k == "cutscene"} for k, a, b in segs]}),
+            encoding="utf-8")
+    posted = lambda *spans: {"shorts": [{"name": "old", "status": "posted", "spans": [list(s) for s in spans]}]}
+    got, errors = {}, {}
+    with Lengths({f"{rec}.webm": 600.0, f"{cut}.webm": 180.0, f"{own}.webm": 60.0, f"{part}.webm": 180.0}):
+        rec_index([("driving", 0.0, 600.0)])
+        src, view = meme_short.source_and_index(cut, lib=lib, folders=folders, root=root)
+        s = spec(recording=cut)                                          # the clip's 100-109 s: the recording's 220-229 s
+        got["free"] = meme_short.footage_problems(s, view, {"shorts": []}, [])
+        got["on_rec"] = meme_short.footage_problems(s, view, posted([rec, 229.2, 229.4]), [])
+        got["own_name"] = meme_short.footage_problems(s, view, posted([cut, 105.0, 106.0]), [])
+        got["never"] = meme_short.footage_problems(s, view, {"shorts": []}, [{"id": "n1", "video": rec, "start_s": 229.3,
+                                                                              "end_s": 231.0, "why": ["a body"]}])
+        rec_index([("driving", 0.0, 229.8), ("cutscene", 229.8, 260.0), ("driving", 260.0, 600.0)])
+        _, labelled = meme_short.source_and_index(cut, lib=lib, folders=folders, root=root)
+        got["label"] = meme_short.footage_problems(s, labelled, {"shorts": []}, [])
+        folder = tmp / "shorts" / "cut-meme"
+        folder.mkdir(parents=True)
+        (folder / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", "spec": s, "source": str(src)}),
+                                                  encoding="utf-8")
+        locks = bank.meme_entry(folder, root)["shown"]
+        rec_index([("driving", 0.0, 600.0)])
+        _, whole = meme_short.source_and_index(rec, lib=lib, folders=folders, root=root)
+        got["reverse"] = meme_short.footage_problems(spec(recording=rec, from_s=225.0, to_s=234.0, motion_s=225.5,
+                                                          punchline_s=229.0, reaction_end_s=233.0),
+                                                     whole, posted(*locks), [])
+        own_src, own_idx = meme_short.source_and_index(own, lib=lib, folders=folders, root=root)
+        heard = meme_short.footage_file(own, lib=lib, folders=folders)
+        for name, call in (("part", lambda: meme_short.source_and_index(part, lib=lib, folders=folders, root=root)),
+                           ("post_part", lambda: bank.meme_entry(part_folder(tmp, root, part, spec), root))):
+            try:
+                call()
+                errors[name] = None
+            except (meme_short.MemeError, bank.BankError) as e:
+                errors[name] = str(e)
+    o = view.get("origin") or {}
+    return (src == root / "marked" / f"{cut}.webm" and (o.get("recording"), o.get("from_s"), o.get("pad_s")) == (rec, 120.0, 0.5)
+            and view["video"]["stem"] == cut and view["sheets"][0]["t"] == 102.0 and view["segments"][0]["end_s"] == 480.0
+            and got["free"] == [] and got["label"] and "not clean" in got["label"][0]
+            and all(any("already used" in p for p in got[k]) for k in ("on_rec", "own_name"))
+            and any("never shows n1" in p for p in got["never"])
+            and locks == [[rec, 219.5, 229.5]] and any("already used" in p for p in got["reverse"])
+            and own_src == heard == root / "marked" / f"{own}.webm" and own_idx["segments"] is None and "origin" not in own_idx
+            and all(e and "_sources.json" in e for e in errors.values())), (got, locks, o, errors)
+
+
+@check
+def meme_locks_are_matched_by_gameplay_time_whatever_file_they_name():
+    """Dec 14 (Gemini #3, #4): what render's and find's footage checks read (lock_inputs: _used_footage.json and the
+    bank's never-shown list, from the files) is matched by gameplay time, not by file name. A lock written under a saved
+    clip's own name (its 105-106 s: the recording's 225-226 s) blocks a meme of the recording there, and the finder skips
+    that moment; a moment the bank never shows under the clip's name blocks the recording at the same gameplay; the
+    recording's other seconds stay free. And the reverse: a lock on the recording blocks a meme of the clip, even when
+    the clip is checked bare (not indexed: its own name only)"""
+    rec, cut = "Grand Theft Auto VI_20261205130000", "Grand Theft Auto VI_20261205125500"   # 12:50-13:00, 12:52-12:55
+    funny = "Jason punches a man in the street."
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{rec}.webm": 600.0, f"{cut}.webm": 180.0}):
+        root = Path(tmp) / "gta"
+        lib = root / "library"
+        for d in (root / "input", root / "marked", root / "shorts", root / "bank", lib / rec):
+            d.mkdir(parents=True)
+        (root / "input" / f"{rec}.webm").write_bytes(b"x")
+        (root / "marked" / f"{cut}.webm").write_bytes(b"x")
+        (lib / rec / "index.json").write_text(json.dumps({
+            "video": {"stem": rec, "path": str(root / "input" / f"{rec}.webm")}, "profile": {"name": "gta6"},
+            "every": 6.0, "sheets": [{"t": 222.0, "notable": funny}, {"t": 402.0, "notable": funny}],
+            "segments": [{"start_s": 0.0, "end_s": 600.0, "activity": "on_foot", "never_use": False}]}), encoding="utf-8")
+        (root / "shorts" / "_used_footage.json").write_text(json.dumps({"shorts": [
+            {"name": "old", "status": "posted", "spans": [[cut, 105.0, 106.0]]}]}), encoding="utf-8")
+        (root / "bank" / "content_bank.json").write_text(json.dumps({"moments": [], "never_used": [
+            {"id": "n1", "video": cut, "start_s": 150.0, "end_s": 151.0, "why": ["a body"]}]}), encoding="utf-8")
+        used, never = meme_short.lock_inputs(root=root, lib=lib)
+        idx = json.loads((lib / rec / "index.json").read_text(encoding="utf-8"))
+        at = lambda a: spec(recording=rec, from_s=a, to_s=a + 9.0, motion_s=a + 0.5, punchline_s=a + 4.0,
+                            reaction_end_s=a + 8.0)
+        got = {"locked": meme_short.footage_problems(at(220.0), idx, used, never),
+               "never": meme_short.footage_problems(at(265.0), idx, used, never),
+               "free": meme_short.footage_problems(at(400.0), idx, used, never),
+               "found": [c["at_s"] for c in meme_short.find_candidates({rec: idx}, used, never)]}
+        # the reverse: a lock on the recording, a meme of the clip checked bare (its own name only)
+        (root / "shorts" / "_used_footage.json").write_text(json.dumps({"shorts": [
+            {"name": "old", "status": "posted", "spans": [[rec, 225.0, 226.0]]}]}), encoding="utf-8")
+        used, never = meme_short.lock_inputs(root=root, lib=lib)
+        bare = {"video": {"stem": cut, "path": str(root / "marked" / f"{cut}.webm")}, "profile": {"name": "gta6"},
+                "sheets": [], "segments": None, "every": 6.0}
+        got["reverse"] = meme_short.footage_problems(spec(recording=cut), bare, used, never)
+    return (any("already used" in p for p in got["locked"]) and any("never shows n1" in p for p in got["never"])
+            and got["free"] == [] and got["found"] == [402.0]
+            and any("already used" in p for p in got["reverse"])), got
+
+
+MM_REC, MM_CUT = "Grand Theft Auto VI_20261205130000", "Grand Theft Auto VI_20261205125500"  # 12:50-13:00, 12:52-12:55
+MM_CUT2, MM_PART = "Grand Theft Auto VI_20261205125700", "Grand Theft Auto VI_20261205130030"  # 12:56-12:57, 12:57:30-
+MM_OWN = "Grand Theft Auto VI_20261205120000"                                                # 11:59-12:00
+
+
+def mm_index(lib, stem, video, segs):
+    """lib\\stem\\index.json of `video`: segs [(activity, from, to)]."""
+    (lib / stem).mkdir(parents=True, exist_ok=True)
+    (lib / stem / "index.json").write_text(json.dumps({
+        "video": {"stem": stem, "path": str(video)}, "profile": {"name": "gta6"}, "every": 6.0, "sheets": [],
+        "segments": [{"start_s": a, "end_s": b, "activity": k, "never_use": k == "cutscene"} for k, a, b in segs]}),
+        encoding="utf-8")
+
+
+@check
+def an_indexed_saved_clip_follows_its_new_place():
+    """Dec 14 (Gemini #2): source_and_index returned a saved clip's own index (made by bank.py build when it was its own
+    footage) before placing it, so a clip that has since become a cut (its recording copied to input, or the owner's
+    _sources.json line) was checked as its own footage, under its own name only. A file in marked is placed first now:
+    its own index is used only while it is its own footage; once a cut, it gets the recording's index in its seconds and
+    its origin"""
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{MM_REC}.webm": 600.0, f"{MM_CUT}.webm": 180.0,
+                                                         f"{MM_OWN}.webm": 60.0}):
+        root = Path(tmp)
+        lib = root / "library"
+        for d in ("input", "marked"):
+            (root / d).mkdir()
+        for stem in (MM_CUT, MM_OWN):
+            (root / "marked" / f"{stem}.webm").write_bytes(b"x")
+            mm_index(lib, stem, root / "marked" / f"{stem}.webm", [("driving", 0.0, 180.0)])
+        folders = (root / "input", root / "marked")
+        place = lambda stem: meme_short.source_and_index(stem, lib=lib, folders=folders, root=root)[1]
+        before = {s: place(s).get("origin") for s in (MM_CUT, MM_OWN)}
+        (root / "input" / f"{MM_REC}.webm").write_bytes(b"x")                        # its recording is copied to input
+        mm_index(lib, MM_REC, root / "input" / f"{MM_REC}.webm", [("driving", 0.0, 600.0)])
+        (root / "marked" / "_sources.json").write_text(json.dumps({f"{MM_OWN}.webm": {"recording": MM_REC,
+                                                                                         "from_s": 30.0}}),
+                                                       encoding="utf-8")                # the owner places the other
+        after = {s: place(s) for s in (MM_CUT, MM_OWN)}
+    got = {k: (v.get("origin") or {}) for k, v in after.items()}
+    return (before == {MM_CUT: None, MM_OWN: None}
+            and (got[MM_CUT].get("recording"), got[MM_CUT].get("from_s"), got[MM_CUT].get("by")) == (MM_REC, 120.0, "names")
+            and after[MM_CUT]["segments"][0]["end_s"] == 480.0
+            and (got[MM_OWN].get("recording"), got[MM_OWN].get("from_s"), got[MM_OWN].get("by")) == (MM_REC, 30.0, "owner")
+            ), (before, got)
+
+
+class CheckedStand(Stand):
+    """Stand-ins whose index_of is marked mode's own (meme_short.source_and_index) and whose render runs render's footage
+    checks (lock_inputs and footage_problems over root's files) before its stand-in render."""
+
+    def __init__(self, durations, spike_at, root, lib):
+        super().__init__(durations, spike_at)
+        self.root, self.lib, self.measured, self.seen = root, lib, [], {}
+
+    def measure(self, path, a, seconds):
+        self.measured.append(Path(path).name)
+        return super().measure(path, a, seconds)
+
+    def index_of(self, path):
+        return meme_marked.Tools.index_of(self, path)
+
+    def render(self, spec, folder, source, idx):
+        self.seen[Path(source).name] = idx
+        used, never = meme_short.lock_inputs(root=self.root, lib=self.lib)
+        stop = meme_short.footage_problems(spec, idx, used, never)
+        if stop:
+            raise meme_short.MemeError("the footage fails the kept checks, nothing was rendered:\n  " + "\n  ".join(stop))
+        return super().render(spec, folder, source, idx)
+
+
+@check
+def marked_mode_checks_a_cut_as_its_recording_and_never_makes_a_clip_with_no_origin():
+    """Dec 14 (Gemini #1, #12): marked mode took a saved clip's index under its own name only, so a cut of a recording was
+    checked bare (no index labels; locks under its own name), a clip that is a recording in input never got that
+    recording's index, and a clip with no origin was made READY. Tools.index_of goes through
+    meme_short.source_and_index now: a cut is checked with its recording's index in its seconds (a cutscene there blocks
+    it) and with the recording's locks (a lock on the recording blocks it); the clip that is the recording gets the
+    recording's index; a clip with no origin is listed as failed with what to write in _sources.json, never READY, and
+    is not measured. Marked mode otherwise is as it was (the clip's last 25 s)"""
+    names = {MM_REC: 600.0, MM_CUT: 180.0, MM_CUT2: 60.0, MM_PART: 180.0}
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{k}.webm": v for k, v in names.items()}):
+        root = Path(tmp)
+        paths = marked_paths(root)
+        lib = root / "library"
+        (root / "shorts").mkdir(exist_ok=True)
+        (paths.input / f"{MM_REC}.webm").write_bytes(b"x")
+        for stem in (MM_REC, MM_CUT, MM_CUT2, MM_PART):                  # MM_REC: the recording copied to marked too
+            (paths.clips / f"{stem}.webm").write_bytes(b"x")
+        mm_index(lib, MM_REC, paths.input / f"{MM_REC}.webm",           # a cutscene at the cut's 150-180 s
+                 [("driving", 0.0, 270.0), ("cutscene", 270.0, 300.0), ("driving", 300.0, 600.0)])
+        (root / "shorts" / "_used_footage.json").write_text(json.dumps({"shorts": [          # MM_CUT2's 45-55 s
+            {"name": "old", "status": "posted", "spans": [[MM_REC, 405.0, 415.0]]}]}), encoding="utf-8")
+        tools = CheckedStand({f"{k}.webm": v for k, v in names.items()},
+                             {f"{MM_REC}.webm": 590.0, f"{MM_CUT}.webm": 170.0, f"{MM_CUT2}.webm": 50.0,
+                              f"{MM_PART}.webm": 170.0}, root, lib)
+        real = index.LIBRARY
+        index.LIBRARY = lib
+        try:
+            quiet_run(paths, datetime(2026, 12, 5, 14, 0), tools)
+        finally:
+            index.LIBRARY = real
+        rec = {e.get("file"): e for e in meme_marked.read_record(paths.record)["items"]}
+    st = lambda stem: (rec.get(f"{stem}.webm") or {}).get("status")
+    why = lambda stem: (rec.get(f"{stem}.webm") or {}).get("reason") or ""
+    same = tools.seen.get(f"{MM_REC}.webm") or {}
+    return (st(MM_CUT) == "failed" and "not clean" in why(MM_CUT) and st(MM_CUT2) == "failed"
+            and "already used" in why(MM_CUT2) and st(MM_PART) == "failed" and "_sources.json" in why(MM_PART)
+            and f"{MM_PART}.webm" not in tools.measured and st(MM_REC) == "rendered"
+            and same.get("segments") is not None and (same.get("origin") or {}).get("recording") == MM_REC), (
+        {k: (st(k), why(k)[:300]) for k in names}, tools.measured, {k: (v or {}).get("origin") for k, v in tools.seen.items()})
+
+
+@check
+def marked_mode_a_lock_under_a_saved_clips_name_blocks_the_recording():
+    """Dec 14 (the reverse of the marked-mode lock check): a lock written under a saved clip's own name (its 36-56 s:
+    the recording's 575-595 s) blocks a marked-mode Short of the recording's copy in marked at the same gameplay (its
+    last 25 s, the punch at 590 s), as render's checks read the locks matched by gameplay time"""
+    clip = "Grand Theft Auto VI_20261205125959"                       # 60 s: 12:58:59-12:59:59, the recording's 539-599 s
+    names = {MM_REC: 600.0, clip: 60.0}
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{k}.webm": v for k, v in names.items()}):
+        root = Path(tmp)
+        paths = marked_paths(root)
+        lib = root / "library"
+        (root / "shorts").mkdir(exist_ok=True)
+        (paths.input / f"{MM_REC}.webm").write_bytes(b"x")
+        for stem in (MM_REC, clip):                                     # MM_REC: the recording copied to marked too
+            (paths.clips / f"{stem}.webm").write_bytes(b"x")
+        mm_index(lib, MM_REC, paths.input / f"{MM_REC}.webm", [("driving", 0.0, 600.0)])
+        (root / "shorts" / "_used_footage.json").write_text(json.dumps({"shorts": [
+            {"name": "old", "status": "posted", "spans": [[clip, 36.0, 56.0]]}]}), encoding="utf-8")
+        tools = CheckedStand({f"{k}.webm": v for k, v in names.items()},
+                             {f"{MM_REC}.webm": 590.0, f"{clip}.webm": 50.0}, root, lib)
+        real = index.LIBRARY
+        index.LIBRARY = lib
+        try:
+            quiet_run(paths, datetime(2026, 12, 5, 14, 0), tools)
+        finally:
+            index.LIBRARY = real
+        rec = {e.get("file"): e for e in meme_marked.read_record(paths.record)["items"]}
+    got = rec.get(f"{MM_REC}.webm") or {}
+    return (got.get("status") == "failed" and "already used" in (got.get("reason") or "")), (
+        {k: (e.get("status"), (e.get("reason") or "")[:300]) for k, e in rec.items()})
+
+
+@check
+def gemini_6_a_meme_of_a_cut_outside_marked_or_with_a_relative_source_locks_its_recording():
+    """Dec 14 (Gemini #6): bank.py posted of a meme (meme_entry, saved_clip_place) placed only a "source" directly in
+    root's marked folder, so a source written relative to root ("marked\\X.webm") and a cut elsewhere that the
+    owner's _sources.json places locked the clip's own seconds instead of its recording's; source_and_index skipped
+    such a cut the same way (checked bare, under its own name). A relative source is read from root, and a file the
+    _sources.json beside it lists is placed wherever it is"""
+    import bank
+    rec, cut = MM_REC, MM_CUT                                            # 12:50-13:00; 12:52-12:55 (from 120 s)
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{rec}.webm": 600.0, f"{cut}.webm": 180.0}):
+        root = Path(tmp) / "gta"
+        lib = root / "library"
+        samples = root / "shorts" / "_samples"
+        for d in (root / "input", root / "marked", samples):
+            d.mkdir(parents=True)
+        (root / "input" / f"{rec}.webm").write_bytes(b"x")
+        (root / "marked" / f"{cut}.webm").write_bytes(b"x")
+        (samples / "sample.mp4").write_bytes(b"x")
+        (samples / "_sources.json").write_text(json.dumps({"sample.mp4": {"recording": rec, "from_s": 300.0}}),
+                                               encoding="utf-8")
+        mm_index(lib, rec, root / "input" / f"{rec}.webm", [("driving", 0.0, 600.0)])
+
+        def meme(name, recording, source):
+            folder = root / "shorts" / name
+            folder.mkdir()
+            (folder / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", "spec": spec(recording=recording),
+                                                                  "source": source}), encoding="utf-8")
+            return bank.meme_entry(folder, root)["shown"]
+        got = {"relative": meme("rel", cut, f"marked\\{cut}.webm"),
+               "elsewhere": meme("else", "sample", str(samples / "sample.mp4")),
+               "index": (meme_short.source_and_index("sample", source=samples / "sample.mp4", lib=lib,
+                                                     root=root)[1].get("origin") or {})}
+    o = got["index"]
+    return (got["relative"] == [[rec, 219.5, 229.5]] and got["elsewhere"] == [[rec, 400.0, 409.0]]
+            and (o.get("recording"), o.get("from_s"), o.get("by")) == (rec, 300.0, "owner")), got
+
+
+@check
+def gemini_10_odd_names_and_lengths_are_none_never_a_crash():
+    """Dec 14 (Gemini #10): meme_marked.stamp_of raised ValueError on a name whose 14 digits are no real date and time
+    (_20261399250000), so one odd file ended a whole run; it is None now (no time in the name), as import_ps5's is.
+    saved_clips.duration_of, for real (ffprobe, not mocked): a tiny real video's length, and None for a broken file;
+    and an ffprobe answer that is no finite length above 0 ("inf", "nan", "0") is None (inf was taken as a length)"""
+    import saved_clips
+    got = {}
+    try:
+        got["odd"] = meme_marked.stamp_of("Grand Theft Auto VI_20261399250000.webm")
+    except ValueError as e:
+        got["odd"] = f"ValueError: {e}"
+    got["good"] = meme_marked.stamp_of("Grand Theft Auto VI_20261205130000.webm")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        video = tmp / "tiny.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x36:d=2:r=5", "-c:v", "libx264",
+                        "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)], check=True)
+        (tmp / "broken.webm").write_bytes(b"not a video at all")
+        got["tiny"] = saved_clips.duration_of(video)
+        got["broken"] = saved_clips.duration_of(tmp / "broken.webm")
+
+        class Answer:                    # ffprobe's answer only: the file is real, its stated length isn't
+            def __init__(self, text):
+                self.stdout = text
+
+        real = saved_clips.subprocess
+        for text in ("inf", "nan", "0"):
+            (tmp / f"{text}.webm").write_bytes(text.encode())
+            saved_clips.subprocess = type("Fake", (), {"run": staticmethod(lambda *a, said=text, **k: Answer(said))})
+            try:
+                got[text] = saved_clips.duration_of(tmp / f"{text}.webm")
+            finally:
+                saved_clips.subprocess = real
+    return (got["odd"] is None and got["good"] == datetime(2026, 12, 5, 13, 0) and got["tiny"] is not None
+            and abs(got["tiny"] - 2.0) < 0.3 and got["broken"] is None
+            and all(got[t] is None for t in ("inf", "nan", "0"))), got
+
+
+def part_folder(tmp, root, part, make):
+    """A meme's folder made from the saved clip `part` (meme.json with its spec and source), for posting."""
+    folder = Path(tmp) / "shorts" / "part-meme"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", "spec": make(recording=part),
+                                                          "source": str(Path(root) / "marked" / f"{part}.webm")}),
+                                              encoding="utf-8")
+    return folder
 
 
 @check
@@ -2232,7 +2602,7 @@ def event_graph_plays_slow_fast_and_held_parts_with_their_sound():
     moving bar says which second each frame shows: the cold open shows 3.1 s at 0.1 s, the 1x part 1.2 s at 0.7 s, the
     4x part 4.0 s at 2.0 s, the 0.5x part 6.25 s at 3.0 s; the 0.5 s freeze repeats the last frame; 150 frames in all.
     The sound: the 440 Hz tone at 1x, 220 Hz in the slow part (an octave down), silent in the fast part and the freeze"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     src = made_up(tmp, bar=True)
     s = tiny_event(src)
     work = tmp / "work"
@@ -2267,7 +2637,7 @@ def event_first_second_is_measured_with_fast_parts_and_freezes_silent():
     """Rule 2 measured on an event (short_series): the Short's own steps, 0.1 s each, 50 for the 5 s graph check's spec;
     the fast part's sound and the freeze's are silent, the freeze's picture still, and the slow part's values each last
     twice as long"""
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     src = made_up(tmp)
     pic, snd = meme_short.short_series(src, tiny_event(src))
     silent = meme_short.SILENT_DB
@@ -2283,7 +2653,7 @@ def an_event_renders_end_to_end_with_what_it_showed():
     the top bar on its first and last frames; meme.json lists every piece's seconds, and what bank.py locks from it holds
     them all"""
     import bank
-    tmp = Path(tempfile.mkdtemp(prefix="memetest_"))
+    tmp = Path(mkdtemp())
     src = made_up(tmp, seconds=150.0, box=True)
     s = event(recording=str(src))
     log = render(tmp, s, source=src)
