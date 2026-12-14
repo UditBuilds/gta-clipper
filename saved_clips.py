@@ -70,11 +70,39 @@ def clock(seconds):
     return f"{int(seconds // 60)}:{seconds % 60:04.1f}"
 
 
-def origin(clip, input_dir):
+def left_input(input_dir, lib_dir):
+    """[(stem, length)] of the recordings in lib_dir's library.json whose file is no longer in input_dir (Dec 14): a saved
+    clip inside one is still a cut of it. The length is the index's full_duration_s (else duration_s, else
+    library.json's); None when none can be read."""
+    import index
+    if lib_dir is None or not (Path(lib_dir) / "library.json").exists():
+        return []
+    stamp_of = times()[0]
+    lib = index.read_json(Path(lib_dir) / "library.json") or {}
+    here = videos_in(input_dir)
+    out = []
+    for stem, v in sorted((lib.get("videos") or {}).items()):
+        path = v.get("video") if isinstance(v, dict) else None
+        if not path or stamp_of(stem) is None or any(same_path(path, p) or p.stem == stem for p in here):
+            continue
+        idx = index.read_json(Path(lib_dir) / str(v.get("index") or f"{stem}/index.json")) or {}
+        out.append((stem, real_length((idx.get("video") or {}).get("full_duration_s"))
+                    or real_length((idx.get("video") or {}).get("duration_s")) or real_length(v.get("duration_s"))))
+    return out
+
+
+def origin(clip, input_dir, lib_dir=None, others=()):
     """Where a saved clip's footage is, from the file names: {"clip" (stem), "path", "duration_s", "kind" ("cut", "own"
     or "none"), "recording", "from_s", "pad_s", "why"}. A cut: its recording's stem, the recording's second where it
-    starts, and pad_s (NAME_ERROR_S; 0 for a clip that is its recording, same name and length). Own footage: the clip's
-    stem from 0. None: why, in words. Fails closed: whatever can't be measured is no origin."""
+    starts, and pad_s (NAME_ERROR_S; 0 for a clip that is its recording, same name and length; Dec 14, Gemini #5: plus
+    what the clip starts before the recording, as from_s is then 0). Own footage: the clip's stem from 0. None: why, in
+    words. Fails closed: whatever can't be measured is no origin.
+
+    The recordings are those in input_dir and (Dec 14, Gemini #4) those in lib_dir's library.json that have left it.
+    others: folders (import-unsure, heldout) whose dated files are no recording to cut from but may show the same
+    gameplay: a clip overlapping one, or near one whose length isn't read (a held-out file is never opened), has no
+    origin."""
+    import index
     stamp_of, span_of, max_file_s = times()
     clip = Path(clip)
     out = {"clip": clip.stem, "path": str(clip), "duration_s": None, "kind": "none", "recording": None, "from_s": None,
@@ -89,26 +117,42 @@ def origin(clip, input_dir):
     out["duration_s"] = round(length, 3)
     start, end = span_of(clip.stem, length)
     pad = timedelta(seconds=NAME_ERROR_S)
-    inside, partial, unsure = [], [], []
-    for rec in videos_in(input_dir):
-        rec_end = stamp_of(rec.name)
+    inside, partial, unsure, elsewhere = [], [], [], []
+    recs = [(rec.stem, lambda rec=rec: duration_of(rec)) for rec in videos_in(input_dir)]
+    recs += [(stem, lambda n=n: n) for stem, n in left_input(input_dir, lib_dir)]
+    for folder in others:
+        for f in videos_in(folder):
+            f_end = stamp_of(f.name)
+            if f_end is None:
+                continue
+            held = index.off_limits(f) is not None
+            f_len = None if held else duration_of(f)
+            where = f"{f.name} in {Path(folder).name}" + (" (held out: never opened, so its length isn't read)" if held
+                                                         else " (its length can't be read)" if f_len is None else "")
+            if f_len is None:
+                if start - pad < f_end < end + timedelta(seconds=max_file_s) + pad:
+                    elsewhere.append(where)
+            elif min(end, f_end) - max(start, f_end - timedelta(seconds=f_len)) > -pad:
+                elsewhere.append(where)
+    for stem, length_of in recs:
+        rec_end = stamp_of(stem)
         if rec_end is None:
             continue                                   # not a PS5 recording (test1.webm): it has no time to compare
-        rec_len = duration_of(rec)
+        rec_len = length_of()
         if rec_len is None:
             # Its start is unknown, up to MAX_FILE_S before its end: near the clip, it may hold it
             if start - pad < rec_end < end + timedelta(seconds=max_file_s) + pad:
-                unsure.append(rec.stem)
+                unsure.append(stem)
             continue
         rec_start = rec_end - timedelta(seconds=rec_len)
         if min(end, rec_end) - max(start, rec_start) <= -pad:
             continue                                   # apart, by more than the names can be off
         if start >= rec_start - pad and end <= rec_end + pad:
-            inside.append((rec.stem, rec_start, rec_len))
+            inside.append((stem, rec_start, rec_len))
         else:
             a = max(start, rec_start)
             b = min(end, rec_end)
-            partial.append(f"{rec.stem} (by the names, the clip's {clock(max(0.0, (a - start).total_seconds()))}-"
+            partial.append(f"{stem} (by the names, the clip's {clock(max(0.0, (a - start).total_seconds()))}-"
                            f"{clock(max(0.0, (b - start).total_seconds()))} are the recording's "
                            f"{clock(max(0.0, (a - rec_start).total_seconds()))}-"
                            f"{clock(max(0.0, (b - rec_start).total_seconds()))})")
@@ -117,13 +161,17 @@ def origin(clip, input_dir):
                              "it isn't known")
     if partial:
         return dict(out, why=f"it overlaps a recording in part, or is too near one to tell: {'; '.join(partial)}")
+    if elsewhere:
+        return dict(out, why=f"by the names it overlaps a file that is no recording to cut from, or is too near one to "
+                             f"tell: {'; '.join(elsewhere)}")
     if len(inside) > 1:
         return dict(out, why=f"by the names it is inside more than one recording: {', '.join(s for s, _, _ in inside)}")
     if inside:
         stem, rec_start, rec_len = inside[0]
         same = stem == clip.stem and abs(rec_len - length) <= SAME_S
+        early = max(0.0, (rec_start - start).total_seconds())      # cut off by from_s 0: the pad still covers it (#5)
         return dict(out, kind="cut", recording=stem, from_s=round(max(0.0, (start - rec_start).total_seconds()), 3),
-                    pad_s=0.0 if same else NAME_ERROR_S)
+                    pad_s=0.0 if same else round(NAME_ERROR_S + early, 3))
     return dict(out, kind="own", recording=clip.stem, from_s=0.0)
 
 

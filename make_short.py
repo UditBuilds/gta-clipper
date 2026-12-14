@@ -729,7 +729,8 @@ def footage_place(f, root=GTA_ROOT):
                              "known")
     if listed is None and same(full.parent, Path(root) / "marked"):
         import saved_clips                # a saved clip: its place from the times in the file names (Dec 13)
-        got = saved_clips.origin(full, Path(root) / "input")
+        got = saved_clips.origin(full, Path(root) / "input", Path(root) / "library",
+                                 (Path(root) / "import-unsure", Path(root) / "heldout"))
         if got["kind"] != "none":
             return dict(out, recording=got["recording"], from_s=got["from_s"], pad_s=got["pad_s"], by="names",
                         duration_s=got["duration_s"], kind=got["kind"])

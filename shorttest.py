@@ -2263,7 +2263,7 @@ def saved_clips_are_placed_by_their_names_time_and_the_owners_line_wins():
     refused = ("partial", "two", "unread", "near_unknown", "nostamp", "elsewhere", "over_edge")
     return (placed("inside") == (rec, 60.0, pad, "names") and rel == (rec, 60.0, None)
             and placed("own") == (clips["own"], 0.0, 0.0, "names") and placed("same") == (rec, 0.0, 0.0, "names")
-            and placed("edge") == (rec, 0.0, pad, "names") and "in part" in got["over_edge"]["why"]
+            and placed("edge") == (rec, 0.0, 0.8, "names") and "in part" in got["over_edge"]["why"]
             and placed("owner") == (rec2, 12.0, 0.0, "owner") and placed("owner_self") == (clips["owner_self"], 0.0, 0.0, "owner")
             and all(got[k]["recording"] is None and got[k]["from_s"] is None and "_sources.json" in got[k]["why"]
                     for k in refused)
@@ -2272,6 +2272,52 @@ def saved_clips_are_placed_by_their_names_time_and_the_owners_line_wins():
             and kinds == {"inside": "cut", "own": "own", "partial": "none", "same": "cut", "two": "none", "unread": "none",
                           "near_unknown": "none", "owner": "cut", "owner_self": "own", "edge": "cut", "over_edge": "none",
                           "nostamp": "none", "elsewhere": "none"}), (got, kinds)
+
+
+@check
+def a_saved_clips_origin_knows_recordings_that_left_input_and_files_it_cant_tell():
+    """Dec 14 (Gemini #4, #5): saved_clips.origin also places a clip inside a recording that has left input (library.json
+    still has it, with its index's length): a cut of it. A clip overlapping a dated file in import-unsure or heldout
+    (held out: never opened, so its length isn't read) gets no origin, with the reason. A clip that starts up to
+    NAME_ERROR_S before its recording is a cut from 0, its pad widened by what was cut off (0.4 s early: 0.9 s), so the
+    pad still covers its true start; one longer than its recording (0.4 s before it to 2 s after it) is not a cut. A clip
+    and a recording across midnight are placed by the full date and time"""
+    import index
+    import saved_clips
+    rec, night = stamped("130000"), stamped("000500", "20261206")             # 12:50-13:00; Dec 5 23:55-Dec 6 00:05
+    clips = {"gone": stamped("112500", "20261101"), "unsure": stamped("140000"), "held": stamped("150000", "20261207"),
+             "early": stamped("125100"), "too_long": stamped("130002"),
+             "midnight": stamped("000100", "20261206")}
+    lengths = {f"{rec}.webm": 600.0, f"{night}.webm": 600.0, f"{stamped('140100')}.webm": 120.0,
+               f"{clips['gone']}.webm": 60.0, f"{clips['unsure']}.webm": 60.0, f"{clips['held']}.webm": 60.0,
+               f"{clips['early']}.webm": 60.4,          # starts 0.4 s before rec
+               f"{clips['too_long']}.webm": 602.4,      # 0.4 s before to 2 s after
+               f"{clips['midnight']}.webm": 120.0}      # Dec 5 23:59-Dec 6 00:01, inside night from 240 s
+    with tempfile.TemporaryDirectory() as tmp, Lengths(lengths):
+        root = Path(tmp) / "gta"
+        for d in ("input", "marked", "import-unsure", "heldout"):
+            (root / d).mkdir(parents=True)
+        for name in (rec, night):
+            (root / "input" / f"{name}.webm").write_bytes(b"x")
+        for name in clips.values():
+            (root / "marked" / f"{name}.webm").write_bytes(b"x")
+        (root / "import-unsure" / f"{stamped('140100')}.webm").write_bytes(b"x")     # 13:59-14:01
+        (root / "heldout" / f"{stamped('150030', '20261207')}.webm").write_bytes(b"x")   # held out: Dec 7, ends 15:00:30
+        gone_library(root / "library", root)                                         # GONE: Nov 1 11:20-11:30
+        real = index.OFF_LIMITS
+        index.OFF_LIMITS = (root / "heldout",)
+        try:
+            got = {k: make_short.footage_place(root / "marked" / f"{v}.webm", root) for k, v in clips.items()}
+        finally:
+            index.OFF_LIMITS = real
+    placed = lambda k: (got[k]["recording"], got[k]["from_s"], got[k]["pad_s"], got[k]["by"])
+    pad = saved_clips.NAME_ERROR_S
+    return (placed("gone") == (GONE_STEM, 240.0, pad, "names")
+            and got["unsure"]["recording"] is None and "import-unsure" in got["unsure"]["why"]
+            and got["held"]["recording"] is None and "heldout" in got["held"]["why"]
+            and placed("early") == (rec, 0.0, 0.9, "names")
+            and got["too_long"]["recording"] is None
+            and placed("midnight") == (night, 240.0, pad, "names")), {k: (placed(k), got[k]["why"]) for k in got}
 
 
 CLIP_STEM = "Grand Theft Auto VI_20261101115500"     # a saved clip of 60 s: 11:54-11:55, inside GAME_STEM (11:50-12:00)
