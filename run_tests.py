@@ -62,7 +62,7 @@ SUITES = [
     suite("vlmtest", ".venv", 39),
     suite("varietytest", ".venv", 14),
     suite("banktest", ".venv", 85),
-    suite("memetest", ".venv", 99),
+    suite("memetest", ".venv", 100),
     suite("indextest", ".venv", 57),
     suite("shorttest", ".venv", 90),
     suite("calibtest", ".venv", 40),
@@ -78,7 +78,7 @@ SUITES = [
     suite("explainertest", ".venv-tts", 112),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 734, "ci": 723}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
+MINIMUM = {"quick": 735, "ci": 724}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
                                          # clean-up's 14 new checks in, storytest's 7 out of --quick, + 2 of Dec 1 b,
                                          # + 1 of Dec 6, + 5 of Dec 8 (top banner, line hits), + 6 of Dec 8 b (review
                                          # fixes: facts, banner size, sound spacing, banner text,
@@ -90,7 +90,7 @@ MINIMUM = {"quick": 734, "ci": 723}      # fewer checks than this in all, and th
                                          # minimap while wanted: indextest), + 1 of Dec 11 (--reindex-all-since:
                                          # banktest), + 5 of Dec 13 (saved clips: their origin, locks
                                          # through a cut, the dry run, indexing: shorttest, memetest, banktest),
-                                         # + 14 of Dec 14 (locks by gameplay time, no second copy of a cut in the bank, marked
+                                         # + 15 of Dec 14 (locks by gameplay time, no second copy of a cut in the bank, marked
                                          # mode and source_and_index place a saved clip first, origin edges,
                                          # Gemini #6 #10 #11 #14, the dry run's lock warnings:
                                          # shorttest, memetest, banktest);

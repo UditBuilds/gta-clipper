@@ -2343,6 +2343,38 @@ def marked_mode_checks_a_cut_as_its_recording_and_never_makes_a_clip_with_no_ori
 
 
 @check
+def marked_mode_a_lock_under_a_saved_clips_name_blocks_the_recording():
+    """Dec 14 (the reverse of the marked-mode lock check): a lock written under a saved clip's own name (its 36-56 s:
+    the recording's 575-595 s) blocks a marked-mode Short of the recording's copy in marked at the same gameplay (its
+    last 25 s, the punch at 590 s), as render's checks read the locks matched by gameplay time"""
+    clip = "Grand Theft Auto VI_20261205125959"                       # 60 s: 12:58:59-12:59:59, the recording's 539-599 s
+    names = {MM_REC: 600.0, clip: 60.0}
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{k}.webm": v for k, v in names.items()}):
+        root = Path(tmp)
+        paths = marked_paths(root)
+        lib = root / "library"
+        (root / "shorts").mkdir(exist_ok=True)
+        (paths.input / f"{MM_REC}.webm").write_bytes(b"x")
+        for stem in (MM_REC, clip):                                     # MM_REC: the recording copied to marked too
+            (paths.clips / f"{stem}.webm").write_bytes(b"x")
+        mm_index(lib, MM_REC, paths.input / f"{MM_REC}.webm", [("driving", 0.0, 600.0)])
+        (root / "shorts" / "_used_footage.json").write_text(json.dumps({"shorts": [
+            {"name": "old", "status": "posted", "spans": [[clip, 36.0, 56.0]]}]}), encoding="utf-8")
+        tools = CheckedStand({f"{k}.webm": v for k, v in names.items()},
+                             {f"{MM_REC}.webm": 590.0, f"{clip}.webm": 50.0}, root, lib)
+        real = index.LIBRARY
+        index.LIBRARY = lib
+        try:
+            quiet_run(paths, datetime(2026, 12, 5, 14, 0), tools)
+        finally:
+            index.LIBRARY = real
+        rec = {e.get("file"): e for e in meme_marked.read_record(paths.record)["items"]}
+    got = rec.get(f"{MM_REC}.webm") or {}
+    return (got.get("status") == "failed" and "already used" in (got.get("reason") or "")), (
+        {k: (e.get("status"), (e.get("reason") or "")[:300]) for k, e in rec.items()})
+
+
+@check
 def gemini_6_a_meme_of_a_cut_outside_marked_or_with_a_relative_source_locks_its_recording():
     """Dec 14 (Gemini #6): bank.py posted of a meme (meme_entry, saved_clip_place) placed only a "source" directly in
     root's marked folder, so a source written relative to root ("marked\\X.webm") and a cut elsewhere that the
