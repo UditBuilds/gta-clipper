@@ -1438,6 +1438,68 @@ def a_saved_clip_indexed_as_its_own_footage_that_is_now_a_cut_gives_no_second_co
 
 
 @check
+def a_saved_clips_own_index_is_never_a_recording_that_left_input():
+    """Dec 14 b: after the owner's first real bank.py build, 32 saved clips it had indexed as their own footage were "cut
+    of Grand Theft Auto VI_<its own stem> at 0 s" in the dry run, and the bank left them all out: saved_clips.left_input
+    took every library.json entry whose file isn't in input for a recording that has left input, the clips' own entries
+    too (their files are in marked), so each clip was inside itself. With the entries as the build writes them
+    (index.update_library: the indexed file's path, no "saved_clip" key), a clip and one inside it (11:50-12:00 and
+    11:58-11:59) both stay their own footage: origin says so, the dry run says "already indexed", stale_own_index is
+    None, and bank.load_recs, meme_short.gta6_indexes and library.load_library keep both indexes. A cut of the recording
+    in input that has an index of its own is still a cut, left out, and the lock checks' files list each clip once"""
+    import meme_short
+    import saved_clips
+    rec, cut = BY_TIME_REC, BY_TIME_CLIP                                       # 12:50-13:00 in input; 12:52-12:55
+    outer, inner = "Grand Theft Auto VI_20261205120000", "Grand Theft Auto VI_20261205115900"  # 11:50-12:00; 11:58-11:59
+    said = []
+    with tempfile.TemporaryDirectory() as tmp, Lengths(dict(BY_TIME_LENGTHS, **{f"{outer}.webm": 600.0,
+                                                                                 f"{inner}.webm": 60.0})):
+        lib, shorts, bdir = bank_of(tmp, {rec: crash_at(102), cut: crash_at(102), outer: crash_at(30),
+                                          inner: crash_at(30)})
+        root = Path(tmp)                                     # as C:\\AI\\gta: its library is root\\library
+        for stem, folder in ((rec, "input"), (cut, "marked"), (outer, "marked"), (inner, "marked")):
+            (root / folder).mkdir(exist_ok=True)
+            moved = root / folder / f"{stem}.webm"
+            (root / f"{stem}.webm").replace(moved)
+            idx = json.loads((lib / stem / "index.json").read_text(encoding="utf-8"))
+            idx["video"]["path"] = str(moved.resolve())      # as index.index_video writes it
+            (lib / stem / "index.json").write_text(json.dumps(idx), encoding="utf-8")
+            index.update_library(lib, dict(idx, profile=dict(idx["profile"], game="GTA 6"), model={"name": "made-up"}))
+        entries = json.loads((lib / "library.json").read_text(encoding="utf-8"))["videos"]
+        clip = lambda s: root / "marked" / f"{s}.webm"
+        origins = {s: saved_clips.origin(clip(s), root / "input", lib) for s in (outer, inner, cut)}
+        stale = {s: saved_clips.stale_own_index(clip(s)) for s in (outer, inner, cut)}
+        old, launch.probe_duration = launch.probe_duration, lambda v: 600.0
+        try:
+            bank.dry_run(input_dir=root / "input", lib_dir=lib, log=said.append)
+        finally:
+            launch.probe_duration = old
+        recs = sorted(bank.load_recs(lib, shorts, bdir, hud6=lambda *a, **k: [], log=quiet))
+        real = index.LIBRARY
+        index.LIBRARY = lib
+        try:
+            finder = sorted(meme_short.gta6_indexes())
+        finally:
+            index.LIBRARY = real
+        listed = sorted(i["video"]["stem"] for i in library.load_library(lib))
+        files, _ = saved_clips.known_files(root, lib, held_out=())
+    text = "\n".join(said)
+    line = lambda s: next((x for x in said if x.startswith(f"  {s}  ")), "")
+    kinds = {s: (o["kind"], o["recording"], o["from_s"]) for s, o in origins.items()}
+    want = sorted([rec, outer, inner])
+    return (all(isinstance(e.get("video"), str) and "saved_clip" not in e for e in entries.values())   # the real shape
+            and kinds == {outer: ("own", outer, 0.0), inner: ("own", inner, 0.0), cut: ("cut", rec, 120.0)}
+            and stale[outer] is None and stale[inner] is None and f"cut of {rec}" in (stale[cut] or "")
+            and "1 cut(s) of a recording, 2 of your own footage, 0 with no origin; 0 would be indexed" in text
+            and "own footage; already indexed" in line(outer) and "own footage; already indexed" in line(inner)
+            and f"cut of {rec} at 120 s (+/-0.5 s)" in line(cut)
+            and recs == want and finder == want and listed == want
+            and sorted(f["stem"] for f in files) == sorted([rec, cut, outer, inner])), {
+        "origins": kinds, "stale": stale, "dry run": said, "recs": recs, "finder": finder, "library": listed,
+        "files": sorted(f["stem"] for f in files)}
+
+
+@check
 def the_dry_run_warns_of_files_the_locks_cant_be_matched_on_by_time():
     """Dec 14: bank.py build --dry-run lists, each with a WARNING, the files a lock can't be matched on by gameplay time
     (saved_clips.known_files): no PS5 time in the name, or a length that can't be read. A lock on one of them stays

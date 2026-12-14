@@ -2320,6 +2320,33 @@ def a_saved_clips_origin_knows_recordings_that_left_input_and_files_it_cant_tell
             and placed("midnight") == (night, 240.0, pad, "names")), {k: (placed(k), got[k]["why"]) for k in got}
 
 
+@check
+def a_saved_clips_library_entry_is_never_a_recording_that_left_input():
+    """Dec 14 b: saved_clips.left_input lists the recordings in library.json whose file has left input, so a saved clip
+    inside one is still a cut of it. A saved clip's own entry (bank.py build indexes one of its own footage under its own
+    name) is never one, or the clip is inside itself: an entry whose file is in a marked folder (whatever the case of the
+    folder's name, and whether the file is still there) or that says "saved_clip": true. A recording that has left input
+    still is"""
+    import saved_clips
+    here, deleted, flagged = stamped("120000"), stamped("110000"), stamped("100000")
+    with tempfile.TemporaryDirectory() as tmp:
+        root, lib = Path(tmp) / "gta", Path(tmp) / "library"
+        for d in ("input", "marked"):
+            (root / d).mkdir(parents=True)
+        (root / "marked" / f"{here}.webm").write_bytes(b"x")
+        gone_library(lib, root)                                      # GONE_STEM: 600 s, its file gone from input
+        data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
+        entry = lambda path, **more: dict({"video": str(path), "duration_s": 60.0, "profile": "gta6_nohud",
+                                           "game": "GTA 6"}, **more)
+        data["videos"].update({
+            here: entry(root / "marked" / f"{here}.webm", index=f"{here}\\index.json"),               # as the build wrote it
+            deleted: entry(root / "Marked" / f"{deleted}.webm", index=f"{deleted}\\index.json"),      # its file gone since
+            flagged: entry(Path(tmp) / "elsewhere" / f"{flagged}.webm", index=f"{flagged}\\index.json", saved_clip=True)})
+        (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
+        got = saved_clips.left_input(root / "input", lib)
+    return got == [(GONE_STEM, 600.0)], got
+
+
 CLIP_STEM = "Grand Theft Auto VI_20261101115500"     # a saved clip of 60 s: 11:54-11:55, inside GAME_STEM (11:50-12:00)
 CLIP = f"marked/{CLIP_STEM}.mp4"
 GONE_STEM = "Grand Theft Auto VI_20261101113000"     # a recording of 600 s (11:20-11:30) that has left input: in
