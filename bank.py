@@ -1810,7 +1810,8 @@ def page_text(bank, bank_dir):
 def dry_run(since=None, no_index=False, input_dir=None, lib_dir=None, log=log_line, every_mode=False, root=None):
     """bank.py build --dry-run: what a build would index, and nothing else (no lock, no copy, no index, no Ollama, no bank).
     Since Dec 13 it also lists every saved clip in the marked folder: its length, its origin (a cut of which recording
-    from which second, its own footage, or none and why) and whether the build would index it."""
+    from which second, its own footage, or none and why) and whether the build would index it; since Dec 14, the files
+    the locks can't be matched on by time (saved_clips.known_files), each with a WARNING."""
     import saved_clips
     if since is not None:
         reindex_nohud(since, lib_dir=lib_dir, log=log, dry_run=True, every_mode=every_mode)
@@ -1825,6 +1826,10 @@ def dry_run(since=None, no_index=False, input_dir=None, lib_dir=None, log=log_li
         + (" (--no-index)" if no_index else ""))
     for r in rows:
         log(saved_clips.line_of(dict(r, index=r["index"] and not no_index), launch.MIN_RECORDING_S))
+    # Locks by time (Dec 14): the files a lock can't be moved onto (no time in the name, no length, held out)
+    files, unread = saved_clips.known_files(gta_root(input_dir, root), lib_dir or index.LIBRARY)
+    log(f"Locks by time: {len(files)} file(s) placed by their names' times; {len(unread)} can't be (a lock on one stays "
+        "under its own name only)" + "".join(f"\n  WARNING: {u['file']}: {u['why']}" for u in unread))
     log("Dry run: nothing was changed.")
 
 

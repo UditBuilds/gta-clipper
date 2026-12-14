@@ -18,9 +18,12 @@ how to test, and what not to touch.
    `.\.venv\Scripts\python.exe import_ps5.py` (`--dry-run` says what it would do). It copies each new file once:
    - "Save recent gameplay" saves (3, 5, 15 or 30 min) and 30 s clips to `C:\AI\gta\marked`;
    - recordings to `C:\AI\gta\input`, a file of exactly 60:00 too (a recording that hit the 1-hour limit);
-   - anything it can't tell (a lone 15 s or 60 s file, among others) to `C:\AI\gta\import-unsure`, which nothing reads.
+   - anything it can't tell (a lone 15 s or 60 s file, among others) to `C:\AI\gta\import-unsure`, which nothing makes
+     a Short of (since Dec 14 its files' names and lengths are read, for the locks and the saved clips' origin).
    A saved clip's origin comes from the file names' times (saved_clips.py, Dec 13): a cut of the recording it is inside,
    its own footage (bank.py build indexes it), or none (the owner writes `marked\_sources.json`, whose line always wins).
+   Footage locks are matched by gameplay time across file names (saved_clips.lock_view, Dec 14); the moved spans are
+   never written to `_used_footage.json` (footage_short.write_used refuses them).
 2. **Meme Shorts:** `.\.venv-tts\Scripts\python.exe meme_short.py marked` makes a Short of each new saved clip in
    `marked` and each new line in `C:\AI\gta\marks.txt`, and lists them all in `shorts\marked-<date>\picks.md`
    (docs/meme-shorts.md).

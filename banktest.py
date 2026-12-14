@@ -1437,6 +1437,26 @@ def a_saved_clip_indexed_as_its_own_footage_that_is_now_a_cut_gives_no_second_co
     return recs == want and finder == want and listed == want, {"recs": recs, "finder": finder, "library": listed}
 
 
+@check
+def the_dry_run_warns_of_files_the_locks_cant_be_matched_on_by_time():
+    """Dec 14: bank.py build --dry-run lists, each with a WARNING, the files a lock can't be matched on by gameplay time
+    (saved_clips.known_files): no PS5 time in the name, or a length that can't be read. A lock on one of them stays
+    under its own name only"""
+    odd = "Grand Theft Auto VI_20261205140000"
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{BY_TIME_REC}.webm": 600.0}):      # odd's length: unread
+        root = Path(tmp)
+        for d in ("input", "marked"):
+            (root / d).mkdir()
+        for rel in (f"input/{BY_TIME_REC}.webm", "input/test1.webm", f"marked/{odd}.webm"):
+            (root / rel).write_bytes(b"x")
+        said = []
+        bank.dry_run(no_index=True, input_dir=root / "input", lib_dir=root / "library", log=said.append)
+    text = "\n".join(said)
+    return ("1 file(s) placed by their names' times; 2 can't be" in text
+            and "WARNING: input\\test1.webm: no PS5 time" in text
+            and f"WARNING: marked\\{odd}.webm: its length can't be read" in text), text
+
+
 def launch_spans(used):
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / footage_short.USED_FOOTAGE).write_text(json.dumps(used), encoding="utf-8")

@@ -8,13 +8,20 @@ their own footage are indexed by `bank.py build` and go into the bank.
 ## Origin from the file names
 
 A PS5 file name ends in `_YYYYMMDDHHMMSS`, the time the file ended (`meme_marked.stamp_of`, `span_of`). A saved clip's
-span is (end - its length, end), its length read with ffprobe (format duration). Against every recording in `input`:
+span is (end - its length, end), its length read with ffprobe (format duration). Against every recording in `input`,
+and (Dec 14) every recording in `library.json` whose file has left `input` (by its index's `full_duration_s`):
 
 - wholly inside one recording (each end may be up to `NAME_ERROR_S` outside it): a **cut** of that recording,
-  `from_s` = the clip's start - the recording's start (0 when it starts earlier than the recording by less than that);
+  `from_s` = the clip's start - the recording's start (0 when it starts earlier than the recording by less than that;
+  since Dec 14 its pad then grows by what was cut off, 0.4 s early: 0.9 s, so the pad still covers its true start);
 - touching no recording: **own footage**, its own stem from 0;
 - partly overlapping, inside two, or closer than `NAME_ERROR_S` to a recording without being inside it: **no origin**,
-  with the reason; the owner writes `_sources.json` as before.
+  with the reason; the owner writes `_sources.json` as before;
+- (Dec 14) overlapping a dated file in `import-unsure` or `heldout`, or within 4 hours before one whose length isn't
+  read (a held-out file is never opened): **no origin**, with the reason.
+
+`_sources.json` is read with or without a byte-order mark, and a file's line is found whatever the case of its name
+(Dec 14).
 
 The owner's `_sources.json` line always wins. A line that names the clip's own stem from 0 (the two of Dec 7) makes
 it own footage.
@@ -35,8 +42,34 @@ it own footage.
   indexed yet, with the recordings and the same way (`index_layouts`: both HUD layouts before NO-HUD; clip.py
   alongside), under their own names; so they go into the bank. A cut is not indexed again. `--dry-run` lists every
   saved clip: its length, its origin and whether it would be indexed.
-- `meme_short.py marked` is unchanged (it still reads a clip's last 25 s; a clip indexed since is checked with its
-  index, as its own code already did).
+- `meme_short.py marked` (Dec 14): each saved clip is placed before it is measured (`Tools.index_of` is
+  `meme_short.source_and_index`): a cut is checked with its recording's index in its seconds and its origin, a clip
+  that is a recording in input gets that recording's index, and a clip with no origin is listed in picks.md as failed
+  with what to write in `_sources.json`, never made. It still reads a clip's last 25 s.
+- `meme_short.source_and_index` places a file in marked (or one a `_sources.json` beside it lists, anywhere) before it
+  uses any index: a clip's own index (made while it was its own footage) is used only while it is its own footage.
+- The bank, the meme finder and the library leave out a saved clip's own index once it is a cut, or has no place
+  (`saved_clips.stale_own_index`): its recording's index has those moments.
+
+## Locks by time (Dec 14)
+
+A lock in `_used_footage.json` is (file stem, from_s, to_s), and a saved clip and its recording are two names for the
+same gameplay. Every lock check now reads the locks through one view, `saved_clips.lock_view` (and `never_view` for the
+bank's never-shown list): each span also goes onto every other known file whose span by its name's time overlaps it,
+`NAME_ERROR_S` wider on each side and inside that file (`by_time`).
+
+- Known files (`known_files`): the videos in `input`, `marked`, `import-unsure` and `heldout` with a PS5 time in their
+  name and a length ffprobe reads, and every recording in `library.json` whose file has left those folders (its
+  index's length). A file with no time, a length that can't be read, or held out (never opened, so never probed) is
+  listed with why, and a lock on it stays under its own name only. Nothing is guessed.
+- The same file in two folders (same name, same length: the 5 copies in marked) gets nothing moved onto it.
+- Readers: `make_short.gameplay_checks`, `meme_short.lock_inputs` (render and find; marked mode renders through it),
+  `bank.status_spans` (statuses, candidates, refresh), and footage_short's picker (`footage_short.locks`). launch.py is
+  frozen and still matches by name; it is never run.
+- The view is **never written**: every writer (`save_used`, `set_status`, `bank.py rejected`, `bank.py migrate`) reads
+  the raw file (`load_used`) and writes through `footage_short.write_used`, which refuses a view. `warn_long_locks`
+  counts the file's own spans only.
+- Cost: no cache; ffprobe runs once per file per run (about 56 ms a file).
 
 ## How far off the names are (measured Dec 13)
 
