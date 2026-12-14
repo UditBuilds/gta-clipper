@@ -67,10 +67,23 @@ def clock(seconds):
     return f"{int(seconds // 60)}:{seconds % 60:04.1f}"
 
 
+def saved_clip_entry(entry):
+    """Whether a library.json entry is a saved clip's own index (Dec 14 b): its file is in a marked folder (bank.py build
+    indexes a saved clip of its own footage under its own name, where it is; whatever the case of the folder's name, and
+    whether the file is still there), or it says "saved_clip": true. Such an entry is never a recording that has left
+    input: taken for one, every indexed clip was inside itself (the first real build: 32 clips "cut of <its own stem> at
+    0 s", and the bank left them all out)."""
+    if not isinstance(entry, dict):
+        return False
+    video = entry.get("video")
+    return entry.get("saved_clip") is True or (isinstance(video, str)
+                                                and Path(video.replace("\\", "/")).parent.name.lower() == "marked")
+
+
 def left_input(input_dir, lib_dir):
     """[(stem, length)] of the recordings in lib_dir's library.json whose file is no longer in input_dir (Dec 14): a saved
-    clip inside one is still a cut of it. The length is the index's full_duration_s (else duration_s, else
-    library.json's); None when none can be read."""
+    clip inside one is still a cut of it. A saved clip's own entry is never one (saved_clip_entry, Dec 14 b). The length
+    is the index's full_duration_s (else duration_s, else library.json's); None when none can be read."""
     import index
     if lib_dir is None or not (Path(lib_dir) / "library.json").exists():
         return []
@@ -80,7 +93,8 @@ def left_input(input_dir, lib_dir):
     out = []
     for stem, v in sorted((lib.get("videos") or {}).items()):
         path = v.get("video") if isinstance(v, dict) else None
-        if not path or stamp_of(stem) is None or any(same_path(path, p) or p.stem == stem for p in here):
+        if (not path or stamp_of(stem) is None or saved_clip_entry(v)
+                or any(same_path(path, p) or p.stem == stem for p in here)):
             continue
         idx = index.read_json(Path(lib_dir) / str(v.get("index") or f"{stem}/index.json")) or {}
         out.append((stem, real_length((idx.get("video") or {}).get("full_duration_s"))
