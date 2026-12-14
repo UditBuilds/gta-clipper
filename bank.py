@@ -854,7 +854,7 @@ def shelf_of(m):
 def status_spans(shorts_dir=None):
     """{"posted" | "rendered" | "rejected": [(stem, from, to, name)]} from _used_footage.json. An entry with no status
     counts as posted (locked): only an explicit "rendered" unlocks footage."""
-    used = footage_short.load_used(shorts_dir or launch.SHORTS_DIR)
+    used = footage_short.locks(shorts_dir or launch.SHORTS_DIR)        # matched by gameplay time (Dec 14)
     out = {"posted": [], "rendered": [], "rejected": []}
     for s in used["shorts"]:
         key = "posted" if footage_short.locked(s) else "rendered"
@@ -1628,7 +1628,7 @@ def mark_rejected(what, why=None, shorts_dir=None, bank_dir=None, log=log_line):
     used["rejected"] = [r for r in used.get("rejected", []) if r.get("spans") != spans] + [       # (PR 35: by its footage)
         {"id": what, "spans": spans, "on": date.today().isoformat(),
          "label": m["label"]["name"], **({"why": why} if why else {})}]
-    index.write_json(used_file, used)
+    footage_short.write_used(shorts_dir, used)
     write(refresh(bank, shorts_dir), bank_dir)
     log(f"Rejected: {what} ({m['label']['name']}). Copy of the file as it was: {saved}")
     return used["rejected"][-1]
@@ -1667,7 +1667,7 @@ def migrate(shorts_dir=None, bank_dir=None, posted_file=None, log=log_line):
     kept = [{k: v for k, v in s.items() if k in b} for s, b in zip(after["shorts"], before["shorts"])]
     if len(after["shorts"]) != len(before["shorts"]) or kept != before["shorts"]:
         raise BankError("the migration would change or lose an entry: nothing was written")
-    index.write_json(used_file, after)
+    footage_short.write_used(shorts_dir, after)
     for s in after["shorts"]:
         log(f"  {s['status']:9s} {s.get('posted') or '':10s} {s['name']}" + (f" (posted as \"{s['posted_as']}\")"
                                                                              if s.get("posted_as") else ""))

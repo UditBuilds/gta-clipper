@@ -1405,8 +1405,7 @@ def render(spec, out_dir, source=None, checks="all", log=print, idx=None, used=N
         if stop:
             raise MemeError("the cut fails rule 2 on the footage itself, nothing was rendered:\n  " + "\n  ".join(stop))
     if checks == "all":
-        used = used if used is not None else footage_short.load_used(SHORTS)
-        never = never if never is not None else read_bank().get("never_used", [])
+        used, never = lock_inputs(used, never)
         stop = footage_problems(spec, idx, used, never)
         if not stop:
             more, vflags, got = vision_checks(spec, idx, work, log)
@@ -1537,13 +1536,27 @@ def find_candidates(indexes, used, never, merge_s=12.0):
     return sorted(out, key=lambda c: (-c["score"], c["video"], c["at_s"]))
 
 
-def read_bank():
-    if not BANK.is_file():
+def read_bank(path=None):
+    path = Path(path or BANK)
+    if not path.is_file():
         return {}
     try:
-        return json.loads(BANK.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise index.StateError(f"{BANK} can't be read ({e}); meme mode reads it and never writes it") from None
+        raise index.StateError(f"{path} can't be read ({e}); meme mode reads it and never writes it") from None
+
+
+def lock_inputs(used=None, never=None, root=None, lib=None):
+    """(used, never): what render's and find's footage checks read, matched by gameplay time (Dec 14,
+    saved_clips.lock_view and never_view: every span and never-shown moment also under every other file of the same
+    gameplay, by the times in the file names). used: _used_footage.json (default: root's shorts folder's); never: the
+    bank's never-shown list (default: root's bank's). Given ones are matched by time too. lib: default index.LIBRARY."""
+    import saved_clips
+    root = Path(root or ROOT)
+    used = used if used is not None else footage_short.load_used(root / "shorts")
+    never = never if never is not None else read_bank(root / "bank" / "content_bank.json").get("never_used", [])
+    files, _ = saved_clips.known_files(root, lib or index.LIBRARY)
+    return saved_clips.lock_view(used, root, files=files), saved_clips.never_view(never, root, files=files)
 
 
 def gta6_indexes():
@@ -1620,7 +1633,7 @@ def main():
             meme_marked.main(args)
             return
         if args.cmd == "find":
-            got = find_candidates(gta6_indexes(), footage_short.load_used(SHORTS), read_bank().get("never_used", []))
+            got = find_candidates(gta6_indexes(), *lock_inputs())
             for n, cand in enumerate(got[:args.top], 1):
                 lines = " | ".join(t for _, t in cand["lines"][:3])
                 print(f"{n:2d}. {cand['video'][-14:]} {library.hms(cand['from_s'])}-{library.hms(cand['to_s'])} "

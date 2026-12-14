@@ -886,10 +886,15 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                              "checked (take the shot out or give it an \"at\")")
     if not shown:
         return not_ready, flags, []
-    used = footage_short.load_used(shorts_dir)
+    # The locks and the never-shown list matched by gameplay time (Dec 14): a lock under a saved clip's name blocks its
+    # recording, and the reverse, also once the recording has left input (saved_clips.lock_view)
+    import saved_clips
+    known, _ = saved_clips.known_files(root, library_dir)
+    used = saved_clips.lock_view(footage_short.load_used(shorts_dir), root, files=known)
     taken = ([tuple(s) for e in used["shorts"] if footage_short.locked(e) and e.get("name") != name
               for s in e.get("spans", [])] + footage_short.rejected_spans(used))
-    never = (index.read_record(bank_file or BANK_FILE, "moments") or {}).get("never_used", [])
+    never = saved_clips.never_view((index.read_record(bank_file or BANK_FILE, "moments") or {}).get("never_used", []),
+                                   root, files=known)
     first = first_stretches(run_log, files, root=root)
     checkers, work, moved = {}, Path(short).parent / "safety", {}   # moved: file -> (recording stem, from_s) or None
     for f in sorted({s["video"] for s in shown}):

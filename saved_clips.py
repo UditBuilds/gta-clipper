@@ -12,6 +12,8 @@ The owner's line in marked\\_sources.json always wins over this (make_short.foot
 
 Nothing here writes a file: lengths are kept in memory for one run only. Standard library only.
 """
+import copy
+import math
 import os
 import subprocess
 from datetime import timedelta
@@ -123,6 +125,169 @@ def origin(clip, input_dir):
         return dict(out, kind="cut", recording=stem, from_s=round(max(0.0, (start - rec_start).total_seconds()), 3),
                     pad_s=0.0 if same else NAME_ERROR_S)
     return dict(out, kind="own", recording=clip.stem, from_s=0.0)
+
+
+# --- Locks by time (Dec 14) ---
+# A footage lock in _used_footage.json is (file stem, from_s, to_s). A saved clip and the recording it is part of are two
+# names for the same gameplay, so a lock under one name must block the other. Every lock check reads the locks through
+# lock_view: each span also goes onto every other known file whose span (by its name's time) overlaps it, NAME_ERROR_S
+# wider on each side. The view is never written: footage_short.write_used refuses it (VIEW_KEY).
+
+LOCK_FOLDERS = ("input", "marked", "import-unsure", "heldout")    # where a PS5 file of the owner's may be
+VIEW_KEY = "_by_time"                                             # in a view of the locks only; never in the file
+
+
+def same_path(a, b):
+    return os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
+
+
+def lock_stem(video):
+    """The file stem a lock's video names: "X", "X.webm" and "input\\X.webm" are all X."""
+    p = Path(str(video).replace("\\", "/"))
+    return p.stem if p.suffix.lower() in VIDEO_EXTS else p.name
+
+
+def known_files(root, lib_dir=None, held_out=None):
+    """(files, unread): every file a lock can be moved onto, and those that can't be placed in time. files: [{"stem",
+    "where", "start", "end", "length"}] of the videos in root's input, marked, import-unsure and heldout folders whose
+    name has a PS5 time and whose length ffprobe reads (duration_of), and of every recording in lib_dir's library.json
+    (default root\\library) whose file is in none of them any more (it left input), by its index's full_duration_s (else
+    library.json's duration_s). unread: [{"file", "stem", "why"}] of the files with no time in their name, a length that
+    can't be read, or held out (index.OFF_LIMITS, or held_out: never opened, so never probed). Nothing is guessed: a lock
+    on an unread file stays under its own name only."""
+    import index
+    stamp_of, span_of, _ = times()
+    root = Path(root)
+    lib_dir = Path(lib_dir) if lib_dir is not None else root / "library"
+    held = [Path(h) for h in (held_out if held_out is not None else index.OFF_LIMITS)]
+    files, unread, here = [], [], []
+    for folder in LOCK_FOLDERS:
+        for p in videos_in(root / folder):
+            here.append(p)
+            where = f"{folder}\\{p.name}"
+            if stamp_of(p.name) is None:
+                unread.append({"file": where, "stem": p.stem, "why": "no PS5 time in its name, so when it was played "
+                                                                     "isn't known"})
+                continue
+            if any(same_path(h, p.parent) or Path(h).resolve() in p.resolve().parents for h in held):
+                unread.append({"file": where, "stem": p.stem, "why": "held out: never opened, so its length isn't read"})
+                continue
+            length = duration_of(p)
+            if length is None:
+                unread.append({"file": where, "stem": p.stem, "why": "its length can't be read (ffprobe)"})
+                continue
+            start, end = span_of(p.stem, length)
+            files.append({"stem": p.stem, "where": where, "start": start, "end": end, "length": float(length)})
+    lib_file = lib_dir / "library.json"
+    lib = index.read_json(lib_file) if lib_file.exists() else {}
+    if lib is None:
+        unread.append({"file": str(lib_file), "stem": None, "why": "can't be read, so the recordings that left input "
+                                                                   "aren't known"})
+    for stem, v in sorted(((lib or {}).get("videos") or {}).items()):
+        path = v.get("video") if isinstance(v, dict) else None
+        if not path or any(same_path(path, p) for p in here) or stamp_of(stem) is None:
+            continue                       # still in a folder above (read there), or not a PS5 recording (test1)
+        idx = index.read_json(lib_dir / str(v.get("index") or f"{stem}/index.json")) or {}
+        length = (real_length((idx.get("video") or {}).get("full_duration_s"))
+                  or real_length((idx.get("video") or {}).get("duration_s")) or real_length(v.get("duration_s")))
+        where = f"library: {stem} (its file {path} isn't in {', '.join(LOCK_FOLDERS)})"
+        if length is None:
+            unread.append({"file": where, "stem": stem, "why": "no length in its index or library.json"})
+            continue
+        start, end = span_of(stem, length)
+        files.append({"stem": stem, "where": where, "start": start, "end": end, "length": length})
+    return files, unread
+
+
+def real_length(value):
+    """value as a length in seconds when it is a finite number above 0, else None."""
+    if isinstance(value, bool):
+        return None
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return None
+    return seconds if math.isfinite(seconds) and seconds > 0 else None
+
+
+def same_file(f, g):
+    """One file seen twice (a recording copied to input and marked): the same name and the same length."""
+    return f["stem"] == g["stem"] and abs(f["length"] - g["length"]) <= SAME_S
+
+
+def by_time(spans, files):
+    """(moved, unplaced): moved is [(stem, from_s, to_s)], each lock span's seconds in every other file of files whose
+    span overlaps them (by the names' times), NAME_ERROR_S wider on each side and inside that file; the same file in
+    another folder gets nothing. unplaced: the spans' videos no file of files is."""
+    pad = timedelta(seconds=NAME_ERROR_S)
+    named = {}
+    for f in files:
+        named.setdefault(f["stem"], []).append(f)
+    out, unplaced = [], []
+    for span in spans:
+        try:
+            video, a, b = span[0], float(span[1]), float(span[2])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if not (math.isfinite(a) and math.isfinite(b)):
+            continue
+        sources = named.get(lock_stem(video))
+        if not sources:
+            unplaced.append(video)
+            continue
+        for src in sources:
+            t0, t1 = src["start"] + timedelta(seconds=a), src["start"] + timedelta(seconds=b)
+            for f in files:
+                if same_file(f, src) or not (t0 - pad < f["end"] and f["start"] < t1 + pad):
+                    continue
+                x = max(0.0, (t0 - f["start"]).total_seconds() - NAME_ERROR_S)
+                y = min(f["length"], (t1 - f["start"]).total_seconds() + NAME_ERROR_S)
+                if y > x:
+                    out.append((f["stem"], round(x, 3), round(y, 3)))
+    return list(dict.fromkeys(out)), list(dict.fromkeys(unplaced))
+
+
+def lock_view(used, root, lib_dir=None, files=None):
+    """_used_footage.json's record as the lock checks read it: a copy in which every entry's spans (posted, rendered and
+    rejected alike) also hold by_time's moved spans, so every check that matches a lock by name sees it under every
+    file of that gameplay. used[VIEW_KEY]: {"moved", "onto" {stem: spans}, "unplaced", "unread"}. Never written back
+    (footage_short.write_used refuses it). A view given again is returned as it is."""
+    if used.get(VIEW_KEY):
+        return used
+    if files is None:
+        files, unread = known_files(root, lib_dir)
+    else:
+        unread = []
+    out = copy.deepcopy(used)
+    onto, unplaced = {}, []
+    for key in ("shorts", "rejected"):
+        for e in out.get(key) or []:
+            if not isinstance(e, dict) or not isinstance(e.get("spans"), list):
+                continue
+            moved, missing = by_time(e["spans"], files)
+            unplaced += missing
+            for stem, x, y in moved:
+                if [stem, x, y] not in e["spans"]:
+                    e["spans"].append([stem, x, y])
+                    onto[stem] = onto.get(stem, 0) + 1
+    out[VIEW_KEY] = {"moved": sum(onto.values()), "onto": onto, "unplaced": list(dict.fromkeys(unplaced)),
+                     "unread": unread}
+    return out
+
+
+def never_view(never, root, lib_dir=None, files=None):
+    """The bank's never-shown list ([{"id", "video", "start_s", "end_s", "why"}]) with each moment also under every
+    other file of that gameplay (by_time), as the lock checks read it."""
+    if files is None:
+        files, _ = known_files(root, lib_dir)
+    out = list(never or [])
+    for n in never or []:
+        try:
+            moved, _ = by_time([(n["video"], n["start_s"], n["end_s"])], files)
+        except (KeyError, TypeError):
+            continue
+        out += [dict(n, video=stem, start_s=x, end_s=y, by_time_of=n["video"]) for stem, x, y in moved]
+    return out
 
 
 def kind_of(place, clip_stem):

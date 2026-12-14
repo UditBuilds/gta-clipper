@@ -2176,6 +2176,51 @@ def a_meme_of_a_saved_clip_reads_its_recording_and_locks_there():
             and all(e and "_sources.json" in e for e in errors.values())), (got, locks, o, errors)
 
 
+@check
+def meme_locks_are_matched_by_gameplay_time_whatever_file_they_name():
+    """Dec 14 (Gemini #3, #4): what render's and find's footage checks read (lock_inputs: _used_footage.json and the
+    bank's never-shown list, from the files) is matched by gameplay time, not by file name. A lock written under a saved
+    clip's own name (its 105-106 s: the recording's 225-226 s) blocks a meme of the recording there, and the finder skips
+    that moment; a moment the bank never shows under the clip's name blocks the recording at the same gameplay; the
+    recording's other seconds stay free. And the reverse: a lock on the recording blocks a meme of the clip, even when
+    the clip is checked bare (not indexed: its own name only)"""
+    rec, cut = "Grand Theft Auto VI_20261205130000", "Grand Theft Auto VI_20261205125500"   # 12:50-13:00, 12:52-12:55
+    funny = "Jason punches a man in the street."
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{rec}.webm": 600.0, f"{cut}.webm": 180.0}):
+        root = Path(tmp) / "gta"
+        lib = root / "library"
+        for d in (root / "input", root / "marked", root / "shorts", root / "bank", lib / rec):
+            d.mkdir(parents=True)
+        (root / "input" / f"{rec}.webm").write_bytes(b"x")
+        (root / "marked" / f"{cut}.webm").write_bytes(b"x")
+        (lib / rec / "index.json").write_text(json.dumps({
+            "video": {"stem": rec, "path": str(root / "input" / f"{rec}.webm")}, "profile": {"name": "gta6"},
+            "every": 6.0, "sheets": [{"t": 222.0, "notable": funny}, {"t": 402.0, "notable": funny}],
+            "segments": [{"start_s": 0.0, "end_s": 600.0, "activity": "on_foot", "never_use": False}]}), encoding="utf-8")
+        (root / "shorts" / "_used_footage.json").write_text(json.dumps({"shorts": [
+            {"name": "old", "status": "posted", "spans": [[cut, 105.0, 106.0]]}]}), encoding="utf-8")
+        (root / "bank" / "content_bank.json").write_text(json.dumps({"moments": [], "never_used": [
+            {"id": "n1", "video": cut, "start_s": 150.0, "end_s": 151.0, "why": ["a body"]}]}), encoding="utf-8")
+        used, never = meme_short.lock_inputs(root=root, lib=lib)
+        idx = json.loads((lib / rec / "index.json").read_text(encoding="utf-8"))
+        at = lambda a: spec(recording=rec, from_s=a, to_s=a + 9.0, motion_s=a + 0.5, punchline_s=a + 4.0,
+                            reaction_end_s=a + 8.0)
+        got = {"locked": meme_short.footage_problems(at(220.0), idx, used, never),
+               "never": meme_short.footage_problems(at(265.0), idx, used, never),
+               "free": meme_short.footage_problems(at(400.0), idx, used, never),
+               "found": [c["at_s"] for c in meme_short.find_candidates({rec: idx}, used, never)]}
+        # the reverse: a lock on the recording, a meme of the clip checked bare (its own name only)
+        (root / "shorts" / "_used_footage.json").write_text(json.dumps({"shorts": [
+            {"name": "old", "status": "posted", "spans": [[rec, 225.0, 226.0]]}]}), encoding="utf-8")
+        used, never = meme_short.lock_inputs(root=root, lib=lib)
+        bare = {"video": {"stem": cut, "path": str(root / "marked" / f"{cut}.webm")}, "profile": {"name": "gta6"},
+                "sheets": [], "segments": None, "every": 6.0}
+        got["reverse"] = meme_short.footage_problems(spec(recording=cut), bare, used, never)
+    return (any("already used" in p for p in got["locked"]) and any("never shows n1" in p for p in got["never"])
+            and got["free"] == [] and got["found"] == [402.0]
+            and any("already used" in p for p in got["reverse"])), got
+
+
 def part_folder(tmp, root, part, make):
     """A meme's folder made from the saved clip `part` (meme.json with its spec and source), for posting."""
     folder = Path(tmp) / "shorts" / "part-meme"

@@ -395,9 +395,30 @@ def for_explainer(resolved, script):
 # --- Earlier Shorts' footage ---
 
 def load_used(shorts_dir):
-    """What every Short showed. A file that isn't there is an empty record; one that can't be read stops everything
-    (index.StateError): read as empty, the next save would unlock every posted second."""
+    """What every Short showed, as the file says it (what every writer reads). A file that isn't there is an empty
+    record; one that can't be read stops everything (index.StateError): read as empty, the next save would unlock every
+    posted second. The lock checks read locks() instead."""
     return index.read_record(Path(shorts_dir) / USED_FOOTAGE, "shorts") or {"shorts": []}
+
+
+def locks(shorts_dir, root=None, library_dir=None):
+    """_used_footage.json as every lock check reads it (Dec 14): each span also under every other file of the same
+    gameplay, by the times in the file names (saved_clips.lock_view), so a lock written under a recording blocks its
+    saved clips and the reverse. root: the folder whose input, marked, import-unsure and heldout folders hold the files
+    (default: the shorts folder's own, C:\AI\gta); library_dir: default root\library. Never written back."""
+    import saved_clips
+    root = Path(root) if root is not None else Path(shorts_dir).parent
+    return saved_clips.lock_view(load_used(shorts_dir), root, library_dir)
+
+
+def write_used(shorts_dir, used):
+    """_used_footage.json written whole (index.write_json). A view of the locks (locks()) is refused: its moved spans
+    are not what any Short showed, and once written they could never be told apart (index.StateError)."""
+    import saved_clips
+    if saved_clips.VIEW_KEY in used:
+        raise index.StateError(f"{USED_FOOTAGE} was about to be written from the lock checks' view (spans moved by "
+                               "gameplay time onto other files); nothing was written")
+    index.write_json(Path(shorts_dir) / USED_FOOTAGE, used)
 
 
 def recent_spans(used, name=None, last=RECENT_SHORTS):
@@ -443,7 +464,7 @@ def warn_long_locks(shorts_dir, log=print):
     """Says WARNING for every entry of _used_footage.json that locks more than LOCK_WARN_S. Returns the warnings."""
     out = [f"WARNING: {name!r} locks {sec:.0f} s of footage in {USED_FOOTAGE}, more than {LOCK_WARN_S:g} s (one Short is "
            "15-39 s): put its real spans there (what it showed), or the bank keeps that footage locked"
-           for name, sec in long_locks(load_used(shorts_dir))]
+           for name, sec in long_locks(load_used(shorts_dir))]          # the file's own spans, never moved ones
     for w in out:
         log(w)
     return out
@@ -460,7 +481,7 @@ def save_used(shorts_dir, name, spans, status=None):
     elif status and not (old and locked(old)):
         entry["status"] = status
     used["shorts"] = [s for s in used["shorts"] if s.get("name") != name] + [entry]
-    index.write_json(Path(shorts_dir) / USED_FOOTAGE, used)
+    write_used(shorts_dir, used)
 
 
 def set_status(shorts_dir, name, spans, status, replace=False, **fields):
@@ -476,7 +497,7 @@ def set_status(shorts_dir, name, spans, status, replace=False, **fields):
         entry["spans"] = []
     entry["spans"] = entry.get("spans", []) + [list(s) for s in spans if list(s) not in entry.get("spans", [])]
     entry.update(status=status, **fields)
-    index.write_json(Path(shorts_dir) / USED_FOOTAGE, used)
+    write_used(shorts_dir, used)
 
 
 # --- After the render: what really got on screen ---
@@ -764,7 +785,7 @@ def footage_short(script_path, check_only=False, shorts_dir=SHORTS_DIR, root=mak
               "tail": max(lengths[n][i], behind.get((n, i), 0.0))}
              for n, i, beat in shot_beats(script) if lengths[n][i] > 0]
     try:
-        used = load_used(shorts_dir)
+        used = locks(shorts_dir, library_dir=library_dir)
         picks = pick_beats(beats, pool, profile, recent_spans(used, name), shotlist, rejected_spans(used))
     except FootageError as e:
         raise FootageError(f"the footage could not be picked: {e}") from None

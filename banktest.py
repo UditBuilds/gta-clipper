@@ -1319,6 +1319,94 @@ def marking_a_moment_rejected_takes_only_that_moment_out():
             and copies and len(still) == 1)
 
 
+class Lengths:
+    """A stand-in for saved_clips.duration_of over made-up files: their lengths by file name (None: can't be read)."""
+
+    def __init__(self, lengths):
+        self.lengths = lengths
+
+    def __enter__(self):
+        import saved_clips
+        self.real, saved_clips.duration_of = saved_clips.duration_of, lambda p: self.lengths.get(Path(p).name)
+        return self
+
+    def __exit__(self, *exc):
+        import saved_clips
+        saved_clips.duration_of = self.real
+
+
+BY_TIME_REC, BY_TIME_CLIP = "Grand Theft Auto VI_20261205130000", "Grand Theft Auto VI_20261205125500"  # 12:50-13:00,
+BY_TIME_LENGTHS = {f"{BY_TIME_REC}.webm": 600.0, f"{BY_TIME_CLIP}.webm": 180.0}                         # 12:52-12:55
+
+
+def by_time_root(tmp, used):
+    """tmp as C:\\AI\\gta: a recording in input, a saved clip of it in marked (from 120 s), _used_footage.json."""
+    root = Path(tmp)
+    for d in ("input", "marked", "shorts"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+    (root / "input" / f"{BY_TIME_REC}.webm").write_bytes(b"x")
+    (root / "marked" / f"{BY_TIME_CLIP}.webm").write_bytes(b"x")
+    (root / "shorts" / footage_short.USED_FOOTAGE).write_text(json.dumps(used), encoding="utf-8")
+    return root / "shorts"
+
+
+@check
+def bank_statuses_match_locks_by_gameplay_time():
+    """Dec 14 (Gemini #3): the bank's statuses (status_spans, which the page, the picker's candidates and refresh read)
+    match a lock by gameplay time: a moment of the recording whose seconds were posted, rendered or rejected under a
+    saved clip's own name (the clip's 105-106 s are the recording's 225-226 s) has that status, and a moment elsewhere
+    stays new"""
+    used = {"shorts": [{"name": "p", "status": "posted", "spans": [[BY_TIME_CLIP, 105.0, 106.0]]},
+                       {"name": "r", "status": "rendered", "spans": [[BY_TIME_CLIP, 135.0, 136.0]]}],
+            "rejected": [{"id": "x", "spans": [[BY_TIME_CLIP, 160.0, 162.0]]}]}
+    with tempfile.TemporaryDirectory() as tmp, Lengths(BY_TIME_LENGTHS):
+        spans = bank.status_spans(by_time_root(tmp, used))
+    at = lambda a, b: bank.status_of({"video": BY_TIME_REC, "start_s": a, "end_s": b}, spans)[0]
+    got = {"posted": at(224.0, 227.0), "rendered": at(254.0, 257.0), "rejected": at(280.0, 282.0), "new": at(400.0, 403.0)}
+    return got == {"posted": "posted", "rendered": "rendered", "rejected": "rejected", "new": "new"}, got
+
+
+@check
+def translated_locks_are_never_written_to_used_footage():
+    """Dec 14: the lock checks read _used_footage.json with every span also moved by gameplay time onto the other files
+    (footage_short.locks); that view is never written. Every writer (save_used, set_status: a render and bank.py posted;
+    bank.py rejected; bank.py migrate) reads the raw file and writes back exactly what was there plus its own change, and
+    write_used refuses the view itself"""
+    raw = {"shorts": [{"name": "p", "status": "posted", "spans": [[BY_TIME_CLIP, 105.0, 106.0]]}],
+           "rejected": [{"id": "x", "spans": [[BY_TIME_REC, 300.0, 302.0]]}]}
+    with tempfile.TemporaryDirectory() as tmp, Lengths(BY_TIME_LENGTHS):
+        shorts = by_time_root(tmp, raw)
+        bdir = Path(tmp) / "bank"
+        index.write_json(bdir / bank.BANK_FILE, {"moments": [{"id": "m9", "video": BY_TIME_REC, "start_s": 500.0,
+                                                              "end_s": 506.0, "label": {"name": "crash"}}]})
+        view = footage_short.locks(shorts)
+        footage_short.save_used(shorts, "new", [[BY_TIME_REC, 1.0, 2.0]], "rendered")
+        footage_short.set_status(shorts, "post", [[BY_TIME_REC, 3.0, 4.0]], "posted", posted="2026-12-14")
+        real = bank.refresh, bank.write          # the bank's own page and statuses are not the point here
+        bank.refresh, bank.write = (lambda b, shorts_dir=None: b), (lambda *a, **k: None)
+        try:
+            bank.mark_rejected("m9", "dull", shorts, bdir, quiet)
+        finally:
+            bank.refresh, bank.write = real
+        file_ = json.loads((shorts / footage_short.USED_FOOTAGE).read_text(encoding="utf-8"))
+        try:
+            footage_short.write_used(shorts, view)
+            refused = False
+        except index.StateError:
+            refused = True
+        after = (shorts / footage_short.USED_FOOTAGE).read_bytes()
+        unchanged = json.loads(after) == file_
+    want = {"shorts": raw["shorts"] + [{"name": "new", "spans": [[BY_TIME_REC, 1.0, 2.0]], "status": "rendered"},
+                                       {"name": "post", "spans": [[BY_TIME_REC, 3.0, 4.0]], "status": "posted",
+                                        "posted": "2026-12-14"}],
+            "rejected": raw["rejected"]}
+    rej = file_.get("rejected", [])
+    moved = [s for e in view["shorts"] for s in e["spans"] if s[0] == BY_TIME_REC]
+    return (moved == [[BY_TIME_REC, 224.5, 226.5]] and file_["shorts"] == want["shorts"] and len(rej) == 2
+            and rej[0] == raw["rejected"][0] and rej[1]["spans"] == [[BY_TIME_REC, 500.0, 506.0]]
+            and refused and unchanged), (view, file_)
+
+
 def launch_spans(used):
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / footage_short.USED_FOOTAGE).write_text(json.dumps(used), encoding="utf-8")
