@@ -2221,6 +2221,119 @@ def meme_locks_are_matched_by_gameplay_time_whatever_file_they_name():
             and any("already used" in p for p in got["reverse"])), got
 
 
+MM_REC, MM_CUT = "Grand Theft Auto VI_20261205130000", "Grand Theft Auto VI_20261205125500"  # 12:50-13:00, 12:52-12:55
+MM_CUT2, MM_PART = "Grand Theft Auto VI_20261205125700", "Grand Theft Auto VI_20261205130030"  # 12:56-12:57, 12:57:30-
+MM_OWN = "Grand Theft Auto VI_20261205120000"                                                # 11:59-12:00
+
+
+def mm_index(lib, stem, video, segs):
+    """lib\\stem\\index.json of `video`: segs [(activity, from, to)]."""
+    (lib / stem).mkdir(parents=True, exist_ok=True)
+    (lib / stem / "index.json").write_text(json.dumps({
+        "video": {"stem": stem, "path": str(video)}, "profile": {"name": "gta6"}, "every": 6.0, "sheets": [],
+        "segments": [{"start_s": a, "end_s": b, "activity": k, "never_use": k == "cutscene"} for k, a, b in segs]}),
+        encoding="utf-8")
+
+
+@check
+def an_indexed_saved_clip_follows_its_new_place():
+    """Dec 14 (Gemini #2): source_and_index returned a saved clip's own index (made by bank.py build when it was its own
+    footage) before placing it, so a clip that has since become a cut (its recording copied to input, or the owner's
+    _sources.json line) was checked as its own footage, under its own name only. A file in marked is placed first now:
+    its own index is used only while it is its own footage; once a cut, it gets the recording's index in its seconds and
+    its origin"""
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{MM_REC}.webm": 600.0, f"{MM_CUT}.webm": 180.0,
+                                                         f"{MM_OWN}.webm": 60.0}):
+        root = Path(tmp)
+        lib = root / "library"
+        for d in ("input", "marked"):
+            (root / d).mkdir()
+        for stem in (MM_CUT, MM_OWN):
+            (root / "marked" / f"{stem}.webm").write_bytes(b"x")
+            mm_index(lib, stem, root / "marked" / f"{stem}.webm", [("driving", 0.0, 180.0)])
+        folders = (root / "input", root / "marked")
+        place = lambda stem: meme_short.source_and_index(stem, lib=lib, folders=folders, root=root)[1]
+        before = {s: place(s).get("origin") for s in (MM_CUT, MM_OWN)}
+        (root / "input" / f"{MM_REC}.webm").write_bytes(b"x")                        # its recording is copied to input
+        mm_index(lib, MM_REC, root / "input" / f"{MM_REC}.webm", [("driving", 0.0, 600.0)])
+        (root / "marked" / "_sources.json").write_text(json.dumps({f"{MM_OWN}.webm": {"recording": MM_REC,
+                                                                                         "from_s": 30.0}}),
+                                                       encoding="utf-8")                # the owner places the other
+        after = {s: place(s) for s in (MM_CUT, MM_OWN)}
+    got = {k: (v.get("origin") or {}) for k, v in after.items()}
+    return (before == {MM_CUT: None, MM_OWN: None}
+            and (got[MM_CUT].get("recording"), got[MM_CUT].get("from_s"), got[MM_CUT].get("by")) == (MM_REC, 120.0, "names")
+            and after[MM_CUT]["segments"][0]["end_s"] == 480.0
+            and (got[MM_OWN].get("recording"), got[MM_OWN].get("from_s"), got[MM_OWN].get("by")) == (MM_REC, 30.0, "owner")
+            ), (before, got)
+
+
+class CheckedStand(Stand):
+    """Stand-ins whose index_of is marked mode's own (meme_short.source_and_index) and whose render runs render's footage
+    checks (lock_inputs and footage_problems over root's files) before its stand-in render."""
+
+    def __init__(self, durations, spike_at, root, lib):
+        super().__init__(durations, spike_at)
+        self.root, self.lib, self.measured, self.seen = root, lib, [], {}
+
+    def measure(self, path, a, seconds):
+        self.measured.append(Path(path).name)
+        return super().measure(path, a, seconds)
+
+    def index_of(self, path):
+        return meme_marked.Tools.index_of(self, path)
+
+    def render(self, spec, folder, source, idx):
+        self.seen[Path(source).name] = idx
+        used, never = meme_short.lock_inputs(root=self.root, lib=self.lib)
+        stop = meme_short.footage_problems(spec, idx, used, never)
+        if stop:
+            raise meme_short.MemeError("the footage fails the kept checks, nothing was rendered:\n  " + "\n  ".join(stop))
+        return super().render(spec, folder, source, idx)
+
+
+@check
+def marked_mode_checks_a_cut_as_its_recording_and_never_makes_a_clip_with_no_origin():
+    """Dec 14 (Gemini #1, #12): marked mode took a saved clip's index under its own name only, so a cut of a recording was
+    checked bare (no index labels; locks under its own name), a clip that is a recording in input never got that
+    recording's index, and a clip with no origin was made READY. Tools.index_of goes through
+    meme_short.source_and_index now: a cut is checked with its recording's index in its seconds (a cutscene there blocks
+    it) and with the recording's locks (a lock on the recording blocks it); the clip that is the recording gets the
+    recording's index; a clip with no origin is listed as failed with what to write in _sources.json, never READY, and
+    is not measured. Marked mode otherwise is as it was (the clip's last 25 s)"""
+    names = {MM_REC: 600.0, MM_CUT: 180.0, MM_CUT2: 60.0, MM_PART: 180.0}
+    with tempfile.TemporaryDirectory() as tmp, Lengths({f"{k}.webm": v for k, v in names.items()}):
+        root = Path(tmp)
+        paths = marked_paths(root)
+        lib = root / "library"
+        (root / "shorts").mkdir(exist_ok=True)
+        (paths.input / f"{MM_REC}.webm").write_bytes(b"x")
+        for stem in (MM_REC, MM_CUT, MM_CUT2, MM_PART):                  # MM_REC: the recording copied to marked too
+            (paths.clips / f"{stem}.webm").write_bytes(b"x")
+        mm_index(lib, MM_REC, paths.input / f"{MM_REC}.webm",           # a cutscene at the cut's 150-180 s
+                 [("driving", 0.0, 270.0), ("cutscene", 270.0, 300.0), ("driving", 300.0, 600.0)])
+        (root / "shorts" / "_used_footage.json").write_text(json.dumps({"shorts": [          # MM_CUT2's 45-55 s
+            {"name": "old", "status": "posted", "spans": [[MM_REC, 405.0, 415.0]]}]}), encoding="utf-8")
+        tools = CheckedStand({f"{k}.webm": v for k, v in names.items()},
+                             {f"{MM_REC}.webm": 590.0, f"{MM_CUT}.webm": 170.0, f"{MM_CUT2}.webm": 50.0,
+                              f"{MM_PART}.webm": 170.0}, root, lib)
+        real = index.LIBRARY
+        index.LIBRARY = lib
+        try:
+            quiet_run(paths, datetime(2026, 12, 5, 14, 0), tools)
+        finally:
+            index.LIBRARY = real
+        rec = {e.get("file"): e for e in meme_marked.read_record(paths.record)["items"]}
+    st = lambda stem: (rec.get(f"{stem}.webm") or {}).get("status")
+    why = lambda stem: (rec.get(f"{stem}.webm") or {}).get("reason") or ""
+    same = tools.seen.get(f"{MM_REC}.webm") or {}
+    return (st(MM_CUT) == "failed" and "not clean" in why(MM_CUT) and st(MM_CUT2) == "failed"
+            and "already used" in why(MM_CUT2) and st(MM_PART) == "failed" and "_sources.json" in why(MM_PART)
+            and f"{MM_PART}.webm" not in tools.measured and st(MM_REC) == "rendered"
+            and same.get("segments") is not None and (same.get("origin") or {}).get("recording") == MM_REC), (
+        {k: (st(k), why(k)[:300]) for k in names}, tools.measured, {k: (v or {}).get("origin") for k, v in tools.seen.items()})
+
+
 def part_folder(tmp, root, part, make):
     """A meme's folder made from the saved clip `part` (meme.json with its spec and source), for posting."""
     folder = Path(tmp) / "shorts" / "part-meme"

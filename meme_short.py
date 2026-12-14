@@ -1181,29 +1181,36 @@ def source_and_index(stem, source=None, lib=None, folders=RECORDINGS_IN, root=No
     none; either way it carries "origin", so the footage locks are checked on the recording's seconds. A clip with no
     place: MemeError, with what to write in _sources.json (posting it could not lock the recording's seconds)."""
     import make_short                    # read_index: one that is there and can't be read is a StateError (R2#12)
+    import saved_clips
     lib = Path(lib or index.LIBRARY)
     root = Path(root or ROOT)
     idx = make_short.read_index(lib / stem / "index.json")
-    if idx and (source is None or Path(idx["video"]["path"]).resolve() == Path(source).resolve()):
-        return Path(source or idx["video"]["path"]), idx
+    if source is None and idx:
+        source = idx["video"]["path"]
     if source is None:
         found = [Path(d) / f"{stem}{ext}" for d in folders for ext in VIDEO_SUFFIXES if (Path(d) / f"{stem}{ext}").is_file()]
         if not found:
             raise MemeError(f"no index for {stem} and no file {stem}.webm in " + " or ".join(str(d) for d in folders))
         source = found[0]
+    own = idx if idx and Path(idx["video"]["path"]).resolve() == Path(source).resolve() else None
+    in_marked = Path(source).resolve().parent == (root / "marked").resolve()
+    if own is not None and not in_marked:
+        return Path(source), own
     if not Path(source).is_file():
         raise MemeError(f"no file {source}")
     bare = {"video": {"stem": stem, "path": str(source)}, "profile": {"name": "gta6" if "VI_" in stem else "gta5"},
             "sheets": [], "segments": None, "every": 6.0}
-    if Path(source).resolve().parent != (root / "marked").resolve():
+    if not in_marked:
         return Path(source), bare
+    # A saved clip is placed before any index is used (Dec 14, Gemini #2): its own index (bank.py build's, made when it
+    # was its own footage) only while it is its own footage; a clip that has become a cut since gets its recording's
     place = make_short.footage_place(Path(source), root)
     if place["why"]:
         raise MemeError(place["why"])
-    rec = make_short.read_index(lib / place["recording"] / "index.json")
-    if place["recording"] == stem and not place["from_s"] and not place["pad_s"] and rec is None:
-        return Path(source), bare                     # its own footage, not indexed yet
+    if saved_clips.kind_of(place, stem) == "own":
+        return Path(source), own if own is not None else bare      # its own footage (not indexed yet: bare)
     origin = {"recording": place["recording"], "from_s": place["from_s"], "pad_s": place["pad_s"], "by": place["by"]}
+    rec = make_short.read_index(lib / place["recording"] / "index.json")
     if rec is None:
         return Path(source), dict(bare, origin=origin)
     return Path(source), cut_view(rec, stem, Path(source), origin)
