@@ -290,6 +290,25 @@ def never_view(never, root, lib_dir=None, files=None):
     return out
 
 
+def stale_own_index(video_path):
+    """Why the index of a saved clip, made under its own name when it was its own footage (bank.py build), must not be
+    used any more, or None (Dec 14, Gemini #3). A clip in a marked folder that is now a cut of a recording (the recording
+    copied to input since, or the owner's _sources.json line) shows moments its recording's index already has, so the
+    bank, the meme finder and the library leave its own index out; so does one with no place now (it can't be made into
+    a Short). A file elsewhere, or a clip still of its own footage: None."""
+    p = Path(str(video_path))
+    if p.parent.name.lower() != "marked":
+        return None
+    import make_short
+    place = make_short.footage_place(p, p.parent.parent)
+    kind = kind_of(place, p.stem)
+    if kind == "own":
+        return None
+    if kind == "cut":
+        return f"{p.name} is a cut of {place['recording']} now (from {place['from_s']:g} s): its recording's index is used"
+    return f"{p.name} has no place now: {place.get('reason') or place['why']}"
+
+
 def kind_of(place, clip_stem):
     """"cut", "own" or "none" of make_short.footage_place's answer for a saved clip: own when it names the clip itself
     from 0 (by the names, or the owner's line naming the clip's own stem, as the two of Dec 7 do), cut when it names a

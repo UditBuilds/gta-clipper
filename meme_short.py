@@ -1560,9 +1560,14 @@ def lock_inputs(used=None, never=None, root=None, lib=None):
 
 
 def gta6_indexes():
+    """{stem: index} of every GTA 6 index in the library, but a saved clip's own index once it is a cut of a recording
+    (saved_clips.stale_own_index, Dec 14): the recording's index has those moments."""
+    import saved_clips
     out = {}
     for p in sorted(index.LIBRARY.glob("Grand Theft Auto VI_*/index.json")):
-        out[p.parent.name] = json.loads(p.read_text(encoding="utf-8"))
+        idx = json.loads(p.read_text(encoding="utf-8"))
+        if not saved_clips.stale_own_index((idx.get("video") or {}).get("path", "")):
+            out[p.parent.name] = idx
     return out
 
 

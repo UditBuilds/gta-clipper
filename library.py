@@ -101,13 +101,18 @@ def game_name(idx=None, stem=None):
 
 
 def load_library(library=index.LIBRARY):
-    """[index dict] for every recording in library.json whose index.json can be read, in name order."""
+    """[index dict] for every recording in library.json whose index.json can be read, in name order; but a saved clip's
+    own index once it is a cut of a recording (saved_clips.stale_own_index, Dec 14: the recording's index has those
+    moments)."""
+    import saved_clips
     lib = index.read_json(Path(library) / "library.json")
     if lib is None:
         raise LibraryError(f"no library at {Path(library) / 'library.json'}: run index.py on a recording first")
     out = []
     for stem in sorted(lib.get("videos", {})):
         idx = index.read_json(Path(library) / lib["videos"][stem]["index"])
+        if idx is not None and saved_clips.stale_own_index((idx.get("video") or {}).get("path", "")):
+            continue
         if idx is not None:
             idx["_dir"] = str((Path(library) / lib["videos"][stem]["index"]).parent)   # where its hud.json is
             out.append(idx)

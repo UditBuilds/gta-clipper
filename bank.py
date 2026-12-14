@@ -80,6 +80,7 @@ import launch
 import library
 import payoffs
 import safety
+import saved_clips
 import vlm
 
 BANK = Path(os.environ.get("GTA_BANK", r"C:\AI\gta\bank"))
@@ -271,6 +272,10 @@ def load_recs(lib_dir=None, shorts_dir=None, bank_dir=None, stems=None, hud6=Non
             continue
         idx = index.read_json(lib_dir / stem / "index.json")
         if not idx or not Path(idx["video"]["path"]).is_file() or index.off_limits(idx["video"]["path"]):
+            continue
+        stale = saved_clips.stale_own_index(idx["video"]["path"])      # a saved clip that is a cut now (Dec 14)
+        if stale:
+            log(f"  {stem}: its own index is left out: {stale}")
             continue
         profile = idx["profile"]["name"]
         if library.game_of(profile) != game:         # (Dec 10: gta6_bigmap is GTA 6 too)

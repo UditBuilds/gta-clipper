@@ -1407,6 +1407,36 @@ def translated_locks_are_never_written_to_used_footage():
             and refused and unchanged), (view, file_)
 
 
+@check
+def a_saved_clip_indexed_as_its_own_footage_that_is_now_a_cut_gives_no_second_copy():
+    """Dec 14 (Gemini #3, part 2): bank.py build indexed a saved clip of its own footage under its own name; once its
+    recording is in input (or the owner's _sources.json places it), it is a cut, and its own index would give the bank,
+    the meme finder and the library a second copy of the recording's moments. bank.load_recs, meme_short.gta6_indexes
+    and library.load_library leave such an index out (and one with no place now); a clip still of its own footage keeps
+    its index"""
+    import meme_short
+    rec, cut, own = BY_TIME_REC, BY_TIME_CLIP, "Grand Theft Auto VI_20261205120000"      # own: 11:59-12:00
+    with tempfile.TemporaryDirectory() as tmp, Lengths(dict(BY_TIME_LENGTHS, **{f"{own}.webm": 60.0})):
+        lib, shorts, bdir = bank_of(tmp, {rec: crash_at(102), cut: crash_at(102), own: crash_at(30)})
+        for stem, folder in ((rec, "input"), (cut, "marked"), (own, "marked")):
+            (Path(tmp) / folder).mkdir(exist_ok=True)
+            moved = Path(tmp) / folder / f"{stem}.webm"
+            (Path(tmp) / f"{stem}.webm").replace(moved)
+            idx = json.loads((lib / stem / "index.json").read_text(encoding="utf-8"))
+            idx["video"]["path"] = str(moved)
+            (lib / stem / "index.json").write_text(json.dumps(idx), encoding="utf-8")
+        recs = sorted(bank.load_recs(lib, shorts, bdir, hud6=lambda *a, **k: [], log=quiet))
+        real = index.LIBRARY
+        index.LIBRARY = lib
+        try:
+            finder = sorted(meme_short.gta6_indexes())
+        finally:
+            index.LIBRARY = real
+        listed = sorted(i["video"]["stem"] for i in library.load_library(lib))
+    want = sorted([rec, own])
+    return recs == want and finder == want and listed == want, {"recs": recs, "finder": finder, "library": listed}
+
+
 def launch_spans(used):
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / footage_short.USED_FOOTAGE).write_text(json.dumps(used), encoding="utf-8")
