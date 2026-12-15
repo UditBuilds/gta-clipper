@@ -1,7 +1,9 @@
 """Turn one script into a finished, checked explainer Short.
 
   .venv-tts\\Scripts\\python.exe make_short.py script.json            check, pick pictures, render, write the files
-  .venv-tts\\Scripts\\python.exe make_short.py script.json --check    only check and show the picks; render nothing
+  .venv-tts\\Scripts\\python.exe make_short.py script.json --check    only check and show the picks; render nothing.
+                                                                        It runs nothing heavy, so it works during a
+                                                                        render or a bank build too (Dec 15)
   .venv-tts\\Scripts\\python.exe make_short.py script.json --allow-stale    render even with a fact that needs re-checking
 
 The script is an explainer.py script with a few more settings:
@@ -33,6 +35,11 @@ What it does, in order, stopping at the first step that finds a problem:
 The Short is READY when its length is 18-60 s (18-39 until Dec 6, 25-39 until Dec 1, 34-39 until Nov 28), the pacing check has no warning and every picture
 on picks.jpg gets on screen. Otherwise the files are still written, the last line says NOT READY and why, and the exit code is 1.
 Nothing is ever uploaded.
+
+--check (Dec 15) also says what would be NOT READY and needs no video: footage that is posted, rejected or never shown, the
+index's cutscene, menu, phone and loading labels your "approved" list doesn't cover (gameplay_checks, as a render runs it),
+each shot's seconds estimated from its line's words; and the Short's estimated length against 18-60 s. Then its last line is
+NOT READY and the exit code 1. What needs the render stays with it: the pacing, the safety question and Whisper.
 
 Needs .venv-tts (it renders with explainer.py); the checks themselves are standard library only.
 """
@@ -882,7 +889,7 @@ def read_index(path):
 
 
 def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR, name=None, checker=None, hear=None,
-                    library_dir=None, bank_file=None, log=print, approved=()):
+                    library_dir=None, bank_file=None, log=print, approved=(), light=False):
     """What the owner's gameplay in a rendered Short may not have: (not_ready, flags, spans). spans: what of it got on
     screen, [[recording stem, from_s, to_s]], to record when the Short is READY. checker(game): the safety question
     (default safety.Checker over the library's cache, so the bank's saved answers are used again); hear(short): what
@@ -890,7 +897,9 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     can't be checked passes: footage the log can't place, a recording that isn't there, a safety question that can't
     run. No faster-whisper is /launch's "listen once" flag. approved: approvals_of()'s list (Dec 1): inside those
     seconds of their file only, the index's "cutscene" and "phone" labels are let through (approved_index), and flagged;
-    so are the safety question's "phone on screen" and "cutscene" answers on a sheet wholly inside one (Dec 1 b)."""
+    so are the safety question's "phone on screen" and "cutscene" answers on a sheet wholly inside one (Dec 1 b).
+    light (Dec 15, --check): the index, the locks and the never-shown list alone, on an estimated log (planned_log); the
+    safety question and Whisper, which need the render or a model, are not asked, and no spans are returned."""
     import footage_short
     import index
     import library
@@ -909,7 +918,8 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     not_ready, flags = list(unplaced), []
     for f in files:
         if not any(s["video"] == f for s in shown):
-            not_ready.append(f"{f}: the render's log doesn't say which seconds of it got on screen, so they can't be "
+            not_ready.append(f"{f}: by the estimate no second of it gets on screen: its line is too short" if light else
+                             f"{f}: the render's log doesn't say which seconds of it got on screen, so they can't be "
                              "checked (take the shot out or give it an \"at\")")
     if not shown:
         return not_ready, flags, []
@@ -923,7 +933,8 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     never = saved_clips.never_view((index.read_record(bank_file or BANK_FILE, "moments") or {}).get("never_used", []),
                                    root, files=known)
     first = first_stretches(run_log, files, root=root)
-    checkers, work, moved = {}, Path(short).parent / "safety", {}   # moved: file -> (recording stem, from_s) or None
+    # moved: file -> (recording stem, from_s) or None
+    checkers, work, moved = {}, None if light else Path(short).parent / "safety", {}
     for f in sorted({s["video"] for s in shown}):
         spans = [s for s in shown if s["video"] == f]
         path = Path(root) / f
@@ -941,7 +952,9 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
         idx = read_index(library_dir / stem / "index.json") if stem else None
         if stem and idx is None:
             flags.append(f"NOT INDEXED: {stem} has no index, so its cutscene, menu, phone and loading labels could not "
-                         f"be checked in {path.name}; the safety question looked at every second of it instead")
+                         f"be checked in {path.name}; the safety question "
+                         + ("looks at every second of it when it is rendered" if light else
+                            "looked at every second of it instead"))
         # The index's lines are in the recording's seconds and the safety looks in the file's: a cut's never-shown check
         # reads its looks' notes alone, as for footage with no index
         rec = {"sheets": ((idx or {}).get("sheets") or []) if not shift else [],
@@ -976,6 +989,8 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                         or (n.get("video") == path.stem != stem and float(s["start_s"]) < n["end_s"]
                             and n["start_s"] < float(s["end_s"]))):
                     not_ready.append(f"{where}: the bank never shows {n.get('id')}: {'; '.join(n.get('why', []))}")
+        if light:
+            continue
         # The game the safety question is asked about: the recording's (a cut's own name has no "VI_": it was asked as
         # GTA V, GR#11); a cut whose recording isn't known is the owner's GTA 6 footage, all of it since Nov 19
         # (Dec 10: an index's own profile, whatever it is called: gta6, gta6_bigmap or gta6_nohud)
@@ -1017,6 +1032,8 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
         except Exception as e:           # no Ollama, no memory, a broken answer: unchecked footage is not safe footage
             not_ready.append(f"{path.name}: the safety question could not run ({type(e).__name__}: {e}); start the Ollama "
                              "app and make the Short again")
+    if light:
+        return list(dict.fromkeys(not_ready)), list(dict.fromkeys(flags)), []
     for ck in checkers.values():         # one heavy job at a time: the model leaves memory before Whisper
         if getattr(ck, "calls", 0):
             ck.unload(ck.model)
@@ -1042,6 +1059,109 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                      round(s["end_s"] + moved[s["video"]][1] + moved[s["video"]][2], 3)) if moved.get(s["video"])
                     else (Path(s["video"]).stem, s["start_s"], s["end_s"]) for s in shown})
     return list(dict.fromkeys(not_ready)), list(dict.fromkeys(flags)), [list(s) for s in spans]
+
+
+# --- What --check says without a render (Dec 15) ---
+# Until then these showed only after a whole render: footage already posted, a cutscene label nobody approved, a Short that
+# is too long.
+
+# Spoken words a second of the finished Shorts in shorts\\<date>-<title> by the voice's speed (log.json: pacing's words /
+# length_s, read Dec 15): (slowest, usual, fastest). Speed 1.0: 7 Shorts, 2.93 to 3.82, the three made in December
+# 3.70-3.82; 1.1: 4, 2.72 to 3.02 (Nov 11-17, full of dates and numbers, which take longer to say); 1.2: 4, 3.73 to 4.11.
+WORD_RATES = {1.0: (2.93, 3.71, 3.82), 1.1: (2.72, 2.84, 3.02), 1.2: (3.73, 3.90, 4.11)}
+ESTIMATE_OFF_S = (1.0, 0.8)   # how much sooner and later than planned_log's estimate a shot may stop: the most in the 7
+                              # Shorts of Nov 28 to Dec 11 was 0.97 and 0.77 s (116 shots; 9 in 10 within 0.5 s)
+
+
+def word_rate(speed):
+    """(slowest, usual, fastest, the speed measured): spoken words a second at a voice speed. At a speed no finished Short
+    has, the nearest measured one's, scaled by the speed."""
+    near = min(WORD_RATES, key=lambda s: (abs(s - speed), s))
+    return (*(r * speed / near for r in WORD_RATES[near]), near)
+
+
+def length_check(words, speed, limits):
+    """(problems, warnings, what to print) on how long a script of so many spoken words is, estimated. NOT READY only when
+    even the measured rate that suits it best puts it outside the limits (a render of it can't be READY); a warning when
+    only some do."""
+    slow, usual, fast, near = word_rate(speed)
+    lo, hi = words / fast, words / slow
+    how = (f"{words} spoken words at speed {speed:g}, measured at {slow:.2f}-{fast:.2f} words a second" if speed == near else
+           f"{words} spoken words at speed {speed:g}: {slow:.2f}-{fast:.2f} words a second, scaled from speed {near:g}, not "
+           "measured")
+    text = f"about {words / usual:.0f} s ({lo:.0f}-{hi:.0f} s; {how}); the limits are {limits[0]}-{limits[1]} s"
+    if lo > limits[1] or hi < limits[0]:
+        return [f"the Short is too {'long' if lo > limits[1] else 'short'} by its word count: {text}"], [], text
+    over, under = hi > limits[1], lo < limits[0]
+    return [], [f"the Short may be too {'long' if over else 'short'} by its word count: {text}"] if over or under else [], text
+
+
+def planned_log(resolved, root, rate):
+    """What a render's log.json would say is on screen, estimated without the voice: {"visuals": [...]} with the keys
+    gameplay_checks reads. Each line is as long as its words at `rate` words a second; the rest is explainer.py's own plan
+    (plan_slots, plan_videos), so a shot's start in the footage is exact, and so is the length of one with "seconds"; only
+    where the others stop is estimated."""
+    import explainer
+    with tempfile.TemporaryDirectory(prefix="check_") as tmp:
+        path = Path(tmp) / "script.json"
+        path.write_text(json.dumps(resolved, ensure_ascii=False), encoding="utf-8")
+        script = explainer.load_script(path, Path(root))
+    starts, at = [], 0.0
+    for line in script["lines"]:
+        starts.append(at)
+        at += spoken_words({"lines": [line]}) / rate
+    slots = explainer.plan_slots(script["lines"], starts, round(at * explainer.FPS), script["loop_ending"])
+    explainer.plan_videos(slots)
+    return {"visuals": [{"line": s["line"] + 1, "source": s["visual"]["source"], "start_s": round(s["start"] / explainer.FPS, 3),
+                         "seconds": round(s["frames"] / explainer.FPS, 3), "loop_tail": bool(s.get("loop_tail")),
+                         "source_start_s": round(s["start_s"], 3) if "start_s" in s else None,
+                         "behind": s["visual"]["bg"]["source"] if "bg" in s["visual"] else None,
+                         "halves": explainer.halves_of(s["visual"]),
+                         "estimated": not s.get("loop_tail")
+                         and s["frames"] != round((s["visual"].get("seconds") or 0) * explainer.FPS)} for s in slots]}
+
+
+def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=None, log=print):
+    """The NOT READY reasons that need no video, for --check: the length by the word count (length_check), and the owner's
+    footage by gameplay_checks itself, light, on planned_log's shots. Nothing heavy runs and nothing is written."""
+    try:
+        import explainer
+    except ImportError as e:                        # the plan is explainer.py's; what can't be checked is never a pass
+        return [f"the length and the footage's locks and labels could not be checked ({e}): run it with "
+                ".venv-tts\\Scripts\\python.exe"]
+    resolved = result["resolved"]
+    speed = float(resolved.get("speed", explainer.DEFAULT_SPEED))
+    bad, warnings, text = length_check(result["words"], speed, (explainer.MIN_TOTAL_S, explainer.MAX_TOTAL_S))
+    log(f"  Length, estimated: {text}")
+    for warning in warnings:
+        log(f"  WARNING: {warning}")
+    files = gameplay_files(resolved)
+    if not files:
+        return bad
+    run_log = planned_log(resolved, root, word_rate(speed)[1])
+    for v in run_log["visuals"]:
+        for source, start in shown_sources(v):
+            if source in files and isinstance(start, (int, float)):
+                log(f"  Footage, estimated: line {v['line']}: {Path(source).name} {clock(start)}-{clock(start + v['seconds'])}"
+                    + (" (the loop ending)" if v["loop_tail"] else " (behind a text card)" if v["behind"] else ""))
+
+    def check(off):
+        """gameplay_checks with every estimated shot `off` seconds longer (or shorter)."""
+        shown = [dict(v, seconds=round(max(0.1, v["seconds"] + off), 3)) if v["estimated"] else v for v in run_log["visuals"]]
+        return gameplay_checks({"visuals": shown}, files, None, root, shorts_dir, name, library_dir=library_dir,
+                               bank_file=bank_file, log=log, approved=result["approved"], light=True)[:2]
+    # A reason is what the seconds sure to be shown run into, so a render of it can't be READY; what only a longer shot
+    # would run into is a warning
+    sooner, later = ESTIMATE_OFF_S
+    (wrong, _), (maybe, flags) = check(-sooner), check(later)
+    for flag in flags:
+        log(f"FLAG: {flag}")
+    plain = lambda text: re.sub(r"\d+:\d\d-\d+:\d\d", "", text)      # a message without its shot's seconds
+    for text in maybe:
+        if plain(text) not in {plain(w) for w in wrong}:
+            log(f"  WARNING: near where a shot is estimated to stop (up to {sooner:g} s off; \"seconds\" fixes a shot's "
+                f"length): {text}")
+    return bad + wrong
 
 
 # --- The whole run ---
@@ -1177,7 +1297,11 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         "no loop ending" if payoff["used"] else "  Opening: the old one (line 1's own shots); see the NO PAYOFF BEAT "
                                                 "warning above")
     if check_only:
-        return None, True
+        # With a stand-in for the render (the tests) there is no explainer.py run to plan, as for explainer_problems
+        why = light_checks(result, root, shorts_dir, name, library_dir, bank_file, log) if render is None else []
+        log("NOT READY (--check, nothing rendered): " + "; ".join(why) if why else
+            "CHECK OK: nothing found that stops it. Rendering it still checks the pacing, the frames and the sound")
+        return None, not why
 
     out = review if review else Path(shorts_dir) / name
     out.mkdir(parents=True, exist_ok=True)
@@ -1345,7 +1469,9 @@ def main():
     sys.stderr.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="Check a script and turn it into a finished Short.")
     parser.add_argument("script", type=Path, nargs="?")
-    parser.add_argument("--check", action="store_true", help="only check the script and show its picks; render nothing")
+    parser.add_argument("--check", action="store_true",
+                        help="only check the script, show its picks and say what would be NOT READY (posted footage, labels "
+                             "you didn't approve, the estimated length); render nothing, and wait for no other job")
     parser.add_argument("--allow-weak", action="store_true",
                         help="when nothing matches a query well, use the closest picture (it is marked on picks.jpg)")
     parser.add_argument("--allow-stale", action="store_true",
@@ -1387,7 +1513,14 @@ def main():
     sys.exit(0 if ready else 1)
 
 
+def only_checks(argv):
+    """Whether a run only checks (--check). It starts nothing heavy (no encode, voice, Ollama or Whisper: checktest.py), so
+    it doesn't take heavy.py's lock and works while a bank build or a render runs (Dec 15). --compare measures videos."""
+    return "--check" in argv and "--compare" not in argv
+
+
 if __name__ == "__main__":
     import heavy                          # one heavy job at a time: a render, the safety question, Whisper (G#1b)
-    heavy.main_guard("make_short.py")
+    if not only_checks(sys.argv[1:]):
+        heavy.main_guard("make_short.py")
     main()
