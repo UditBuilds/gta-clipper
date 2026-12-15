@@ -1,0 +1,109 @@
+{
+  "topic": "A garage in GTA 6 you can get for free: the McClane Garage, whose shutter opens at a press, and the '70 Ganado and Brian's 1922 Pistol inside (the owner's Dec 12 footage as proof)",
+  "topic_score": {
+    "score": 4,
+    "why": "a free garage and a free car any player can go and look for, shown from the door to the notice in the owner's own footage"
+  },
+  "title": "Get This Garage in GTA 6 for FREE",
+  "description": "I walked up to the McClane Garage in GTA 6, opened the shutter, and the game gave me the garage. All my own PS5 gameplay. Comment what I should test next.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.0,
+  "music": "auto",
+  "music_volume": 1.5,
+  "sfx": "lines+hit",
+  "caption_style": "word",
+  "top_banner": {
+    "text": "FREE GARAGE",
+    "until_s": 8
+  },
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "Did you know there's a garage in GTA 6 you can get for free?",
+      "facts": [
+        "own-mcclane-garage-free"
+      ],
+      "beats": [
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:19.5", "focus": 0.42, "seconds": 2.0},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:21.7", "focus": 0.43}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Find the McClane Garage and walk right up to the shutter.",
+      "facts": [
+        "own-mcclane-garage-shutter-opens",
+        "own-mcclane-garage-ganado-owned"
+      ],
+      "beats": [
+        {"beat": "card", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:19.5", "card_aspect": "16:9", "seconds": 1.4},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:20.6", "focus": 0.43}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Press open, and the doors roll up.",
+      "facts": [
+        "own-mcclane-garage-shutter-opens"
+      ],
+      "beats": [
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:23.05", "focus": 0.49}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "No price, no purchase screen, and my cash stays exactly the same.",
+      "facts": [
+        "own-mcclane-garage-free"
+      ],
+      "beats": [
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:25.05", "focus": 0.48, "seconds": 1.6},
+        {"beat": "card", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:26.2", "focus": 0.9, "card_aspect": "4:5"}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Just like that, the garage is yours, and so is the '70 Ganado inside.",
+      "facts": [
+        "own-mcclane-garage-ganado-owned"
+      ],
+      "beats": [
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:29.0", "focus": 0.86, "seconds": 2.2},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:30.0", "focus": 0.36}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Before you leave, grab Brian's 1922 Pistol.",
+      "facts": [
+        "own-mcclane-garage-brians-1922-pistol"
+      ],
+      "beats": [
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:35.0", "focus": 0.52, "seconds": 2.0},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:37.25", "focus": 0.47}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Comment what I should test next.",
+      "facts": [],
+      "beats": [
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:38.85", "focus": 0.42}
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}
