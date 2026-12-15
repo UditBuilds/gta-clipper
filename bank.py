@@ -191,16 +191,23 @@ def log_line(m):
 BUILD_WAIT_S = 300.0     # a build at its end waits this long for another command to finish writing: hours were spent on it
 
 
+def read_lengths(shorts_dir):
+    """The lengths of the files a lock can be moved onto, asked of ffprobe and kept in memory (saved_clips.duration_of) for
+    footage_short.locks, which reads them again with the records held. No record is read here: read in the moment another
+    program replaces it, one can't be opened, and that ended a build at its last step (review of PR 64, #2)."""
+    saved_clips.known_files(Path(shorts_dir).parent)
+
+
 def holds_records(what):
     """A command that reads, changes and writes the owner's records (Known #9, Dec 15): heavy.records is held from its first
     read to its last write, so nothing another program writes meanwhile is lost. The files' lengths the lock checks need
-    (ffprobe, kept in memory) are read before that: the records are held for a few seconds only."""
+    are read before that (read_lengths): the records are held for a few seconds only."""
     def wrap(fn):
         @functools.wraps(fn)
         def run(*args, **kw):
             given = inspect.signature(fn).bind(*args, **kw).arguments
             shorts_dir = given.get("shorts_dir") or launch.SHORTS_DIR
-            footage_short.locks(shorts_dir)
+            read_lengths(shorts_dir)
             with heavy.records(shorts_dir, what, log=given.get("log", log_line)):
                 return fn(*args, **kw)
         return run
@@ -1013,26 +1020,27 @@ def build(lib_dir=None, shorts_dir=None, bank_dir=None, checker=None, shotlist=N
                                  f"({len(old['moments']) if old else 'some'} moments). Are the recordings still where they were "
                                  "indexed from?")
     keep_ids(moments, old)
-    posted = launch.load_posted(launch.POSTED_FILE, log=log)
-    for m in moments:
-        m["repeats"] = launch.topic_repeats(m, posted, launch.moment_text(recs[m["video"]], m))[1]
+    texts = [launch.moment_text(recs[m["video"]], m) for m in moments]
     bank = {"version": VERSION, "built": datetime.now().isoformat(timespec="seconds"), "library": str(lib_dir),
             "recordings": [{"stem": r["stem"], "path": r["path"], "duration_s": round(r["duration_s"], 2),
                             "mode": r["mode"], "profile": r["profile"],
                             "usable_s": round(sum(b - a for a, b in r["spans"]), 1)} for r in recs.values()],
             "moments": moments, "never_used": dropped + kept_never_used(old, recs, lib_dir, log), "left_out": left,
             "vision_calls": calls}
-    footage_short.locks(shorts_dir)                # (the files' lengths, read before the records are held)
-    # The statuses are read and the bank written with the records held (Dec 15), and only that: bank.py posted never waits
-    # for the mining above, and what it wrote meanwhile is in this bank
+    read_lengths(shorts_dir)
+    # The posted topics and the statuses are read and the bank written with the records held (Dec 15), and only that:
+    # bank.py posted never waits for the mining above, and what it wrote meanwhile is in this bank
     with heavy.records(shorts_dir, "bank.py build", BUILD_WAIT_S, log=log):
+        posted = launch.load_posted(launch.POSTED_FILE, log=log)
+        for m, text in zip(moments, texts):
+            m["repeats"] = launch.topic_repeats(m, posted, text)[1]
         refresh(bank, shorts_dir)
         bank["moments"].sort(key=rank_key)
         if old is not None:                        # (G37 #10) the bank it replaces is kept: bank\backups\<time>
             backup([bank_dir / BANK_FILE, bank_dir / PAGE_FILE], bank_dir)
         write(bank, bank_dir)
-    log(f"Bank: {bank['totals']['moments']} moments in {bank_dir / BANK_FILE}")
-    footage_short.warn_long_locks(shorts_dir, log)
+        log(f"Bank: {bank['totals']['moments']} moments in {bank_dir / BANK_FILE}")
+        footage_short.warn_long_locks(shorts_dir, log)
     return bank
 
 

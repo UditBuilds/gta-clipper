@@ -3085,7 +3085,8 @@ def dec15_a_command_waits_for_the_records_then_says_who_has_them_and_changes_not
             got["untouched"] = (not (shorts / footage_short.USED_FOOTAGE).exists()
                                 and Path(kw["posted_file"]).read_bytes() == topics and lock.exists())
             heavy.RECORDS_WAIT_S = 20.0
-            timer = threading.Timer(0.6, lock.unlink)
+            # (freed as heavy.release does: one plain delete is refused when the waiting command is reading the lock just then)
+            timer = threading.Timer(0.6, heavy.remove, (lock,))
             timer.start()
             post("second")
             timer.join()
@@ -3128,6 +3129,68 @@ def dec15c_a_saved_clips_never_shown_moments_go_only_when_its_recordings_own_cov
             b = bank.build(lib, shorts, bdir, None, {"topics": []}, stems=stems, hud6=lambda *a, **k: [], log=quiet)
             got[case] = (sorted(r["stem"] for r in b["recordings"]), [n for n in b["never_used"] if n in never])
     return got == {"the recording is mined": ([other, rec], never[1:]), "the recording isn't mined": ([other], never)}, got
+
+
+@check
+def dec15c_the_records_are_read_only_while_they_are_held():
+    """Review #2: a build read posted_topics.json before it held the records, so what a bank.py posted it then waited for had
+    added was no repeat in the new bank; and the build and every command read _used_footage.json unheld to learn the files'
+    lengths: a read in the moment another program replaces the file fails, and ended a 2-hour build at its last step. Here
+    any read of the two records without the hold fails, and a topic is posted while the build waits for the records: the
+    build and each command go through, and the moment repeats that topic. The files' lengths (ffprobe) are still asked for
+    before the records are held"""
+    import heavy
+    import saved_clips
+    from contextlib import contextmanager
+    topic = {"name": "posted meanwhile", "type": "crash", "posted": "2026-12-15", "rules": [{"all_words": ["crashes"]}]}
+    loose, probes, got, now = [], {}, {}, [None]
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(102, 300)}, used={"shorts": []})
+        (Path(tmp) / "input").mkdir()
+        (Path(tmp) / "input" / f"{BY_TIME_REC}.webm").write_bytes(b"x")
+        posted, lock = Path(tmp) / "posted_topics.json", record_lock(shorts)
+        posted.write_text(json.dumps({"topics": []}), encoding="utf-8")
+        real = index.read_record, heavy.records, launch.POSTED_FILE, saved_clips.duration_of
+
+        def read(path, key):
+            if Path(path).name in (footage_short.USED_FOOTAGE, posted.name) and heavy.holder(lock) is None:
+                loose.append((now[0], Path(path).name))
+                raise index.StateError(f"{path} can't be read: another program is replacing it")
+            return real[0](path, key)
+
+        @contextmanager
+        def records(folder, what, *a, **k):
+            if what == "bank.py build":                  # bank.py posted had them, and is done now
+                posted.write_text(json.dumps({"topics": [topic]}), encoding="utf-8")
+            with real[1](folder, what, *a, **k) as token:
+                yield token
+
+        def length(path):
+            probes.setdefault(now[0], heavy.holder(lock) is None)
+            return 600.0
+
+        def run(name, act):
+            now[0] = name
+            try:
+                got[name] = act()
+            except Exception as e:
+                got[name] = e
+        index.read_record, heavy.records, launch.POSTED_FILE, saved_clips.duration_of = read, records, posted, length
+        try:
+            run("build", lambda: build(lib, shorts, bdir, StandIn("Player's car crashes into a wall", only=CRASHES, crash=True)))
+            bank_ = bank.read_bank(bdir) or {"moments": []}
+            ids = [m["id"] for m in bank_["moments"] if m["main"] == "crash"] + ["none", "none"]
+            repeats = [m["repeats"] for m in bank_["moments"] if m["main"] == "crash"]
+            run("posted", lambda: bank.mark_posted(ids[0], "car into a wall", shorts_dir=shorts, bank_dir=bdir,
+                                                   posted_file=posted, log=quiet, on="2026-12-15"))
+            run("rejected", lambda: bank.mark_rejected(ids[1], "dull", shorts, bdir, quiet))
+            run("page", lambda: bank.page_command(bdir, shorts, quiet))
+            run("migrate", lambda: bank.migrate(shorts, bdir, posted, quiet))
+        finally:
+            index.read_record, heavy.records, launch.POSTED_FILE, saved_clips.duration_of = real
+    failed = {k: f"{type(v).__name__}: {v}"[:200] for k, v in got.items() if isinstance(v, Exception)}
+    return (loose == [] and failed == {} and repeats == [["posted meanwhile"]] * 2 and len(got) == 5
+            and probes == {k: True for k in got}), (loose, failed, repeats, probes)
 
 
 def main():
