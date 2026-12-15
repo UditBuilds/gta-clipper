@@ -2779,7 +2779,7 @@ def payoff_first_opens_on_the_payoff_on_real_frames():
     recording that is red until 40 s and green after it, the payoff at 41 s in line 7, a closing line after it: the
     frame at 0.5 s is the green payoff, the frame at 2.6 s is line 1's own red shot, the hook's first word starts by
     0.3 s, v4 captions, no loop ending, and the Short is READY with every check run (the safety question and Whisper
-    are stand-ins)"""
+    are stand-ins); since Dec 15 its log.json says so, and no NOT READY.txt is there"""
     import make_short
     root = ROOT / "payoff_root"
     game = "input/Grand Theft Auto VI_20261101120000.mp4"
@@ -2820,6 +2820,7 @@ def payoff_first_opens_on_the_payoff_on_real_frames():
     return bool(ready and first["source_start_s"] == 41.0 and 1.95 <= first["seconds"] <= 2.05 and first["start_s"] == 0.0
             and run_log["word_times"][0]["start_s"] <= 0.3 and not any(v["loop_tail"] for v in run_log["visuals"])
             and run_log["look"]["caption_style"] == "v4" and run_log["payoff_first"]["used"] is True
+            and run_log["ready"] is True and run_log["not_ready"] == [] and not (out / "NOT READY.txt").exists()
             and flash_px[1] > 100 and flash_px[0] < 60 and own_px[0] > 150 and own_px[1] < 60), (
         ready, first, run_log["word_times"][0], [v["loop_tail"] for v in run_log["visuals"]], run_log["look"],
         run_log["payoff_first"], flash_px.tolist(), own_px.tolist())
