@@ -149,21 +149,69 @@ def place_of(path, root=ROOT):
 
 # --- labels.txt ---
 
+NO_ORIGIN = "NO ORIGIN: which recording this clip is from isn't known, so a lock on that recording can't be seen"
+
+
+def index_for(stem, path, place, root=ROOT, lib=None):
+    """The index that says what is in a file: its own or, for a cut, its recording's in the cut's seconds
+    (meme_short.source_and_index). "segments" is None when there is none (and for a clip with no origin)."""
+    if place["kind"] == "none":
+        return {"video": {"stem": stem, "path": str(path)}, "segments": None, "sheets": []}
+    try:
+        return meme_short.source_and_index(stem, source=path, lib=Path(lib or Path(root) / "library"),
+                                           folders=(Path(path).parent,), root=root)[1]
+    except meme_short.MemeError as e:
+        raise PackError(str(e)) from None
+
+
+def lock_spans(idx, a, b, used, never):
+    """What the owner's records say about a..b of a file, in its own seconds: [{"kind", "from_s", "to_s", "line"}], kind
+    "locked", "rejected", "never_shown" or "made" (rendered, not posted: it locks nothing). used and never are
+    meme_short.lock_inputs', so a span is found whatever file of that gameplay it names: under this file's own name, or
+    its recording's."""
+    import footage_short
+    origin = idx.get("origin")
+    shift = float(origin["from_s"]) if origin else 0.0
+    places = meme_short.places_of(idx, a, b)
+
+    def found(spans):
+        """The spans in this file's own seconds that overlap a..b: under its own name, or its recording's."""
+        got = []
+        for n, (video, x, y) in enumerate(places):
+            got += [(max(0.0, p - (shift if n else 0.0)), q - (shift if n else 0.0)) for _, p, q in
+                    meme_short.overlap(video, x, y, [tuple(s[:3]) for s in spans])]
+        return meme_short.merged(got)
+    out = []
+    for key in ("shorts", "rejected"):
+        for e in used.get(key) or []:
+            for x, y in found(e.get("spans") or []):
+                who = e.get("name") or e.get("id") or "?"
+                if key == "rejected":
+                    kind, line = "rejected", (
+                        f"REJECTED by you{' on ' + e['on'] if e.get('on') else ''}: {span_text(x, y)}, {who}"
+                        + "".join(f", {e[k]}" for k in ("label", "why") if e.get(k)))
+                elif footage_short.locked(e):
+                    kind, line = "locked", (f"LOCKED: {span_text(x, y)} is in the {e.get('status') or 'finished'} Short {who}"
+                                            + (f", {e['posted']}" if e.get("posted") else ""))
+                else:
+                    kind, line = "made", f"made but not posted (locks nothing): {span_text(x, y)}, {who}"
+                out.append({"kind": kind, "from_s": x, "to_s": y, "line": line})
+    for n in never:
+        for x, y in found([(n["video"], n["start_s"], n["end_s"])]):
+            out.append({"kind": "never_shown", "from_s": x, "to_s": y,
+                        "line": f"NEVER SHOWN by the bank: {span_text(x, y)}, {n.get('id')}: {'; '.join(n.get('why') or [])}"})
+    return out
+
+
 def labels_of(stem, path, a, b, place, root=ROOT, lib=None):
-    """(the index or None, labels.txt's text, the conflicts in one line each). The index is the file's own or, for a cut,
-    its recording's in the cut's seconds (meme_short.source_and_index); the locks and never-shown moments are matched by
-    gameplay time (meme_short.lock_inputs)."""
+    """(the index or None, labels.txt's text, the conflicts in one line each): index_for's index, and the locks and
+    never-shown moments matched by gameplay time (lock_spans)."""
     import footage_short
     lib = Path(lib or Path(root) / "library")
     conflicts, out = [], [f"LABELS of {Path(path).name}, {span_text(a, b)}", f"Kind: {place['text']}", ""]
     if place["kind"] == "none":
-        idx = {"video": {"stem": stem, "path": str(path)}, "segments": None, "sheets": []}
-        conflicts.append("NO ORIGIN: which recording this clip is from isn't known, so a lock on that recording can't be seen")
-    else:
-        try:
-            _, idx = meme_short.source_and_index(stem, source=path, lib=lib, folders=(Path(path).parent,), root=root)
-        except meme_short.MemeError as e:
-            raise PackError(str(e)) from None
+        conflicts.append(NO_ORIGIN)
+    idx = index_for(stem, path, place, root, lib)
     pad, origin = meme_short.pad_of(idx), idx.get("origin")
     shift = float(origin["from_s"]) if origin else 0.0
     there = (lambda x, y: f" = {stamp(max(0.0, x + shift))}-{stamp(max(0.0, y + shift))} of {origin['recording']}"
@@ -191,38 +239,12 @@ def labels_of(stem, path, a, b, place, root=ROOT, lib=None):
         if not footage_short.clean(idx, a - pad, b + pad) and not any(c.startswith("NEVER USE") for c in conflicts):
             conflicts.append(f"TOO NEAR: within {footage_short.GUARD_S + pad:g} s of the span is a cutscene, menu, phone or "
                              "loading label, or the file's own end")
-    raw = footage_short.load_used(Path(root) / "shorts")
-    used, never = meme_short.lock_inputs(used=raw, root=root, lib=lib)
-    places = meme_short.places_of(idx, a, b)
-
-    def found(spans):
-        """The spans in this file's own seconds that overlap a..b: under its own name, or its recording's."""
-        got = []
-        for n, (video, x, y) in enumerate(places):
-            got += [(max(0.0, p - (shift if n else 0.0)), q - (shift if n else 0.0)) for _, p, q in
-                    meme_short.overlap(video, x, y, [tuple(s[:3]) for s in spans])]
-        return meme_short.merged(got)
     rows = []
-    for key in ("shorts", "rejected"):
-        for e in used.get(key) or []:
-            for x, y in found(e.get("spans") or []):
-                who = e.get("name") or e.get("id") or "?"
-                if key == "rejected":
-                    line = (f"REJECTED by you{' on ' + e['on'] if e.get('on') else ''}: {span_text(x, y)}, {who}"
-                            + "".join(f", {e[k]}" for k in ("label", "why") if e.get(k)))
-                elif footage_short.locked(e):
-                    line = (f"LOCKED: {span_text(x, y)} is in the {e.get('status') or 'finished'} Short {who}"
-                            + (f", {e['posted']}" if e.get("posted") else ""))
-                else:
-                    rows.append(f"made but not posted (locks nothing): {span_text(x, y)}, {who}")
-                    continue
-                rows.append(line)
-                conflicts.append(line)
-    for n in never:
-        for x, y in found([(n["video"], n["start_s"], n["end_s"])]):
-            line = f"NEVER SHOWN by the bank: {span_text(x, y)}, {n.get('id')}: {'; '.join(n.get('why') or [])}"
-            rows.append(line)
-            conflicts.append(line)
+    for x in lock_spans(idx, a, b, *meme_short.lock_inputs(used=footage_short.load_used(Path(root) / "shorts"), root=root,
+                                                           lib=lib)):
+        rows.append(x["line"])
+        if x["kind"] != "made":
+            conflicts.append(x["line"])
     out += ["LOCKS, REJECTED SPANS AND NEVER-SHOWN MOMENTS (matched by gameplay time, whatever file they name)", ""]
     out += list(dict.fromkeys(rows)) or ["none in this span"]
     return idx, "\n".join(out) + "\n", list(dict.fromkeys(conflicts))
