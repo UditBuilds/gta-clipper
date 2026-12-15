@@ -71,7 +71,7 @@ SUITES = [
     suite("backuptest", ".venv", 8),
     suite("cutpacktest", ".venv-tts", 17),                   # cut_pack.py (Dec 15)
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings
-    suite("footagetest", ".venv-tts", 33),
+    suite("footagetest", ".venv-tts", 34),
     suite("launchtest", ".venv-tts", 47),
     suite("topictest", ".venv-tts", 21),
     suite("storytest", ".venv-tts", 7, frozen=True),        # /launch's story rules and gate (Dec 1: frozen)
@@ -104,10 +104,11 @@ FROZEN_MINIMUM = {"quick": 7}            # what --frozen adds to --quick's minim
 
 for _tier in MINIMUM:
     MINIMUM[_tier] += 10                 # + 10 of Dec 15 (make_short.py --check: checktest)
-    MINIMUM[_tier] += 18                 # + of Dec 15 b (owner records: backups 1, safe writes 3, the records' lock 3,
+    MINIMUM[_tier] += 19                 # + of Dec 15 b (owner records: backups 1, safe writes 3, the records' lock 3,
                                          # NOT READY posting 2, strict library reads 2,
                                          # registered once 2, never-shown moments kept 1,
-                                         # the index's lines on a cut 1, the small ones 3)
+                                         # the index's lines on a cut 1, the small ones 3,
+                                         # footage_short.py retired 1)
 
 
 def chosen(tier, only=None, frozen=False):

@@ -1,9 +1,10 @@
 """Mode B (PR 23): turn one script into a finished vertical Short built from the owner's OWN gameplay
 footage, picked from the footage library (index.py, library.py). Rockstar's pictures are only the fallback.
 
-  .venv-tts\\Scripts\\python.exe footage_short.py script.json            check, pick footage, render, write the files
-  .venv-tts\\Scripts\\python.exe footage_short.py script.json --check    only check and show the picks; render nothing
-  .venv-tts\\Scripts\\python.exe footage_short.py script.json --allow-stale    (the owner's choice, as in make_short.py)
+RETIRED as a command since Dec 15 (Gemini #1): run directly, it says so and exits 2; make_short.py makes the Shorts. It
+only left the last 5 Shorts' footage alone, and never asked the never-shown list, the safety question or Whisper. The
+module stays: the footage locks (_used_footage.json), clean() and the spans are used by make_short.py, meme_short.py,
+bank.py, safety.py and /launch. What follows is how it worked.
 
 The script is a make_short.py script (title, description, hashtags, lines with "say", "facts" and "beats"). New here:
 
@@ -40,10 +41,8 @@ Nothing is ever uploaded.
 Needs .venv-tts (it renders with explainer.py). Everything but the render and the voice timing is standard library.
 """
 
-import argparse
 import html
 import json
-import shutil
 import subprocess
 import sys
 from datetime import date
@@ -52,7 +51,6 @@ from urllib.parse import quote
 
 import clip
 import facts as facts_file
-import fastff
 import heavy
 import index
 import library
@@ -870,37 +868,16 @@ def footage_short(script_path, check_only=False, shorts_dir=SHORTS_DIR, root=mak
     return out, ready
 
 
+RETIRED = ("footage_short.py is retired (Dec 15): it picked footage without the posted locks past the last 5 Shorts, the "
+           "never-shown list, the safety question or Whisper. Nothing was checked or made. Use make_short.py: name your "
+           "footage in the script (\"file\": \"input/<the recording>.webm\", \"at\": \"1:02.5\"):\n"
+           "  .\\.venv-tts\\Scripts\\python.exe make_short.py script.json --check")
+
+
 def main():
-    sys.stdout.reconfigure(errors="replace")
-    sys.stderr.reconfigure(errors="replace")
-    parser = argparse.ArgumentParser(description="Check a script and build its Short from your own gameplay footage.")
-    parser.add_argument("script", type=Path)
-    parser.add_argument("--check", action="store_true",
-                        help="check the script and pick the footage (picks.html), but render nothing")
-    parser.add_argument("--allow-weak", action="store_true",
-                        help="for a Rockstar fallback picture: when nothing matches well, use the closest one")
-    parser.add_argument("--allow-stale", action="store_true",
-                        help="render even if the script uses a fact that changes from day to day and was checked "
-                             "more than 3 days ago (for the owner; the facts are listed as a warning)")
-    parser.add_argument("--folder-date", metavar="YYYY-MM-DD",
-                        help="the date in the Short's folder name (default: today)")
-    parser.add_argument("--library", type=Path, default=index.LIBRARY, help=f"footage library (default {index.LIBRARY})")
-    args = parser.parse_args()
-    fastff.use()
-    if args.folder_date and facts_file.day_of(args.folder_date) is None:
-        parser.error("--folder-date must be a day written as YYYY-MM-DD")
-    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
-        print("ERROR: ffmpeg and ffprobe must be on PATH", file=sys.stderr)
-        sys.exit(2)
-    try:
-        _, ready = footage_short(args.script, args.check, allow_stale=args.allow_stale, folder_date=args.folder_date,
-                                 allow_weak=args.allow_weak, library_dir=args.library)
-    except (FootageError, index.StateError) as e:
-        print(f"ERROR: {e}", file=sys.stderr)
-        sys.exit(2)
-    sys.exit(0 if ready else 1)
+    print(RETIRED, file=sys.stderr)
+    sys.exit(2)
 
 
 if __name__ == "__main__":
-    heavy.main_guard("footage_short.py")  # one heavy job at a time (launch-fixes)
     main()
