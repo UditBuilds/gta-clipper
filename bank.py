@@ -1766,19 +1766,27 @@ POSTED_AS = (("my-last-ride-in-gta-5", "last ride in GTA 5"), ("how-gta-6-cops-k
 def migrate(shorts_dir=None, bank_dir=None, posted_file=None, log=log_line):
     """Once: every entry of _used_footage.json gets a "status". "posted" when the entry has a posted day or is one of
     POSTED_AS (its topic has a posted day in posted_topics.json: that day is added); else "rendered". No entry, span,
-    day or note is lost or changed; entries that have a status already are left alone. Returns (before, after, backup)."""
+    day or note is lost or changed; entries that have a status already are left alone. "rendered" frees the footage, so
+    a posted_topics.json that can't be read or isn't there, or a POSTED_AS entry with no posted day in it, stops this
+    before anything is written (review of PR 64, #4). Returns (before, after, backup)."""
     shorts_dir, bank_dir = Path(shorts_dir or launch.SHORTS_DIR), Path(bank_dir or BANK)
     used_file = shorts_dir / footage_short.USED_FOOTAGE
     posted_file = Path(posted_file or launch.POSTED_FILE)
     before = footage_short.load_used(shorts_dir)
-    topics = {t["name"]: t for t in (index.read_json(posted_file) or {}).get("topics", [])}
-    saved = backup([used_file, posted_file], bank_dir)
+    listed = index.read_record(posted_file, "topics")      # (a damaged one stops here: index.StateError)
+    if listed is None:
+        raise BankError(f"{posted_file} isn't there, so which Shorts were posted isn't known and nothing was changed: put back "
+                        "the copy in bank\\backups (or the repo's) and try again")
+    topics = {t.get("name"): t for t in listed["topics"] if isinstance(t, dict)}
     after = json.loads(json.dumps(before))
     for s in after["shorts"]:
         if s.get("status"):
             continue
         as_topic = next((topic for piece, topic in POSTED_AS if piece in s.get("name", "")), None)
         day = s.get("posted") or (topics.get(as_topic) or {}).get("posted")
+        if as_topic and not day:
+            raise BankError(f"{s['name']} was posted as {as_topic!r}, but {posted_file} has no such topic with a posted day, so "
+                            "nothing was changed: its footage would be free again. Put back a good copy and try again")
         if day:
             s["status"], s["posted"] = "posted", day
             if as_topic and "posted" not in next(x for x in before["shorts"] if x["name"] == s["name"]):
@@ -1788,6 +1796,7 @@ def migrate(shorts_dir=None, bank_dir=None, posted_file=None, log=log_line):
     kept = [{k: v for k, v in s.items() if k in b} for s, b in zip(after["shorts"], before["shorts"])]
     if len(after["shorts"]) != len(before["shorts"]) or kept != before["shorts"]:
         raise BankError("the migration would change or lose an entry: nothing was written")
+    saved = backup([used_file, posted_file], bank_dir)
     footage_short.write_used(shorts_dir, after)
     for s in after["shorts"]:
         log(f"  {s['status']:9s} {s.get('posted') or '':10s} {s['name']}" + (f" (posted as \"{s['posted_as']}\")"

@@ -3193,6 +3193,35 @@ def dec15c_the_records_are_read_only_while_they_are_held():
             and probes == {k: True for k in got}), (loose, failed, repeats, probes)
 
 
+@check
+def dec15c_migrate_never_frees_posted_footage_because_the_topics_cant_be_read():
+    """Review #4: bank.py migrate read a damaged posted_topics.json as an empty one, so the five entries of Nov 23 that were
+    posted but say so only there became "rendered": their footage was free to show again. It stops now, before any copy or
+    write, when the list is cut short, isn't a list of topics or isn't there, and when an entry known to be posted
+    (POSTED_AS) has no posted day in it"""
+    src, topics = HERE / "testdata" / "used_footage_2026-11-23.json", HERE / "testdata" / "posted_topics_2026-11-23.json"
+    good, got = topics.read_bytes(), {}
+    lost = json.loads(good)
+    lost["topics"] = [t for t in lost["topics"] if t["name"] != bank.POSTED_AS[0][1]]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        used, posted = tmp / footage_short.USED_FOOTAGE, tmp / "posted_topics.json"
+        for case, data, why in (("cut short", good[:len(good) // 2], "can't be read"), ("not a list", b'{"topics": {}}', "isn't"),
+                                ("not there", None, "isn't there"),
+                                ("a posted one is missing", json.dumps(lost).encode("utf-8"), bank.POSTED_AS[0][1])):
+            shutil.copyfile(src, used)
+            posted.unlink(missing_ok=True)
+            if data is not None:
+                posted.write_bytes(data)
+            try:
+                _, after, _ = bank.migrate(tmp, tmp / "bank", posted, quiet)
+                got[case] = f"went on: {sum(s['status'] == 'posted' for s in after['shorts'])} posted"
+            except (bank.BankError, index.StateError) as e:
+                got[case] = ("stopped" if why in str(e) else str(e)) + ("" if used.read_bytes() == src.read_bytes()
+                                                                        and not (tmp / "bank").exists() else ", but wrote")
+    return set(got.values()) == {"stopped"} and len(got) == 4, got
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
