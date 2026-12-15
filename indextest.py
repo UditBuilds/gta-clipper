@@ -1338,7 +1338,8 @@ def dec15_two_jobs_that_start_at_once_cant_both_take_the_heavy_lock():
     both took it. The lock file is now made in one step that only one job can do (O_CREAT | O_EXCL). Here the second job
     starts between the first one's look and its write: one has the lock, the other is told who holds it; the same when
     both find the same dead job's lock. A lock file still being written (empty, seconds old) is another job starting, not
-    a dead one; one that has been unreadable for longer is taken over, as before"""
+    a dead one; one that has been unreadable for longer is taken over, as before. A lock that is being read in the moment
+    it is released is still released"""
     import heavy
     import os
     import time
@@ -1375,6 +1376,17 @@ def dec15_two_jobs_that_start_at_once_cant_both_take_the_heavy_lock():
             got["being written"] = half.read_bytes() == b""
         os.utime(half, (time.time() - 3600, time.time() - 3600))
         got["left broken"] = bool(heavy.acquire("me", half, lambda p: 1.0, pid=1, env={}))
+        # A waiting program reads the lock in the moment it is freed: Windows can't delete a file that is open
+        import threading
+        read = Path(tmp) / "free.json"
+        token = json.loads(read.read_text(encoding="utf-8"))["token"]
+        reader = open(read, "rb")
+        timer = threading.Timer(0.2, reader.close)
+        timer.start()
+        heavy.release(token, read, env={})
+        timer.join()
+        got["freed while it is read"] = not read.exists()
+        read.write_bytes(b"{}")
         got["nothing left over"] = sorted(p.name for p in Path(tmp).iterdir()) == ["free.json", "half.json", "stale.json"]
     return all(v is True for v in got.values()), got
 

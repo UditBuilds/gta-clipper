@@ -2939,11 +2939,12 @@ def dec15_every_record_is_read_and_written_with_the_records_held_and_the_mining_
             index.swap_in, bank.status_spans = swap, status
             os.environ.pop(heavy.ENV) if before is None else os.environ.update({heavy.ENV: before})
         free = not record_lock(shorts).exists()
-    records = {bank.BANK_FILE, footage_short.USED_FOOTAGE, "_used_media.json", "posted_topics.json", "the statuses"}
+    records = {bank.BANK_FILE, bank.PAGE_FILE, footage_short.USED_FOOTAGE, "_used_media.json", "posted_topics.json",
+               "the statuses"}
     wrong = [(k, n, w) for k, rows in seen.items() for n, w in rows if (w is None) == (n in records)]
     wrote = {k: {n for n, _ in rows} & records for k, rows in seen.items()}
     return (wrong == [] and free and same_env and ("the model", None) in seen["build"]
-            and wrote["posted"] == {bank.BANK_FILE, footage_short.USED_FOOTAGE, "posted_topics.json", "the statuses"}
+            and wrote["posted"] == records - {"_used_media.json"}
             and all(wrote[k] for k in ("build", "rejected", "page", "migrate", "a render's footage", "a render's pictures"))), (
         wrong[:6], free, same_env, wrote)
 

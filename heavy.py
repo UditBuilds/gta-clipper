@@ -126,6 +126,18 @@ def seen(lock):
         return b"", 0.0
 
 
+def remove(path, tries=40):
+    """Delete a lock file; one that another program is reading can't be deleted for that moment (Windows), so it is tried
+    for up to a second. Whether it is gone."""
+    for _ in range(tries):
+        try:
+            Path(path).unlink(missing_ok=True)
+            return True
+        except OSError:
+            time.sleep(0.025)
+    return False
+
+
 def clear_stale(lock, was):
     """Delete the stale lock that held the bytes `was`. Only one process at a time may (a marker file beside it, made in
     one step), and only while the lock still holds them: a job that found the same stale lock a moment later must not
@@ -133,15 +145,13 @@ def clear_stale(lock, was):
     marker = Path(f"{lock}.stale")
     if not create(marker):
         if seen(marker)[1] > WRITING_S:                  # its process stopped in the middle of this
-            marker.unlink(missing_ok=True)
+            remove(marker)
         return
     try:
         if seen(lock)[0] == was:
-            Path(lock).unlink(missing_ok=True)
-    except OSError:
-        pass
+            remove(lock)
     finally:
-        marker.unlink(missing_ok=True)
+        remove(marker)
 
 
 def acquire(what, lock=None, alive=process_created, pid=None, env=None, tries=100, sleep=time.sleep):
@@ -171,7 +181,6 @@ def acquire(what, lock=None, alive=process_created, pid=None, env=None, tries=10
                 return token
         elif readable(was) or age > WRITING_S:
             clear_stale(lock, was)
-            continue                                     # (no wait: the next look finds it free, or another's)
         sleep(0.02)
     raise Busy(f"another heavy job is starting right now ({lock} is being written). Wait a moment, then run this again. If "
                f"nothing else is running, delete {lock}")
@@ -195,10 +204,7 @@ def release(token, lock=None, env=None):
     except (OSError, ValueError):
         data = None
     if isinstance(data, dict) and data.get("token") == token:
-        try:
-            lock.unlink()
-        except OSError:
-            pass
+        remove(lock)
     if env.get(ENV) == token:
         env.pop(ENV, None)
 
