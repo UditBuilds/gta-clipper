@@ -198,14 +198,21 @@ def the_time_stamped_on_a_frame_is_that_frames_second():
     and not its neighbours; stamp() writes a time the same way, past a minute too"""
     got = pack(REC, 12.3, 20.3, "files")
     shown = tiles(got["out"] / "sheet.jpg", 6, 16)
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=black:s={TW}x{TH}", "-vf",
-                        f"drawtext=fontfile='{cut_pack.FONT}':fontsize=26:fontcolor=white:box=1:boxcolor=black@0.75:"
-                        "boxborderw=5:x=6:y=6:text='0\\:15.3'", "-frames:v", "1", str(Path(tmp) / "s.png")], check=True)
-        want = picture(Path(tmp) / "s.png")[6:26, 6:80] > 150
-    miss = [int((want ^ (t[6:26, 6:80] > 150)).sum()) for t in shown]
+    miss = stamp_misses("0:15.3", 26, (6, 6), shown)
     return (miss[6] < 0.5 * min(miss[:6] + miss[7:]) and [cut_pack.stamp(t) for t in (12.3, 59.97, 60.0, 605.49)]
             == ["0:12.3", "0:59.9", "1:00.0", "10:05.4"]), miss
+
+
+def stamp_misses(text, size, at, spots):
+    """How many pixels of each spot (a picture's part from `at` on) differ from `text` drawn there alone."""
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=black:s={TW}x{TH}", "-vf",
+                        f"drawtext=fontfile='{cut_pack.FONT}':fontsize={size}:fontcolor=white:box=1:boxcolor=black@0.75:"
+                        f"boxborderw=5:x={at[0]}:y={at[1]}:text='{text.replace(':', chr(92) + ':')}'", "-frames:v", "1",
+                        str(Path(tmp) / "s.png")], check=True)
+        part = (slice(at[1], at[1] + round(size * 0.75)), slice(at[0], at[0] + 3 * size))
+        want = picture(Path(tmp) / "s.png")[part] > 150
+    return [int((want ^ (spot[part] > 150)).sum()) for spot in spots]
 
 
 @check
@@ -255,7 +262,8 @@ def the_crop_lines_are_what_the_renderers_show():
 @check
 def hud_jpg_zooms_the_same_seconds():
     """hud.jpg has a row a second, 5 to a page: in each, the subtitle band's 2x zoom shows the bar of that row's second where
-    it must be, and the minimap corner is at the left"""
+    it must be, and the minimap corner is at the left; with the standard corners (a no-HUD file) the top left one shows the
+    whole seconds, 1 s in the first row, 2 s in the second ..., and each row's bar says that time"""
     got = pack(REC, 12.3, 20.3, "files")
     x0, y0, w, h = safety.SUBTITLE_BAND
     img, row = picture(got["out"] / "hud.jpg"), cut_pack.HUD_BAR + cut_pack.MAP_H * 2
@@ -263,10 +271,15 @@ def hud_jpg_zooms_the_same_seconds():
     ends = [bar(img[k * row + row - 60, left:]) for k in range(5)]
     want = (0.3 * 1920 - round(x0 * 1920)) * 2                  # 12.3 s, 13.3 s ...: the bar is 0.3 of the picture long
     second = picture(got["out"] / "hud_2.jpg")
+    own = picture(pack(OWN, 1.0, 5.0, "hud-own")["out"] / "hud.jpg")
+    whole = [bar(own[k * row + cut_pack.HUD_BAR + 100, left:]) for k in range(4)]      # 8 px a second of 640: 48 here
+    says = [stamp_misses(f"0:0{k + 1}.0", 44, (10, 8), [own[j * row:] for j in range(4)]) for k in range(4)]
     corner = bar(img[row - 60, :])                              # the minimap corner is all inside the bar: white to its edge
     return (img.shape == (5 * row, left + round(w * 1920 / 2) * 4) and second.shape == img.shape
             and all(-4 <= e - want <= 2 * 1920 / 30 + 8 for e in ends) and abs(corner - cut_pack.MAP_W * 2) <= 2
-            and second[3 * row:].max() < 40), (img.shape, ends, want, corner)
+            and second[3 * row:].max() < 40 and all(abs(x - 48 * (k + 1)) <= 4 for k, x in enumerate(whole))
+            and all(min(range(4), key=lambda j: m[j]) == k and m[k] < 100 for k, m in enumerate(says))), (
+        img.shape, ends, want, corner, whole, says)
 
 
 @check

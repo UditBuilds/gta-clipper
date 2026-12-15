@@ -12,6 +12,7 @@ frames at a time (15-40 minutes). `cut_pack.py` puts everything needed into one 
 - The two times are seconds of that file: `83.5`, or `1:23.5`.
 - `--focus 0.42` draws the crop where a script's `"focus": 0.42` puts it. Without it the crop is in the middle.
 - The folder is `C:\AI\gta\review\<today>\cut-pack\<name>_<from>-<to>\`, or the one `--out` names.
+  With `--script` it is `cut-pack\<the script's name>\`, with a folder in it for each shot.
 
 ## What each file is for
 
