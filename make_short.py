@@ -1206,18 +1206,40 @@ wrote only temporary files (deleted when it ended) and heavy.py's lock.
 
 NOT_READY_FILE = "NOT READY.txt"          # beside a short.mp4 that isn't to be uploaded, with the reasons
 UNFINISHED = "the checks after the render did not finish: make it again"
+STARTED = "UNFINISHED: the last render of this folder stopped before its checks were done: make it again"
+
+
+def write_note(out, not_ready):
+    """NOT READY.txt in a Short's folder, with the reasons."""
+    import index
+    index.write_text(Path(out) / NOT_READY_FILE, "NOT READY: don't upload short.mp4. Why:\n\n"
+                     + "".join(f"- {why}\n" for why in not_ready)
+                     + "\nFix it and make the Short again: this file goes away when it is READY.\n")
+
+
+def start_render(out):
+    """Before a render writes anything else in the Short's folder: it is not ready until write_verdict says so (review of
+    PR 64, #7: a run that stopped left no note, and one over a READY Short left that one's READY log.json beside the new
+    upload.txt). NOT READY.txt says so, and so does the log.json an earlier render left (its short.mp4 stays, and what
+    it showed). A log.json that can't be read says nothing: bank.py posted refuses it."""
+    import index
+    write_note(out, [STARTED])
+    log_file = Path(out) / "log.json"
+    old = index.read_json(log_file)
+    if isinstance(old, dict):
+        old["ready"], old["not_ready"] = False, [STARTED, *(w for w in old.get("not_ready") or [] if w != STARTED)]
+        index.write_text(log_file, json.dumps(old, indent=2, ensure_ascii=False))
 
 
 def write_verdict(out, run_log, not_ready):
     """Whether the Short in this folder is READY, where bank.py posted and the owner see it (Dec 15, Gemini #4: a NOT READY
     render left short.mp4 and upload.txt with nothing that said so, and it could be marked posted): log.json's "ready" and
-    "not_ready", and NOT READY.txt with the reasons, gone again when a later render of the folder is READY."""
+    "not_ready", and NOT READY.txt with the reasons (there since start_render), gone when it is READY."""
     import index
     run_log["ready"], run_log["not_ready"] = not not_ready, list(not_ready)
     note = Path(out) / NOT_READY_FILE
     if not_ready:
-        index.write_text(note, "NOT READY: don't upload short.mp4. Why:\n\n" + "".join(f"- {why}\n" for why in not_ready)
-                         + "\nFix it and make the Short again: this file goes away when it is READY.\n")
+        write_note(out, not_ready)
     index.write_text(Path(out) / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
     if not not_ready:
         note.unlink(missing_ok=True)
@@ -1322,6 +1344,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     out.mkdir(parents=True, exist_ok=True)
     if review:
         (out / "NOT-POSTABLE.txt").write_text(NOT_POSTABLE, encoding="utf-8")
+    else:
+        start_render(out)
     (out / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
     resolved_path = out / "script_resolved.json"
     resolved_path.write_text(json.dumps(result["resolved"], indent=2, ensure_ascii=False), encoding="utf-8")

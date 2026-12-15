@@ -3006,6 +3006,61 @@ def dec8_make_short_check_runs_explainers_own_check_on_the_banner_and_sfx():
     return not wrong, wrong or got
 
 
+@check
+def dec15c_a_render_that_doesnt_finish_leaves_a_folder_that_says_not_ready():
+    """Review #7: NOT READY.txt was only written with the verdict, so a run that stopped before it left none; and a re-render
+    of a READY Short's folder that failed left that Short's short.mp4 and READY log.json beside the new upload.txt and
+    title.txt, for bank.py posted to take. The note is there (UNFINISHED) from the first file of a render on, and the old
+    log.json no longer says ready; only a READY verdict takes the note away. Stopped with Ctrl+C or by a render that can't
+    be made, the first time or again. A review render's folder has its own note (NOT-POSTABLE.txt) and gets none"""
+    import bank
+    got, seen, real = {}, [], make_short.write_upload
+    read = lambda f: json.loads((f / "log.json").read_text(encoding="utf-8")) if (f / "log.json").is_file() else {}
+
+    def upload(folder, script):
+        note = Path(folder) / "NOT READY.txt"
+        seen.append((note.is_file() and "UNFINISHED" in note.read_text(encoding="utf-8"), read(Path(folder)).get("ready")))
+        return real(folder, script)
+
+    def ctrl_c(resolved_path, out):
+        raise KeyboardInterrupt
+
+    def cant(resolved_path, out):
+        raise make_short.ShortError("explainer.py can't render it: no voice")
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        make_short.write_upload = upload
+        try:
+            for n, (case, render) in enumerate((("Ctrl+C", ctrl_c), ("can't render", cant))):
+                root = t / str(n)
+                for when in ("first", "again"):
+                    if when == "again":
+                        good = gameplay_run(root)
+                        out = good["out"]
+                        got[case, "ready"] = (good["ready"] and read(out)["ready"] is True and not (out / "NOT READY.txt").exists()
+                                              and bank.not_ready_reasons(out) == [])
+                        video, shown = (out / "short.mp4").read_bytes(), read(out)["visuals"]
+                    try:
+                        why = gameplay_run(root, render=render)["error"]
+                    except KeyboardInterrupt:
+                        why = "Ctrl+C"
+                    out = next(p for p in (root / "shorts").iterdir() if p.is_dir())
+                    note = (out / "NOT READY.txt").read_text(encoding="utf-8") if (out / "NOT READY.txt").is_file() else ""
+                    got[case, when] = case in (why or "") and "UNFINISHED" in note and "short.mp4" in note
+                log = read(out)
+                got[case, "the old Short"] = ((out / "short.mp4").read_bytes() == video and log["visuals"] == shown
+                                              and log["ready"] is False and "UNFINISHED" in " ".join(log["not_ready"])
+                                              and "UNFINISHED" in " ".join(bank.not_ready_reasons(out)))
+            review = t / "review"
+            gameplay_run(t / "1", render=cant, review_dir=review / "x", review_root=review, measure=False)
+            got["review"] = (review / "x" / "NOT-POSTABLE.txt").is_file() and not (review / "x" / "NOT READY.txt").exists()
+        finally:
+            make_short.write_upload = real
+    # upload.txt of each render: the first, the READY one over it, the failed one over that (the log is the old Short's)
+    return (all(v is True for v in got.values()) and len(got) == 9 and seen[:-1] == [(True, None), (True, None), (True, False)] * 2), (
+        got, seen)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
