@@ -599,7 +599,6 @@ def r2_9_meme_json_is_written_whole_or_not_at_all():
     spec to lock the footage, so a write that broke off (a full disk, Ctrl+C) left half a file. It is now written whole
     beside it and swapped in (index.write_text): a real render whose meme.json write breaks half way stops with the error
     and leaves the last whole meme.json"""
-    import pathlib
     tmp = Path(mkdtemp())
     src = made_up(tmp, seconds=12.0)
     s = spec(recording=str(src), from_s=1.0, to_s=10.0, motion_s=1.2, punchline_s=5.0, reaction_end_s=9.0)
@@ -607,26 +606,18 @@ def r2_9_meme_json_is_written_whole_or_not_at_all():
     out.mkdir()
     (out / meme_short.LOG_NAME).write_text(json.dumps({"mode": "meme", "spec": {"title": "the last whole one"}}),
                                            encoding="utf-8")
-    real_write = pathlib.Path.write_text
-
-    def half(self, text, *args, **kwargs):
-        if self.name in (meme_short.LOG_NAME, meme_short.LOG_NAME + ".tmp"):
-            real_write(self, text[:len(text) // 2], *args, **kwargs)
-            raise OSError("the disk is full")
-        return real_write(self, text, *args, **kwargs)
-    pathlib.Path.write_text = half
-    try:
-        render(tmp, s, source=src)
-        broke = "no error"
-    except OSError as e:
-        broke = str(e)
-    finally:
-        pathlib.Path.write_text = real_write
+    with testkit.half_written(meme_short.LOG_NAME) as written:
+        try:
+            render(tmp, s, source=src)
+            broke = "no error"
+        except OSError as e:
+            broke = str(e)
     try:
         kept = json.loads((out / meme_short.LOG_NAME).read_text(encoding="utf-8"))
     except ValueError as e:
         kept = f"half a file: {e}"
-    return broke == "the disk is full" and kept == {"mode": "meme", "spec": {"title": "the last whole one"}}, (broke, kept)
+    return (broke == "the disk is full" and len(written) == 1
+            and kept == {"mode": "meme", "spec": {"title": "the last whole one"}}), (broke, written, kept)
 
 
 @check
@@ -1503,9 +1494,9 @@ def gr10_picks_md_is_never_left_half_written():
     """GR#10 (Gemini, Nov 30): picks.md was written in place, so a run that broke off while writing it (a full disk, the
     window closed) left half a list. It is written whole beside it and swapped in: a write that breaks off half way leaves
     the last whole picks.md. R2#10 (Nov 30): the break below matched only "picks.md", and the fix writes "picks.md.tmp"
-    first, so it never happened and this check couldn't fail; it now breaks the write whatever name it goes to, and the
-    run must have stopped with it"""
-    import pathlib
+    first, so it never happened and this check couldn't fail; it now breaks the write whatever name it goes to
+    (testkit.half_written), and the run must have stopped with it. Review of PR 64, #12: the same for a swap that is
+    refused, and neither leaves a temp file"""
     tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     a = gta("20261130010000")
@@ -1514,39 +1505,37 @@ def gr10_picks_md_is_never_left_half_written():
     tools = Stand({a: 60.0}, {a: 50.0})
     quiet_run(paths, now, tools)
     whole = picks_page(paths)
-    real_write = pathlib.Path.write_text
-
-    def half(self, text, *args, **kwargs):
-        if self.name in ("picks.md", "picks.md.tmp"):
-            real_write(self, text[:len(text) // 2], *args, **kwargs)
-            raise OSError("the disk is full")
-        return real_write(self, text, *args, **kwargs)
     real_replace = os.replace
-    pathlib.Path.write_text = half
-    try:
+    with testkit.half_written("picks.md"):
         try:
             quiet_run(paths, now + timedelta(minutes=5), tools)
             broke = "no error"
         except OSError as e:
             broke = str(e)
         after_half = picks_page(paths)
+    temps = lambda: sorted(p.name for p in tmp.rglob("*.tmp"))
+    left, refused = temps(), []
+    try:
 
         def refuse(src, dst, *args, **kwargs):
             if Path(dst).name == "picks.md":
-                raise OSError("the disk is full")
+                refused.append(Path(src).name)
+                raise OSError("the swap is refused")
             return real_replace(src, dst, *args, **kwargs)
         os.replace = refuse
         try:
             quiet_run(paths, now + timedelta(minutes=10), tools)
-        except OSError:
-            pass
+            swap = "no error"
+        except OSError as e:
+            swap = str(e)
         after_refused = picks_page(paths)
     finally:
-        pathlib.Path.write_text = real_write
         os.replace = real_replace
+    left += temps()
     complete = (lambda page: page.rstrip().endswith("`).") and "## Made (1)" in page)
-    return (broke == "the disk is full" and complete(whole) and complete(after_half) and complete(after_refused)), (
-        broke, after_half[-200:], after_refused[-200:])
+    return (broke == "the disk is full" and swap == "the swap is refused" and len(refused) == 1 and left == []
+            and complete(whole) and complete(after_half) and complete(after_refused)), (
+        broke, swap, refused, left, after_half[-200:], after_refused[-200:])
 
 
 @check
@@ -2665,6 +2654,45 @@ def an_event_renders_end_to_end_with_what_it_showed():
     return (abs(m["duration_s"] - 40.4) <= 1 / 30 + 1e-6 and abs(m["lufs"] - (-14.0)) <= 1.0
             and m["true_peak_db"] < safety.TRUE_PEAK_MAX and m["caption"]["ok"]
             and data["shown"] == meme_short.shown_spans(s) and held), (m, data.get("shown"), locks)
+
+
+@check
+def dec15c_the_finder_reads_only_registered_indexes_and_stops_on_a_damaged_one():
+    """Review #3: meme_short.py find took every "Grand Theft Auto VI_*" folder of the library that had an index.json: also the
+    index of a layout that failed its HUD check, left by a build that was stopped (library.json doesn't name it), and a
+    damaged one ended in a traceback. It reads the recordings library.json names, as every other reader does: a damaged
+    index of one of those, or a damaged library.json, is an index.StateError (a plain ERROR, exit 2); one nobody
+    registered, whole or damaged, is not read; no library is no recordings"""
+    good, tried, broken = (f"Grand Theft Auto VI_2026120{n}120000" for n in (1, 2, 3))
+    old, got = "GTA_20261119120000", {}
+    tmp = Path(mkdtemp())
+    for stem in (good, tried, old):
+        (tmp / stem).mkdir()
+        (tmp / stem / "index.json").write_text(json.dumps({"video": {"stem": stem, "path": str(tmp / f"{stem}.webm")}}),
+                                               encoding="utf-8")
+    (tmp / broken).mkdir()
+    (tmp / broken / "index.json").write_bytes(b'{"video": {"stem"')
+    entry = lambda s: {"video": str(tmp / f"{s}.webm"), "index": str(Path(s) / "index.json"), "duration_s": 60.0}
+    real, index.LIBRARY = index.LIBRARY, tmp
+
+    def found(case):
+        try:
+            got[case] = sorted(meme_short.gta6_indexes())
+        except index.StateError as e:
+            got[case] = "stopped" if "can't be read" in str(e) else str(e)
+        except Exception as e:
+            got[case] = type(e).__name__
+    try:
+        found("no library")
+        for case, stems in (("two registered", (good, old)), ("a damaged one registered", (good, broken))):
+            (tmp / "library.json").write_text(json.dumps({"videos": {s: entry(s) for s in stems}}), encoding="utf-8")
+            found(case)
+        (tmp / "library.json").write_bytes(b'{"videos": {"Grand')
+        found("a damaged library")
+    finally:
+        index.LIBRARY = real
+    return got == {"no library": [], "two registered": [good], "a damaged one registered": "stopped",
+                   "a damaged library": "stopped"}, got
 
 
 def main():

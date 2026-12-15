@@ -15,7 +15,8 @@
   .venv\\Scripts\\python.exe bank.py migrate               once: give every entry of _used_footage.json a status
 
 ID is the moment's id on the page (1119-135610-0469: the day, the recording's time, the second it starts). posted also
-takes a finished Short's folder. Nothing here uploads, moves or deletes anything.
+takes a finished Short's folder; one whose checks said NOT READY only with --posted-anyway. Nothing here uploads, moves
+or deletes anything.
 
 Saved clips (Dec 13, saved_clips.py): build also indexes the saved clips in C:\\AI\\gta\\marked that are their own
 footage (part of no recording, by the times in the file names), 15 s or more, under their own names; a clip that is a
@@ -59,7 +60,9 @@ Standard library only.
 """
 import argparse
 import concurrent.futures
+import functools
 import html
+import inspect
 import json
 import math
 import os
@@ -185,6 +188,32 @@ def log_line(m):
     print(m, flush=True)
 
 
+BUILD_WAIT_S = 300.0     # a build at its end waits this long for another command to finish writing: hours were spent on it
+
+
+def read_lengths(shorts_dir):
+    """The lengths of the files a lock can be moved onto, asked of ffprobe and kept in memory (saved_clips.duration_of) for
+    footage_short.locks, which reads them again with the records held. No record is read here: read in the moment another
+    program replaces it, one can't be opened, and that ended a build at its last step (review of PR 64, #2)."""
+    saved_clips.known_files(Path(shorts_dir).parent)
+
+
+def holds_records(what):
+    """A command that reads, changes and writes the owner's records (Known #9, Dec 15): heavy.records is held from its first
+    read to its last write, so nothing another program writes meanwhile is lost. The files' lengths the lock checks need
+    are read before that (read_lengths): the records are held for a few seconds only."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        def run(*args, **kw):
+            given = inspect.signature(fn).bind(*args, **kw).arguments
+            shorts_dir = given.get("shorts_dir") or launch.SHORTS_DIR
+            read_lengths(shorts_dir)
+            with heavy.records(shorts_dir, what, log=given.get("log", log_line)):
+                return fn(*args, **kw)
+        return run
+    return wrap
+
+
 def read_bank(bank_dir=None):
     """The bank, or None when there is none yet. One that is there and can't be read (cut short, locked, not a bank) is never
     no bank (G37 #10: a build then gave every moment a new id and wrote over it): index.StateError, and nothing is written."""
@@ -264,13 +293,13 @@ def load_recs(lib_dir=None, shorts_dir=None, bank_dir=None, stems=None, hud6=Non
     they were played. stems: only these."""
     lib_dir, bank_dir = Path(lib_dir or index.LIBRARY), Path(bank_dir or BANK)
     shorts_dir = Path(shorts_dir or launch.SHORTS_DIR)
-    lib = index.read_json(lib_dir / "library.json") or {}
+    lib = index.read_library(lib_dir)
     out, offset = {}, 0.0
     names = sorted(lib.get("videos") or {}, key=lambda s: (re.findall(r"\d{14}", s) or [s])[-1])
     for stem in names:
         if stems is not None and stem not in stems:
             continue
-        idx = index.read_json(lib_dir / stem / "index.json")
+        idx = index.read_index(lib_dir / stem / "index.json")
         if not idx or not Path(idx["video"]["path"]).is_file() or index.off_limits(idx["video"]["path"]):
             continue
         stale = saved_clips.stale_own_index(idx["video"]["path"])      # a saved clip that is a cut now (Dec 14)
@@ -991,24 +1020,54 @@ def build(lib_dir=None, shorts_dir=None, bank_dir=None, checker=None, shotlist=N
                                  f"({len(old['moments']) if old else 'some'} moments). Are the recordings still where they were "
                                  "indexed from?")
     keep_ids(moments, old)
-    posted = launch.load_posted(launch.POSTED_FILE, log=log)
-    for m in moments:
-        m["repeats"] = launch.topic_repeats(m, posted, launch.moment_text(recs[m["video"]], m))[1]
+    texts = [launch.moment_text(recs[m["video"]], m) for m in moments]
     bank = {"version": VERSION, "built": datetime.now().isoformat(timespec="seconds"), "library": str(lib_dir),
             "recordings": [{"stem": r["stem"], "path": r["path"], "duration_s": round(r["duration_s"], 2),
                             "mode": r["mode"], "profile": r["profile"],
                             "usable_s": round(sum(b - a for a, b in r["spans"]), 1)} for r in recs.values()],
-            "moments": moments, "never_used": dropped, "left_out": left, "vision_calls": calls}
-    refresh(bank, shorts_dir)
-    bank["moments"].sort(key=rank_key)
-    if old is not None:                            # (G37 #10) the bank it replaces is kept: bank\backups\<time>
-        backup([bank_dir / BANK_FILE, bank_dir / PAGE_FILE], bank_dir)
-    write(bank, bank_dir)
-    log(f"Bank: {bank['totals']['moments']} moments in {bank_dir / BANK_FILE}")
-    footage_short.warn_long_locks(shorts_dir, log)
+            "moments": moments, "never_used": dropped + kept_never_used(old, recs, lib_dir, log), "left_out": left,
+            "vision_calls": calls}
+    read_lengths(shorts_dir)
+    # The posted topics and the statuses are read and the bank written with the records held (Dec 15), and only that:
+    # bank.py posted never waits for the mining above, and what it wrote meanwhile is in this bank
+    with heavy.records(shorts_dir, "bank.py build", BUILD_WAIT_S, log=log):
+        posted = launch.load_posted(launch.POSTED_FILE, log=log)
+        for m, text in zip(moments, texts):
+            m["repeats"] = launch.topic_repeats(m, posted, text)[1]
+        refresh(bank, shorts_dir)
+        bank["moments"].sort(key=rank_key)
+        if old is not None:                        # (G37 #10) the bank it replaces is kept: bank\backups\<time>
+            backup([bank_dir / BANK_FILE, bank_dir / PAGE_FILE], bank_dir)
+        write(bank, bank_dir)
+        log(f"Bank: {bank['totals']['moments']} moments in {bank_dir / BANK_FILE}")
+        footage_short.warn_long_locks(shorts_dir, log)
     return bank
 
 
+def kept_never_used(old, recs, lib_dir, log=log_line):
+    """The last bank's never-shown moments (a child near guns, a body with blood ...) of the recordings that can't be mined
+    now but are still in the library: their file has left input (Gemini #2, Dec 15: every build dropped them, and a saved
+    clip of that recording, which the lock checks match to it by time, could then show them). Not those of a saved clip
+    that is a cut now of a recording this build has mined (recs): the recording's own cover them. Those of a clip with no
+    place now, or a cut of a recording with no index in this build, are kept (review of PR 64, #1)."""
+    videos = index.read_library(lib_dir).get("videos") or {}
+    out, covered = [], {}
+    for n in (old or {}).get("never_used") or []:
+        stem = n.get("video")
+        if stem in recs or stem not in videos:
+            continue
+        path = (videos[stem] or {}).get("video")
+        if stem not in covered:
+            covered[stem] = bool(path and Path(path).is_file() and saved_clips.cut_of(path) in recs)
+        if not covered[stem]:
+            out.append(n)
+    if out:
+        log(f"  {len(out)} never-shown moment(s) kept of {len({n['video'] for n in out})} recording(s) or saved clip(s) this "
+            "build can't mine")
+    return out
+
+
+@holds_records("bank.py page")
 def page_command(bank_dir=None, shorts_dir=None, log=log_line):
     """bank.py page: bank.html again with today's statuses (and a WARNING for an entry that locks too much)."""
     bank = read_bank(bank_dir)
@@ -1021,13 +1080,12 @@ def page_command(bank_dir=None, shorts_dir=None, log=log_line):
 def write(bank, bank_dir=None):
     bank_dir = Path(bank_dir or BANK)
     index.write_json(bank_dir / BANK_FILE, bank)
-    (bank_dir / PAGE_FILE).write_text(page_text(bank, bank_dir), encoding="utf-8")
-    return bank_dir / PAGE_FILE
+    return index.write_text(bank_dir / PAGE_FILE, page_text(bank, bank_dir))      # whole or not at all (Dec 15)
 
 
 def new_recordings(input_dir=None, lib_dir=None):
     """The GTA 6 recordings in the input folder that have no index yet, oldest first."""
-    lib = index.read_json(Path(lib_dir or index.LIBRARY) / "library.json") or {}
+    lib = index.read_library(lib_dir or index.LIBRARY)
     out = []
     for v in sorted(Path(input_dir or launch.INPUT).glob(launch.GAME_FILES[GAME] + "*")):
         if v.suffix.lower() in index.VIDEO_EXTS and v.stem not in (lib.get("videos") or {}) and not index.off_limits(v):
@@ -1119,7 +1177,7 @@ def layout_order(game=GAME, lib_dir=None):
     name) was indexed with goes first, as the owner's next recording most likely has it too; then the rest as
     library.LAYOUTS lists them. A recording indexed NO-HUD says nothing about the layout."""
     layouts = list(library.LAYOUTS.get(game, (game,)))
-    lib = index.read_json(Path(lib_dir or index.LIBRARY) / "library.json") or {}
+    lib = index.read_library(lib_dir or index.LIBRARY)
     used = sorted((stamp(stem), e.get("profile")) for stem, e in (lib.get("videos") or {}).items()
                   if isinstance(e, dict) and e.get("profile") in layouts)
     if used:
@@ -1132,15 +1190,22 @@ def index_layouts(v, choice, game, every, lib_dir, cache_dir, do_index, log=log_
     """One recording indexed as launch.index_recording does it (its HUD reading checked against the vision model,
     launch.hud_check; NO-HUD when it can't be trusted), but with each HUD layout of the game tried in turn (layout_order)
     before NO-HUD. Every try is a full index.py pass; the model's answers are cached by frame, not by profile, so a try
-    after the first costs one decode of the video. Returns (index, "hud" or "nohud", {layout: its HUD check}, the profile
+    after the first costs one decode of the video. library.json gets the recording once, with the index that is kept
+    (Known #8, Dec 15: each try registered it, so a build stopped after a layout that failed its HUD check left that index
+    registered, and no later build read the recording again). Returns (index, "hud" or "nohud", {layout: its HUD check}, the profile
     the index was made with). The log says which layout each recording used, or why it went NO-HUD."""
     def run(profile):
-        idx = do_index(v, profile=profile, every=every, library=lib_dir, cache_dir=cache_dir, log=lambda m: log("  " + m))
+        idx = do_index(v, profile=profile, every=every, library=lib_dir, cache_dir=cache_dir, log=lambda m: log("  " + m),
+                       register=False)
         idx["_dir"] = str(Path(lib_dir) / v.stem)
+        return idx
+
+    def keep(idx):
+        index.update_library(Path(lib_dir), idx)
         return idx
     if choice["mode"] != "hud":
         log(f"  {v.name}: NO-HUD MODE ({choice['why']})")
-        return run(choice["profile"]), "nohud", {}, choice["profile"]
+        return keep(run(choice["profile"])), "nohud", {}, choice["profile"]
     layouts = layout_order(game, lib_dir) if choice["profile"] in library.LAYOUTS.get(game, ()) else [choice["profile"]]
     checks = {}
     for profile in layouts:
@@ -1154,11 +1219,11 @@ def index_layouts(v, choice, game, every, lib_dir, cache_dir, do_index, log=log_
             + (f": {'; '.join(reasons)}" if reasons else ""))
         if ok:
             log(f"  {v.name}: indexed with the HUD, layout {profile}")
-            return idx, "hud", checks, profile
+            return keep(idx), "hud", checks, profile
     nohud = f"{game}_nohud"
     log(f"  {v.name}: NO-HUD MODE, no layout's HUD reading can be trusted ("
         + "; ".join(f"{p}: {'; '.join(c['reasons'])}" for p, c in checks.items()) + ")")
-    return run(nohud), "nohud", checks, nohud
+    return keep(run(nohud)), "nohud", checks, nohud
 
 
 def nohud_since(since, game=GAME, lib_dir=None, every_mode=False):
@@ -1167,12 +1232,14 @@ def nohud_since(since, game=GAME, lib_dir=None, every_mode=False):
     [{"stem", "path", "recorded", "duration_s"}]. every_mode: those read with any of the game's profiles (its layouts
     and NO-HUD), for --reindex-all-since."""
     lib_dir = Path(lib_dir or index.LIBRARY)
-    lib = index.read_json(lib_dir / "library.json") or {}
+    lib = index.read_library(lib_dir)
     out = []
     for stem in sorted(lib.get("videos") or {}, key=stamp):
         day = recorded_on(stem)
-        idx = index.read_json(lib_dir / stem / "index.json") if day is not None and day >= since else None
-        if not idx or not (idx["profile"]["name"] == f"{game}_nohud"
+        idx = index.read_index(lib_dir / stem / "index.json") if day is not None and day >= since else None
+        # (library.json's word counts too, Dec 15: a re-index a power cut stopped left the index of a layout it was trying)
+        registered = (lib["videos"][stem] or {}).get("profile")
+        if not idx or not (f"{game}_nohud" in (idx["profile"]["name"], registered)
                            or every_mode and library.game_of(idx["profile"]["name"]) == game):
             continue
         path = Path(idx["video"]["path"])
@@ -1229,8 +1296,14 @@ def reindex_nohud(since, lib_dir=None, bank_dir=None, log=log_line, index_video=
     for k, r in enumerate(todo, 1):
         t = time.perf_counter()
         log(f"Indexing again ({k}/{len(todo)}): {r['stem']}")
-        _, mode, _, used = index_layouts(r["path"], choice, GAME, index.EVERY_S, lib_dir, None,
-                                         index_video or index.index_video, log)
+        try:
+            _, mode, _, used = index_layouts(r["path"], choice, GAME, index.EVERY_S, lib_dir, None,
+                                             index_video or index.index_video, log)
+        except BaseException:              # stopped half way (Ctrl+C, no memory): the index it had, not a half-tried one
+            for name in ("index.json", "hud.json"):
+                if (saved / "library" / r["stem"] / name).is_file():
+                    shutil.copy2(saved / "library" / r["stem"] / name, lib_dir / r["stem"] / name)
+            raise
         out.append({"recording": r["stem"], "recorded": r["recorded"], "duration_s": r["duration_s"], "mode": mode,
                     "profile": used, "seconds": round(time.perf_counter() - t, 1)})
     hud = [x for x in out if x["mode"] == "hud"]
@@ -1356,29 +1429,32 @@ def backup(paths, bank_dir=None):
 
 
 def new_topics(topic, path=None):
-    """(a temp file next to posted_topics.json with one topic added, every topic in it): not a byte of the ones already
-    there is touched, every earlier topic must still be there word for word, and the picker must be able to read it
-    (launch.load_posted) before it may take the list's place. Otherwise BankError, and no temp file."""
+    """(a temp file next to posted_topics.json with one topic added, to be put in its place with index.swap_in, every topic
+    in it): not a byte of the ones already there is touched (its line endings too: a Windows one, CRLF, was turned into LF
+    until the review of PR 64, #11), every earlier topic must still be there word for word, and the picker must be able to
+    read it (launch.load_posted) before it may take the list's place. Otherwise BankError, and no temp file."""
     path = Path(path or launch.POSTED_FILE)
     before = index.read_record(path, "topics")             # (a damaged one stops here: index.StateError)
     if before is None:
         raise BankError(f"{path} isn't there: put back the copy in bank\\backups (or the repo's) and try again")
-    text = path.read_text(encoding="utf-8")
+    text = path.read_bytes().decode("utf-8")               # (read_text would turn its line endings into LF)
+    nl = "\r\n" if "\r\n" in text else "\n"
     if any(t.get("name") == topic["name"] for t in before["topics"]):
         raise BankError(f"posted_topics.json already has a topic called {topic['name']!r}: give another --name")
     at = text.rstrip().rfind("]")
     head, tail = text[:at].rstrip(), text[at:]
-    new = head + ("," if before["topics"] else "") + "\n  " + json.dumps(topic, ensure_ascii=False) + "\n " + tail
+    new = head + ("," if before["topics"] else "") + nl + "  " + json.dumps(topic, ensure_ascii=False) + nl + " " + tail
     after = json.loads(new)
     if after["topics"][:-1] != before["topics"] or after["topics"][-1] != topic or after.get("about") != before.get("about"):
         raise BankError("posted_topics.json would not read back the same: nothing was written")
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(new, encoding="utf-8", newline="")
+    tmp = index.write_temp(path, new, newline="")
     try:
         launch.load_posted(tmp, log=lambda m: None)
-    except launch.LaunchError as e:
-        tmp.unlink()
-        raise BankError(f"the topic {topic['name']!r} can't be added, so nothing was written: {e}") from None
+    except BaseException as e:                             # whatever stops it (Ctrl+C too), the temp file doesn't stay
+        heavy.remove(tmp)
+        if isinstance(e, launch.LaunchError):
+            raise BankError(f"the topic {topic['name']!r} can't be added, so nothing was written: {e}") from None
+        raise
     return tmp, after["topics"]
 
 
@@ -1386,7 +1462,7 @@ def add_topic(topic, path=None):
     """Append one topic to posted_topics.json (new_topics: checked before anything is replaced)."""
     path = Path(path or launch.POSTED_FILE)
     tmp, topics = new_topics(topic, path)
-    tmp.replace(path)
+    index.swap_in(tmp, path)
     return topics
 
 
@@ -1441,7 +1517,7 @@ def narrated_entry(folder, root=None):
     guess. None when the folder has no such log (Nov 28: the robbery Short could not be marked posted)."""
     import make_short                   # imports what this module does; not at the top
     root = Path(root or make_short.GTA_ROOT)
-    log_ = index.read_json(Path(folder) / "log.json") or {}
+    log_ = short_log(folder) or {}
     shown, unknown = [], []
     gameplay = lambda name: (Path(name).suffix.lower() in VIDEO_SUFFIXES and not name.replace("\\", "/").lower()
                              .startswith("rockstar/") and "/rockstar/" not in name.replace("\\", "/").lower())
@@ -1474,6 +1550,37 @@ def narrated_entry(folder, root=None):
 
 
 VIDEO_SUFFIXES = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")      # explainer.VIDEO_EXTS
+
+
+def short_log(folder):
+    """A narrated Short's own log.json, or None when the folder has none. One that is there and can't be read is a BankError
+    (review of PR 64, #8): what the Short showed and whether it is READY aren't known then, and nothing is guessed."""
+    path = Path(folder) / "log.json"
+    if not path.is_file():
+        return None
+    say = ("nothing was locked or added: what this Short showed isn't known. Close what has the file open, or put back a "
+           "good copy, and try again")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise BankError(f"{path} can't be read ({type(e).__name__}: {e}); {say}") from None
+    if not isinstance(data, dict):
+        raise BankError(f"{path} isn't a Short's log; {say}")
+    return data
+
+
+def not_ready_reasons(folder, strict=True):
+    """Why a make_short.py Short isn't READY, or []: what its own checks said (log.json's "ready", Dec 15), and a NOT
+    READY.txt in the folder whatever the log says (its last render stopped, or didn't pass). A log from before Dec 15
+    says nothing about it, and a meme's folder has a meme.json only when every check passed. strict: a log.json that is
+    there and can't be read is a BankError; not for a /launch Short, whose run's render.json says what it showed."""
+    import make_short
+    log_ = short_log(folder) if strict else index.read_json(Path(folder) / "log.json")
+    if isinstance(log_, dict) and log_.get("ready") is False:
+        return [str(why) for why in log_.get("not_ready") or []] or ["its log.json doesn't say why"]
+    if (Path(folder) / make_short.NOT_READY_FILE).is_file():
+        return [f"{make_short.NOT_READY_FILE} is in it: its last render stopped, or didn't pass its checks (the file says why)"]
+    return []
 
 
 def saved_clip_place(data, rec, root=None):
@@ -1534,8 +1641,9 @@ def meme_entry(folder, root=None):
 def own_entry(shorts_dir, folder):
     """(name, entry or None): the entry of _used_footage.json a finished Short's folder already has. A Short in a
     subfolder is "<folder>@<parent>"; footage_short.py and make_short.py record one in the shorts folder itself under its
-    bare name (G#3c, Nov 29: posting it then made a second key, "<folder>@shorts"). A new entry is "<folder>@<parent>"."""
-    folder = Path(folder)
+    bare name (G#3c, Nov 29: posting it then made a second key, "<folder>@shorts"). A new entry is "<folder>@<parent>".
+    The folder's real name, however it was typed (Gemini #14, Dec 15: "." was recorded as "@")."""
+    folder = Path(folder).resolve()
     names = [f"{folder.name}@{folder.parent.name}"]
     if folder.parent.resolve() == Path(shorts_dir).resolve():
         names.append(folder.name)
@@ -1543,14 +1651,29 @@ def own_entry(shorts_dir, folder):
     return next(((n, have[n]) for n in names if n in have), (names[0], None))
 
 
+def recorded_already(topic, locks, shorts_dir, posted_file):
+    """Whether posted_topics.json already has exactly this topic (but for when it was added) and _used_footage.json
+    already has all these seconds posted on that day: the same command was run before."""
+    same = lambda t: {k: v for k, v in t.items() if k != "added"}
+    topics = (index.read_record(posted_file, "topics") or {"topics": []})["topics"]
+    used = {e.get("name"): e for e in footage_short.load_used(shorts_dir)["shorts"]}
+    return (any(isinstance(t, dict) and same(t) == same(topic) for t in topics)
+            and all((used.get(n) or {}).get("status") == "posted" and used[n].get("posted") == topic["posted"]
+                    and all(list(s) in used[n].get("spans", []) for s in spans) for n, spans in locks))
+
+
+@holds_records("bank.py posted")
 def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shorts_dir=None, bank_dir=None,
-                posted_file=None, log=log_line, root=None):
+                posted_file=None, log=log_line, root=None, anyway=False):
     """The owner posted a Short of this moment (a bank id, or a finished Short's folder): its footage is locked
     (_used_footage.json, status "posted") and its topic is added to posted_topics.json, as the M24 entry was by hand.
     By id: when /launch made a Short of the moment, all that Short showed is locked (a Short shows more than the moment:
     up to 35 s), else the moment's own seconds. By folder: a /launch Short's render.json spans, or the log.json of a
     make_short / footage_short Short (narrated_entry; its --type must be given). Both files are copied to bank\\backups
-    first; nothing already in them changes."""
+    first, and the bank; nothing already in them changes. A folder whose own checks said NOT READY is refused (Dec 15,
+    Gemini #4) unless anyway (--posted-anyway): footage that really went public must always be lockable. The same command
+    again, when both records have it all (it was stopped while it wrote the bank, Gemini #14), adds nothing and only
+    writes the bank and its page again."""
     shorts_dir, bank_dir = Path(shorts_dir or launch.SHORTS_DIR), Path(bank_dir or BANK)
     posted_file = Path(posted_file or launch.POSTED_FILE)
     replace = False
@@ -1566,12 +1689,19 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         text, title = m["label"]["text"], made[-1][2] if made else name
         kind = kind or type_of_moment(m)
     else:
-        folder = Path(what)
+        folder = Path(what).resolve()                   # ("." and a short name are the folder's own name, Dec 15)
         if (folder / "NOT-POSTABLE.txt").exists():      # GR#12 (Nov 30): a review render is never posted
             raise BankError(f"{folder} is a review render (NOT-POSTABLE.txt): made only to be compared, never uploaded, so "
                             "nothing is locked or added. Post the Short you uploaded (its own folder in C:\\AI\\gta\\shorts)")
         log_ = index.read_json(folder.parent / launch.RENDER_LOG) or {}
         e = next((x for x in log_.get("shorts", []) if x.get("folder") and Path(x["folder"]).name == folder.name), None)
+        why = not_ready_reasons(folder, strict=e is None)
+        if why and not anyway:
+            raise BankError(f"{folder} is NOT READY by its own checks, so nothing was locked or added:\n  - "
+                            + "\n  - ".join(why) + "\nIf this Short really is on YouTube, run the same command again with "
+                            "--posted-anyway: its footage is locked then")
+        if why:
+            log("WARNING: posted although its checks said NOT READY: " + "; ".join(why))
         if e is None:
             e = narrated_entry(folder, root) or meme_entry(folder, root)
         if e is None or not e.get("shown"):
@@ -1598,29 +1728,36 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         rules.insert(0, {"term": [kind], "words": words_})
     topic = {"name": name, "type": kind, "posted": on, "added": datetime.now().isoformat(timespec="seconds"),
              "rules": rules}
+    spans = [s for _, sp in locks for s in sp]
+    if recorded_already(topic, locks, shorts_dir, posted_file):
+        if bank["moments"]:
+            write(refresh(bank, shorts_dir), bank_dir)
+        log(f"Already recorded: {name} ({on}) and its {len(spans)} span(s). Nothing was added; the bank's statuses were "
+            "written again")
+        return topic, spans
     used_file = shorts_dir / footage_short.USED_FOOTAGE
-    saved = backup([used_file, posted_file], bank_dir)
+    saved = backup([used_file, posted_file, bank_dir / BANK_FILE], bank_dir)
     # The topic is checked, then the footage locked, then the topic written: whatever fails, posted footage is never free.
     tmp, _ = new_topics(topic, posted_file)
     try:
-        for entry_name, spans in locks:
-            footage_short.set_status(shorts_dir, entry_name, spans, "posted", replace=replace, posted=on,
+        for entry_name, showed in locks:
+            footage_short.set_status(shorts_dir, entry_name, showed, "posted", replace=replace, posted=on,
                                      note="posted by the owner" + (f": {url}" if url else ""))
-        tmp.replace(posted_file)
+        index.swap_in(tmp, posted_file)
     except OSError as e:
         raise BankError(f"{name!r} is not all written down yet ({type(e).__name__}: {e}); run the same command again. Copies of "
-                        f"both files as they were: {saved}") from None
+                        f"the files as they were: {saved}") from None
     finally:
         tmp.unlink(missing_ok=True)
     if bank["moments"]:
         write(refresh(bank, shorts_dir), bank_dir)
-    spans = [s for _, sp in locks for s in sp]
     log(f"Posted: {name} ({on}). {len(spans)} span(s) locked as {', '.join(n for n, _ in locks)}; topic added to "
-        f"{posted_file.name}. Copies of both files as they were: {saved}")
+        f"{posted_file.name}. Copies of the files as they were: {saved}")
     footage_short.warn_long_locks(shorts_dir, log)
     return topic, spans
 
 
+@holds_records("bank.py rejected")
 def mark_rejected(what, why=None, shorts_dir=None, bank_dir=None, log=log_line):
     """The owner said no to this moment: never offered again (a "rejected" list in _used_footage.json, next to the
     Shorts)."""
@@ -1630,7 +1767,7 @@ def mark_rejected(what, why=None, shorts_dir=None, bank_dir=None, log=log_line):
     if m is None:
         raise BankError(f"no moment in the bank has the id {what!r}")
     used_file = shorts_dir / footage_short.USED_FOOTAGE
-    saved = backup([used_file], bank_dir)
+    saved = backup([used_file, bank_dir / BANK_FILE], bank_dir)
     used = footage_short.load_used(shorts_dir)
     spans = [[m["video"], m["start_s"], m["end_s"]]]
     used["rejected"] = [r for r in used.get("rejected", []) if r.get("spans") != spans] + [       # (PR 35: by its footage)
@@ -1638,7 +1775,7 @@ def mark_rejected(what, why=None, shorts_dir=None, bank_dir=None, log=log_line):
          "label": m["label"]["name"], **({"why": why} if why else {})}]
     footage_short.write_used(shorts_dir, used)
     write(refresh(bank, shorts_dir), bank_dir)
-    log(f"Rejected: {what} ({m['label']['name']}). Copy of the file as it was: {saved}")
+    log(f"Rejected: {what} ({m['label']['name']}). Copies of the files as they were: {saved}")
     return used["rejected"][-1]
 
 
@@ -1650,22 +1787,31 @@ POSTED_AS = (("my-last-ride-in-gta-5", "last ride in GTA 5"), ("how-gta-6-cops-k
              ("effigy-2026-11-20@manual", "tree effigy / passing out"))
 
 
+@holds_records("bank.py migrate")
 def migrate(shorts_dir=None, bank_dir=None, posted_file=None, log=log_line):
     """Once: every entry of _used_footage.json gets a "status". "posted" when the entry has a posted day or is one of
     POSTED_AS (its topic has a posted day in posted_topics.json: that day is added); else "rendered". No entry, span,
-    day or note is lost or changed; entries that have a status already are left alone. Returns (before, after, backup)."""
+    day or note is lost or changed; entries that have a status already are left alone. "rendered" frees the footage, so
+    a posted_topics.json that can't be read or isn't there, or a POSTED_AS entry with no posted day in it, stops this
+    before anything is written (review of PR 64, #4). Returns (before, after, backup)."""
     shorts_dir, bank_dir = Path(shorts_dir or launch.SHORTS_DIR), Path(bank_dir or BANK)
     used_file = shorts_dir / footage_short.USED_FOOTAGE
     posted_file = Path(posted_file or launch.POSTED_FILE)
     before = footage_short.load_used(shorts_dir)
-    topics = {t["name"]: t for t in (index.read_json(posted_file) or {}).get("topics", [])}
-    saved = backup([used_file, posted_file], bank_dir)
+    listed = index.read_record(posted_file, "topics")      # (a damaged one stops here: index.StateError)
+    if listed is None:
+        raise BankError(f"{posted_file} isn't there, so which Shorts were posted isn't known and nothing was changed: put back "
+                        "the copy in bank\\backups (or the repo's) and try again")
+    topics = {t.get("name"): t for t in listed["topics"] if isinstance(t, dict)}
     after = json.loads(json.dumps(before))
     for s in after["shorts"]:
         if s.get("status"):
             continue
         as_topic = next((topic for piece, topic in POSTED_AS if piece in s.get("name", "")), None)
         day = s.get("posted") or (topics.get(as_topic) or {}).get("posted")
+        if as_topic and not day:
+            raise BankError(f"{s['name']} was posted as {as_topic!r}, but {posted_file} has no such topic with a posted day, so "
+                            "nothing was changed: its footage would be free again. Put back a good copy and try again")
         if day:
             s["status"], s["posted"] = "posted", day
             if as_topic and "posted" not in next(x for x in before["shorts"] if x["name"] == s["name"]):
@@ -1675,6 +1821,7 @@ def migrate(shorts_dir=None, bank_dir=None, posted_file=None, log=log_line):
     kept = [{k: v for k, v in s.items() if k in b} for s, b in zip(after["shorts"], before["shorts"])]
     if len(after["shorts"]) != len(before["shorts"]) or kept != before["shorts"]:
         raise BankError("the migration would change or lose an entry: nothing was written")
+    saved = backup([used_file, posted_file], bank_dir)
     footage_short.write_used(shorts_dir, after)
     for s in after["shorts"]:
         log(f"  {s['status']:9s} {s.get('posted') or '':10s} {s['name']}" + (f" (posted as \"{s['posted_as']}\")"
@@ -1867,6 +2014,8 @@ def main():
     p.add_argument("--words", nargs="+", help="words that name it, for spotting repeats (default: from its label)")
     p.add_argument("--on", help="the day it went up, YYYY-MM-DD (default today)")
     p.add_argument("--url", help="its YouTube address")
+    p.add_argument("--posted-anyway", action="store_true",
+                   help="lock it although its folder says NOT READY: only for a Short that really is on YouTube")
     r = sub.add_parser("rejected", help="never offer this moment again")
     r.add_argument("what", help="the moment's id on the page")
     r.add_argument("--why", help="a few words")
@@ -1903,7 +2052,7 @@ def main():
         elif args.do == "page":
             page_command()
         elif args.do == "posted":
-            mark_posted(args.what, args.name, args.type, args.words, args.on, args.url)
+            mark_posted(args.what, args.name, args.type, args.words, args.on, args.url, anyway=args.posted_anyway)
         elif args.do == "rejected":
             mark_rejected(args.what, args.why)
         else:

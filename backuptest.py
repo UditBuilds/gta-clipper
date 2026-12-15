@@ -120,11 +120,13 @@ def the_backup_goes_to_onedrive_then_google_drive_then_says_it_is_not_off_the_la
 def it_backs_up_the_files_the_programs_really_use():
     """backup.SOURCES are the paths the programs read their records from (so a moved record isn't silently left out):
     footage_short's _used_footage.json and picker's _used_media.json in the shorts folder, /launch's runs and posted
-    topics, the bank, marked mode's record and marks.txt, import_ps5's record and facts.json"""
+    topics, the bank, marked mode's record and marks.txt, import_ps5's record and facts.json; and since Dec 15 (Gemini
+    #11) the library's library.json and the owner's marked\\_sources.json"""
     import bank
     import facts
     import footage_short
     import import_ps5
+    import index
     import launch
     import make_short
     import meme_marked
@@ -132,10 +134,32 @@ def it_backs_up_the_files_the_programs_really_use():
     want = {Path(make_short.SHORTS_DIR) / footage_short.USED_FOOTAGE, Path(picker.USED_LOG),
             Path(make_short.SHORTS_DIR) / launch.RUNS_LOG, Path(bank.BANK) / bank.BANK_FILE,
             Path(meme_marked.MARKED_DIR) / meme_marked.RECORD_NAME, Path(meme_marked.MARKS_FILE),
-            Path(import_ps5.RECORD), Path(launch.POSTED_FILE), Path(facts.FACTS_FILE)}
+            Path(import_ps5.RECORD), Path(launch.POSTED_FILE), Path(facts.FACTS_FILE),
+            Path(index.LIBRARY) / "library.json", Path(meme_marked.MARKED_DIR) / make_short.CUT_SOURCES}
     got = {Path(src) for _, src, _ in backup.SOURCES}
     norm = lambda paths: {os.path.normcase(os.path.normpath(str(p))) for p in paths}
     return norm(got) == norm(want) and len(backup.SOURCES) == len(want), (sorted(map(str, got)), sorted(map(str, want)))
+
+
+@check
+def dec15_the_library_and_your_sources_file_are_copied_and_no_sources_file_is_no_fault():
+    """Gemini #11: library.json (every indexed recording, the only record of one that has left input) and the hand-typed
+    marked\\_sources.json were in no backup. Both are copied byte for byte; the second may not be there (no clip needs a
+    line): then it isn't "missing", the copy is still "all ok" and the 14-night pruning still counts it as a good one. A
+    library.json that isn't there is still listed as missing"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = Path(tmp) / "cloud" / backup.NAME, datetime(2026, 12, 15, 23, 45, 0)
+        both, got = ("gta/library/library.json", "gta/marked/_sources.json"), []
+        for n, gone in enumerate([(), both[1:], both[:1]]):
+            sources = made_up_sources(Path(tmp) / str(n), missing=gone)
+            s = backup.backup(root, sources, now=start + timedelta(days=n), log=lambda m: None)
+            copied = {f["file"] for f in s["files"]}
+            same = all((s["folder"] / rel).read_bytes() == Path(src).read_bytes() for rel, src, _ in sources
+                       if rel in both and rel not in gone)
+            got.append((s["all_ok"], backup.all_ok(s["folder"]), sorted(copied & set(both)), same,
+                        [m["file"] for m in s["missing"]]))
+    return got == [(True, True, sorted(both), True, []), (True, True, [both[0]], True, []),
+                   (False, False, [both[1]], True, [both[0]])], got
 
 
 @check
@@ -190,7 +214,7 @@ def the_nightly_task_runs_without_a_console():
         made = [p.name for p in backup.dated(root)]
         log = (root / backup.LOG).read_text(encoding="utf-8") if (root / backup.LOG).is_file() else ""
         files = sorted(str(p.relative_to(root / made[0])) for p in (root / made[0]).rglob("*") if p.is_file()) if made else []
-    return (code == 0 and len(made) == 1 and " OK 9 files" in log and len(files) == len(sources) + 1), (code, made, log)
+    return (code == 0 and len(made) == 1 and f" OK {len(sources)} files" in log and len(files) == len(sources) + 1), (code, made, log)
 
 
 @check

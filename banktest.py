@@ -552,17 +552,14 @@ def only_recordings_without_an_index_are_indexed_prepares_way():
             (inp / f"{name}.webm").write_bytes(b"x")
         asked, clips = [], []
 
-        def index_video(video, profile, every, library, cache_dir, log):
+        def index_video(video, profile, every, library, cache_dir, log, register=True):
             asked.append((Path(video).stem[-6:], profile))
-            rec = lt.made_up_idx(Path(video).stem, video)
+            rec = with_facts(lt.made_up_idx(Path(video).stem, video), profile)
             if Path(video).stem.endswith("040000") and not profile.endswith("_nohud"):
                 blind = made_up_timeline(lt.made_up_counts(), no_minimap=((0, 1200),))
                 blind["on"] = True
                 rec["_timeline"] = blind
             rec["timing_s"] = {"model_calls": 100}
-            data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
-            data["videos"][Path(video).stem] = {}
-            (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
             return rec
         old, launch.probe_duration = launch.probe_duration, lambda v: 10.0 if "030000" in str(v) else 600.0
         choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: {"profile": "gta6", "mode": "hud", "why": "x"}
@@ -576,6 +573,12 @@ def only_recordings_without_an_index_are_indexed_prepares_way():
             and clips == ["020000", "040000"] and [r["mode"] for r in rows] == ["hud", "nohud"]
             and [r["profile"] for r in rows] == ["gta6", "gta6_nohud"] and [r["vision_calls"] for r in rows] == [100, 100]
             and again == [])
+
+
+def with_facts(idx, profile, game="GTA 6"):
+    """A made-up index with what index.update_library writes down about it (index_layouts registers it, Dec 15)."""
+    idx.update(profile={"name": profile, "game": game}, indexed="2026-12-10T10:00:00", model={"name": "made up"})
+    return idx
 
 
 # --- 4c. Saved clips (Dec 13): indexed when they are their own footage ---
@@ -617,7 +620,8 @@ def saved_clip_folders(tmp):
         (root / "marked" / f"{name}.webm").write_bytes(b"x")
     (root / "marked" / "_sources.json").write_text(json.dumps(
         {f"{SAVED['owner_self']}.webm": {"recording": SAVED["owner_self"], "from_s": 0}}), encoding="utf-8")
-    (lib / "library.json").write_text(json.dumps({"videos": {SAVED_REC: {}, SAVED["done"]: {}}}), encoding="utf-8")
+    (lib / "library.json").write_text(json.dumps({"videos": {s: {"index": f"{s}/index.json"} for s in (
+        SAVED_REC, SAVED["done"])}}), encoding="utf-8")      # (as index.update_library writes them: every entry names its index)
     return root, lib
 
 
@@ -662,12 +666,9 @@ def the_build_indexes_saved_clips_of_their_own_footage_only():
     with tempfile.TemporaryDirectory() as tmp, Lengths(SAVED_LENGTHS):
         root, lib = saved_clip_folders(tmp)
 
-        def index_video(video, profile, every, library, cache_dir, log):
+        def index_video(video, profile, every, library, cache_dir, log, register=True):
             asked.append((Path(video).parent.name, Path(video).stem, profile))
-            data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
-            data["videos"][Path(video).stem] = {"video": str(video)}
-            (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
-            return {"timing_s": {"model_calls": 7}}
+            return dict(with_facts(lt.made_up_idx(Path(video).stem, video), profile), timing_s={"model_calls": 7})
         old, launch.probe_duration = launch.probe_duration, lambda v: 600.0
         choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: {"profile": "gta6_nohud", "mode": "nohud",
                                                                                 "why": "x"}
@@ -690,14 +691,15 @@ def reader(pictures, asked):
     """A stand-in for index.index_video on made-up recordings ({stem: a picture, indextest.arrow_picture, or None: no
     minimap at all}): each is read with the profile asked for the way index.py reads it (index.minimap_seen on that
     profile's crop of the picture, index.hud_timeline, its samples kept), but for 160-200 s, a cutscene with no minimap.
-    The model's labels are launchtest's. Written to the library as index.py writes it (index.json, library.json)."""
+    The model's labels are launchtest's. Written to the library as index.py writes it (index.json; library.json unless
+    register is False)."""
     seen = {}
 
-    def index_video(video, profile, every, library, cache_dir, log):
+    def index_video(video, profile, every, library, cache_dir, log, register=True):
         stem = Path(video).stem
         asked.append((stem[-6:], profile))
         idx = lt.made_up_idx(stem, video)
-        idx.update(profile={"name": profile, "game": "GTA 6"}, indexed="2026-12-10T10:00:00", timing_s={"model_calls": 100})
+        with_facts(idx, profile)["timing_s"] = {"model_calls": 100}
         idx["video"]["name"] = Path(video).name
         idx.pop("_timeline")
         if not profile.endswith("_nohud"):
@@ -709,9 +711,10 @@ def reader(pictures, asked):
             idx["_timeline"] = dict(index.hud_timeline(samples, 600.0, prof), samples=samples)
         (Path(library) / stem).mkdir(parents=True, exist_ok=True)
         (Path(library) / stem / "index.json").write_text(json.dumps(idx), encoding="utf-8")
-        data = json.loads((Path(library) / "library.json").read_text(encoding="utf-8"))
-        data["videos"][stem] = {"video": str(video), "index": f"{stem}/index.json", "duration_s": 600.0, "profile": profile}
-        (Path(library) / "library.json").write_text(json.dumps(data), encoding="utf-8")
+        if register:
+            data = json.loads((Path(library) / "library.json").read_text(encoding="utf-8"))
+            data["videos"][stem] = {"video": str(video), "index": f"{stem}/index.json", "duration_s": 600.0, "profile": profile}
+            (Path(library) / "library.json").write_text(json.dumps(data), encoding="utf-8")
         return json.loads(json.dumps(idx))
     return index_video
 
@@ -1668,15 +1671,14 @@ def prepare_picks_from_the_bank_and_needs_no_new_recording():
         new.write_bytes(b"x")
         footage_short.set_status(shorts, "p", [["GTA_20261119120000", 95.0, 115.0]], "posted", posted="2026-11-20")
 
-        def index_video(video, profile, every, library, cache_dir, log):
+        def index_video(video, profile, every, library, cache_dir, log, register=True):
             rec = made_up(Path(video).stem, lines=crash_at(204))
-            idx = dict(rec["idx"], indexed="2026-11-24T11:00:00")
+            idx = dict(with_facts(rec["idx"], profile), indexed="2026-11-24T11:00:00")
             idx["video"] = dict(idx["video"], path=str(video), name=Path(video).name)
             (lib / Path(video).stem).mkdir(exist_ok=True)
             (lib / Path(video).stem / "index.json").write_text(json.dumps(idx), encoding="utf-8")
-            data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
-            data["videos"][Path(video).stem] = {}
-            (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
+            if register:                  # as index.py does unless bank.py says no (/launch never does)
+                index.update_library(lib, idx)
             return idx
 
         class Safe(StandIn):
@@ -2720,6 +2722,666 @@ def a_different_payoff_40_s_on_is_not_kept_out_of_the_pool():
     same = [p["id"] for p in launch.pool_of([runway, dict(jet_, category="star rise")], 10)]
     shared = [p["id"] for p in launch.pool_of([runway, dict(jet_, start_s=690.0, session_s=690.0)], 10)]
     return both == ["0678", "0722"] and same == ["0678"] and shared == ["0678"], (both, same, shared)
+
+
+# --- Dec 15 b: the owner's records (Gemini's audit) ---
+
+@check
+def dec15_a_recording_is_registered_once_with_the_index_that_is_kept():
+    """Known #8: each layout's try put the recording in library.json before its HUD check, so a build stopped after one that
+    failed left that index registered and no later build read the recording again. Now it is registered once, with the
+    layout that passed, or with NO-HUD when none did. A build stopped between two layouts leaves it out of library.json, so
+    the next build finds it as new and finishes it; a re-index stopped there puts the index it had back, and the same
+    command lists it again, after a power cut too (nothing is put back then: library.json still says NO-HUD)"""
+    stem, other = "Grand Theft Auto VI_20261206010000", "Grand Theft Auto VI_20261206040000"
+    got, updates, real = {}, [], index.update_library
+    index.update_library = lambda lib_dir, idx: (updates.append((idx["video"]["stem"][-6:], idx["profile"]["name"])),
+                                                 real(lib_dir, idx))[1]
+    probe, launch.probe_duration = launch.probe_duration, lambda v: 600.0
+    choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: HUD
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            inp, lib, bdir = tmp / "input", tmp / "library", tmp / "bank"
+            inp.mkdir()
+            lib.mkdir()
+            (lib / "library.json").write_text(json.dumps({"videos": {}}), encoding="utf-8")
+            for s in (stem, other):
+                (inp / f"{s}.webm").write_bytes(b"x")
+            asked = []
+            read = reader({stem: BIG, other: None}, asked)
+
+            def stopped(video, profile, **kw):
+                if profile == "gta6_bigmap":
+                    raise KeyboardInterrupt
+                return read(video, profile, **kw)
+            kw = {"clip_runner": lambda v, p: None, "check": False, "log": quiet}
+            names = lambda: sorted(s[-6:] for s in index.read_library(lib).get("videos") or {})
+            try:
+                bank.index_new(inp, lib, bdir, index_video=stopped, **kw)
+            except KeyboardInterrupt:
+                got["stopped"] = (names(), [v.stem[-6:] for v in bank.new_recordings(inp, lib)], list(updates))
+            rows = bank.index_new(inp, lib, bdir, index_video=read, **kw)
+            got["finished"] = ([(r["recording"][-6:], r["profile"]) for r in rows], names(), list(updates),
+                               {s[-6:]: v["profile"] for s, v in index.read_library(lib)["videos"].items()})
+            had = (lib / other / "index.json").read_bytes()
+            try:
+                bank.reindex_nohud(date(2026, 12, 1), lib, bdir, quiet, index_video=stopped, check=False)
+            except KeyboardInterrupt:
+                got["re-index stopped"] = ((lib / other / "index.json").read_bytes() == had,
+                                           [r["stem"][-6:] for r in bank.nohud_since(date(2026, 12, 1), lib_dir=lib)])
+            read(inp / f"{other}.webm", "gta6", 6.0, lib, None, quiet, register=False)     # a power cut: nothing put back
+            got["power cut"] = [r["stem"][-6:] for r in bank.nohud_since(date(2026, 12, 1), lib_dir=lib)]
+    finally:
+        index.update_library, launch.probe_duration, launch.choose_profile = real, probe, choose
+    once = [("010000", "gta6_bigmap"), ("040000", "gta6_nohud")]
+    return (got.get("stopped") == ([], ["010000", "040000"], []) and got.get("finished") == (
+        once, ["010000", "040000"], once, dict(once)) and got.get("re-index stopped") == (True, ["040000"])
+            and got.get("power cut") == ["040000"]), got
+
+
+@check
+def dec15_the_never_shown_moments_of_a_recording_that_left_input_are_kept():
+    """Gemini #2: a build wrote "never_used" from the recordings it could mine alone, so once a recording's file left input
+    its never-shown moments (here a child near a gun) were gone from the bank, and a saved clip of it could show them. They
+    are kept, build after build, while the library still has the recording; mined afresh, not doubled, when its file is back;
+    and gone with its library entry"""
+    gone, here = "GTA_20261119120000", "GTA_20261120120000"
+    child = {420.0: ("Player aims gun near a child", "on_foot"), 426.0: ("A man falls in the street", "on_foot")}
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {gone: child, here: crash_at(300)})
+        video, away = Path(tmp) / f"{gone}.webm", Path(tmp) / "away.webm"
+        ai = StandIn("Player drives down a city street", cache_dir=lib / "_cache")
+        ids = lambda: sorted((n["id"], n["start_s"], n["end_s"]) for n in build(lib, shorts, bdir, ai)["never_used"]
+                             if n["video"] == gone)
+        first = ids()
+        video.rename(away)
+        got["left"], got["left, again"] = ids(), ids()
+        got["in the file"] = sorted(n["id"] for n in bank.read_bank(bdir)["never_used"]) == sorted(i for i, _, _ in first)
+        away.rename(video)
+        got["back"] = ids()
+        video.unlink()
+        data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
+        del data["videos"][gone]
+        (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
+        got["not in the library"] = ids()
+    return (len(first) > 0 and got == {"left": first, "left, again": first, "in the file": True, "back": first,
+                                       "not in the library": []}), (first, got)
+
+
+@check
+def dec15_the_same_posted_command_again_adds_nothing_and_finishes_the_bank():
+    """Gemini #14: bank.py posted stopped while it wrote the bank (both records were written by then), and the same command
+    again was refused ("already has a topic called ..."), so the bank and its page kept the old status. Now it adds
+    nothing, says so, and writes the bank and its page again; the first run's copies have content_bank.json too. Another
+    day, or other words, under the same name is still refused. Review #12: the same for a moment /launch made two Shorts
+    of, where both entries must be posted before it counts as recorded"""
+    got = [same_posted_again(made) for made in (0, 2)]
+    return all(ok for ok, _ in got), [why for _, why in got]
+
+
+def same_posted_again(made):
+    """(passed, what it got) of the check above for a moment of which /launch made this many Shorts."""
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(300)}, used={"shorts": []})
+        posted = Path(tmp) / "posted_topics.json"
+        shutil.copyfile(launch.POSTED_FILE, posted)
+        b = build(lib, shorts, bdir, StandIn("Player's car crashes into a wall", crash=True))
+        m = next(x for x in b["moments"] if x["main"] == "crash")
+        want = two_shorts_of(shorts, m) if made else [["GTA_20261119120000", m["start_s"], m["end_s"]]]
+        said = []
+        post = lambda **kw: bank.mark_posted(m["id"], "car into a wall", shorts_dir=shorts, bank_dir=bdir, posted_file=posted,
+                                             log=said.append, **{"on": "2026-12-15", **kw})
+        status = lambda: next(x for x in bank.read_bank(bdir)["moments"] if x["id"] == m["id"])["status"]
+        records = lambda: (posted.read_bytes(), (shorts / footage_short.USED_FOOTAGE).read_bytes())
+        real, had = bank.write, (bdir / bank.BANK_FILE).read_bytes()
+
+        def stops(*a, **k):
+            raise KeyboardInterrupt
+        bank.write = stops
+        try:
+            post()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            bank.write = real
+        left, once = status(), records()
+        copies = [(p / bank.BANK_FILE).read_bytes() == had for p in (bdir / "backups").iterdir() if (p / "posted_topics.json").is_file()
+                  and (p / bank.BANK_FILE).is_file()]
+        try:
+            again = post()[1]
+        except bank.BankError as e:
+            again = str(e)
+        same, now, n_copies = records() == once, status(), len(list((bdir / "backups").iterdir()))
+        refused = []
+        for other in ({"on": "2026-12-14"}, {"words_": ["bus"]}):
+            try:
+                post(**other)
+            except bank.BankError as e:
+                refused.append("already has a topic" in str(e))
+        same = same and records() == once
+        entries = [(e["status"], e["spans"]) for e in footage_short.load_used(shorts)["shorts"]]
+        if made:                                         # one of the two not posted (a run stopped between them): not recorded
+            used = footage_short.load_used(shorts)
+            used["shorts"][1].update(status="rendered")
+            footage_short.write_used(shorts, used)
+            try:
+                post()
+                refused.append("went on")
+            except bank.BankError as e:
+                refused[1] = refused[1] and "already has a topic" in str(e)
+    return (left == "new" and copies == [True] and again == want and entries == [("posted", [s]) for s in want] and same
+            and now == "posted" and n_copies == 1 and refused == [True, True] and any("Already recorded" in s for s in said)), (
+        left, copies, again, same, now, n_copies, refused, said[-1:])
+
+
+@check
+def dec15_posting_the_folder_you_are_in_uses_its_name_and_the_page_is_written_whole():
+    """Gemini #14: `bank.py posted .` recorded the footage under "@", a name no later command finds; it is the folder's own
+    name now. And bank.html was written in place: a write that breaks off leaves the last whole page"""
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        folder = shorts / "2026-12-15-a-short"
+        folder.mkdir(parents=True)
+        (folder / "log.json").write_text(json.dumps({"title": "A Short", "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 8.0, "seconds": 2.0}]}), encoding="utf-8")
+        was = os.getcwd()
+        os.chdir(folder)
+        try:
+            bank.mark_posted(".", kind="discovery", **kw)
+        finally:
+            os.chdir(was)
+        names = [e["name"] for e in footage_short.load_used(shorts)["shorts"]]
+        lib, shorts2, bdir = bank_of(Path(tmp) / "b", {"GTA_20261119120000": crash_at(300)}, used={"shorts": []})
+        build(lib, shorts2, bdir, StandIn("Player's car crashes into a wall", crash=True))
+        whole = (bdir / bank.PAGE_FILE).read_bytes()
+        with testkit.half_written(bank.PAGE_FILE) as broke:
+            try:
+                bank.page_command(bdir, shorts2, quiet)
+                how = "no error"
+            except OSError as e:
+                how = str(e)
+        kept = (bdir / bank.PAGE_FILE).read_bytes() == whole
+    return names == ["2026-12-15-a-short@shorts"] and len(broke) == 1 and how == "the disk is full" and kept, (names, how, kept)
+
+
+def record_lock(shorts):
+    """Where heavy.records keeps its lock for these records."""
+    return Path(shorts) / "_records_lock.json"
+
+
+def another_program(lock, what="bank.py build", pid=None):
+    """The records' lock as another live program (this one's parent process) holds it."""
+    import time
+    lock.write_text(json.dumps({"pid": pid or os.getppid(), "what": what, "token": "another", "started": "now",
+                                "created": time.time()}), encoding="utf-8")
+
+
+@check
+def dec15_every_record_is_read_and_written_with_the_records_held_and_the_mining_is_not():
+    """Known #9: bank.py posted, rejected, page and migrate, a build's end, and the writers of _used_footage.json and
+    _used_media.json took no lock, so one could write over what another had just written (a build that read the statuses,
+    then bank.py posted, then the build's write). Each now holds the records from reading the statuses to its last write,
+    and frees them; a build asks the model and mines without them, so bank.py posted never waits for that; a heavy job's
+    own lock (GTA_HEAVY_JOB) is left as it is"""
+    import heavy
+    import picker
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(102, 300)}, used={"shorts": []})
+        posted = Path(tmp) / "posted_topics.json"
+        shutil.copyfile(launch.POSTED_FILE, posted)
+        held = lambda: (heavy.holder(record_lock(shorts)) or {}).get("what")
+        seen, now = {}, [None]
+        note = lambda name: seen.setdefault(now[0], []).append((name, held()))
+        ai = StandIn("Player's car crashes into a wall", only=CRASHES, crash=True)
+        look, swap, write_json, status = ai.look, getattr(index, "swap_in", None), index.write_json, bank.status_spans
+        ai.look = lambda *a, **k: (note("the model"), look(*a, **k))[1]
+        index.swap_in = lambda t, path: (note(Path(path).name), swap(t, path))[1]
+        bank.status_spans = lambda *a, **k: (note("the statuses"), status(*a, **k))[1]
+        before, os.environ[heavy.ENV] = os.environ.get(heavy.ENV), "a heavy job's own"
+        try:
+            now[0] = "build"
+            b = build(lib, shorts, bdir, ai)
+            ids = [m["id"] for m in b["moments"] if m["main"] == "crash"]
+            for name, run in (("posted", lambda: bank.mark_posted(ids[0], "car into a wall", shorts_dir=shorts, bank_dir=bdir,
+                                                                  posted_file=posted, log=quiet, on="2026-12-15")),
+                              ("rejected", lambda: bank.mark_rejected(ids[1], "dull", shorts, bdir, quiet)),
+                              ("page", lambda: bank.page_command(bdir, shorts, quiet)),
+                              ("migrate", lambda: bank.migrate(shorts, bdir, posted, quiet)),
+                              ("a render's footage", lambda: footage_short.save_used(shorts, "x", [["v", 1.0, 2.0]], "rendered")),
+                              ("a render's pictures", lambda: picker.save_used("x", ["a.jpg"], shorts / "_used_media.json"))):
+                now[0] = name
+                run()
+            same_env = os.environ.get(heavy.ENV) == "a heavy job's own"
+        finally:
+            index.swap_in, bank.status_spans = swap, status
+            os.environ.pop(heavy.ENV) if before is None else os.environ.update({heavy.ENV: before})
+        free = not record_lock(shorts).exists()
+    records = {bank.BANK_FILE, bank.PAGE_FILE, footage_short.USED_FOOTAGE, "_used_media.json", "posted_topics.json",
+               "the statuses"}
+    wrong = [(k, n, w) for k, rows in seen.items() for n, w in rows if (w is None) == (n in records)]
+    wrote = {k: {n for n, _ in rows} & records for k, rows in seen.items()}
+    return (wrong == [] and free and same_env and ("the model", None) in seen["build"]
+            and wrote["posted"] == records - {"_used_media.json"}
+            and all(wrote[k] for k in ("build", "rejected", "page", "migrate", "a render's footage", "a render's pictures"))), (
+        wrong[:6], free, same_env, wrote)
+
+
+@check
+def dec15_a_short_whose_checks_said_not_ready_is_only_marked_posted_anyway():
+    """Gemini #4: `bank.py posted <folder>` took a Short whose own checks had said NOT READY. Its log.json says so now
+    ("ready": false): posting it is refused with the reasons and nothing is written; --posted-anyway locks its footage as
+    any other's (what really went public must be lockable), with a warning. A READY one, and a log from before Dec 15 that
+    says nothing about it, are posted as before"""
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        said, got = [], {}
+        kw["log"] = said.append
+        for n, (case, extra) in enumerate((("not ready", {"ready": False, "not_ready": ["it is 70 s long", "a cutscene is in it"]}),
+                                           ("ready", {"ready": True, "not_ready": []}), ("old log", {}))):
+            folder = shorts / f"2026-12-15-{case.replace(' ', '-')}"
+            folder.mkdir(parents=True)
+            (folder / "log.json").write_text(json.dumps({"title": f"A {case} Short", **extra, "visuals": [
+                {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 10.0 * n, "seconds": 2.0}]}),
+                encoding="utf-8")
+            topics = Path(kw["posted_file"]).read_bytes()
+            try:
+                bank.mark_posted(str(folder), kind="discovery", **kw)
+                got[case] = "posted"
+            except bank.BankError as e:
+                got[case] = str(e)
+                got["untouched"] = (Path(kw["posted_file"]).read_bytes() == topics
+                                    and not (shorts / footage_short.USED_FOOTAGE).exists())
+        bank.mark_posted(str(shorts / "2026-12-15-not-ready"), kind="discovery", anyway=True, **kw)
+        used = {e["name"]: (e["status"], e["spans"]) for e in footage_short.load_used(shorts)["shorts"]}
+    sent = []
+    keep = bank.mark_posted, bank.fastff.use, sys.argv
+    bank.mark_posted, bank.fastff.use = lambda *a, **k: sent.append((a[0], k.get("anyway"))), lambda: None
+    try:
+        for flag in ([], ["--posted-anyway"]):
+            sys.argv = ["bank.py", "posted", "X", *flag]
+            bank.main()
+    finally:
+        bank.mark_posted, bank.fastff.use, sys.argv = keep
+    warned = [s for s in said if s.startswith("WARNING") and "a cutscene is in it" in s]
+    return ("it is 70 s long" in got["not ready"] and "a cutscene is in it" in got["not ready"]
+            and "--posted-anyway" in got["not ready"] and got["untouched"] and got["ready"] == got["old log"] == "posted"
+            and used.get("2026-12-15-not-ready@shorts") == ("posted", [["rec_a", 0.0, 2.0]]) and len(used) == 3
+            and len(warned) == 1 and sent == [("X", False), ("X", True)]), (got, used, warned, sent)
+
+
+@check
+def dec15_a_library_that_cant_be_read_stops_every_reader_and_is_never_an_empty_one():
+    """Known #7 and Gemini #3: library.json cut short, locked by another program or not a library was read as an empty one
+    by bank.py's readers (every recording was new, no recording in the bank) and by saved_clips' (a clip of a recording
+    that left input was its own footage, and the locks on that recording didn't count). Each reader now stops with
+    index.StateError; so does one that meets a registered index.json it can't read. No library.json at all is still an
+    empty library, and a file with no PS5 time in its name (test1) is still only listed, never an error. Review #12: the
+    meme finder (gta6_indexes), the library search's strict reading (library.load_library) and a build's never-shown
+    moments (kept_never_used) too"""
+    import meme_short
+    import saved_clips
+    gone, got = "Grand Theft Auto VI_20261201100000", {}
+    real_read = Path.read_text
+
+    def locked(self, *a, **k):
+        if self.name == "library.json":
+            raise PermissionError(13, "locked by another program")
+        return real_read(self, *a, **k)
+    with tempfile.TemporaryDirectory() as tmp, Lengths(SAVED_LENGTHS):
+        root, lib = saved_clip_folders(tmp)
+        (root / "heldout").mkdir()
+        (root / "heldout" / "test1.webm").write_bytes(b"x")
+        since = date(2026, 12, 1)
+        readers = {"survey": lambda: bank.saved_clip_rows(root / "input", lib),
+                   "left_input": lambda: saved_clips.left_input(root / "input", lib),
+                   "known_files": lambda: saved_clips.known_files(root, lib, held_out=()),
+                   "locks": lambda: footage_short.locks(root / "shorts", root, lib),
+                   "new_recordings": lambda: bank.new_recordings(root / "input", lib),
+                   "load_recs": lambda: bank.load_recs(lib, root / "shorts", Path(tmp) / "bank", log=quiet),
+                   "layout_order": lambda: bank.layout_order("gta6", lib),
+                   "nohud_since": lambda: bank.nohud_since(since, "gta6", lib),
+                   "gta6_indexes": lambda: meme_short.gta6_indexes(lib),
+                   "load_library": lambda: library.load_library(lib, strict=True),
+                   "kept_never_used": lambda: bank.kept_never_used({"never_used": [{"id": "n", "video": gone}]}, {}, lib, quiet)}
+
+        def run(case, names=tuple(readers)):
+            for name in names:
+                try:
+                    readers[name]()
+                    got[case, name] = "read"
+                except index.StateError as e:
+                    got[case, name] = "stopped" if "can't be read" in str(e) or "isn't a library" in str(e) else str(e)
+                except Exception as e:
+                    got[case, name] = f"{type(e).__name__}: {e}"
+        good = (lib / "library.json").read_bytes()
+        (lib / "library.json").write_bytes(good[:len(good) // 2])
+        run("cut short")
+        (lib / "library.json").write_bytes(b'{"videos": [1, 2]}')
+        run("not a library")
+        (lib / "library.json").write_bytes(good)
+        Path.read_text = locked
+        try:
+            run("locked")
+        finally:
+            Path.read_text = real_read
+        run("good")
+        (lib / gone).mkdir()
+        (lib / gone / "index.json").write_bytes(b'{"video": {"stem"')
+        (lib / "library.json").write_text(json.dumps({"videos": {gone: {
+            "video": str(root / "input" / f"{gone}.webm"), "index": f"{gone}/index.json", "duration_s": 600.0}}}),
+            encoding="utf-8")
+        with_index = ("left_input", "known_files", "locks", "load_recs", "nohud_since", "gta6_indexes", "load_library")
+        run("an index cut short", with_index)
+        (lib / "library.json").unlink()
+        run("none")
+        unread = [u["file"] for u in saved_clips.known_files(root, lib, held_out=())[1]]
+    stopped = [k for k, v in got.items() if k[0] in ("cut short", "not a library", "locked", "an index cut short")]
+    # (the search says in words that there is no library: a LibraryError, as it always has, and no StateError)
+    no_library = got.pop(("none", "load_library"))
+    return (no_library.startswith("LibraryError: no library at") and len(stopped) == 3 * len(readers) + len(with_index) and all(got[k] == "stopped" for k in stopped)
+            and all(v == "read" for k, v in got.items() if k not in stopped) and unread == ["heldout\\test1.webm"]), (
+        {k: v for k, v in got.items() if v != ("stopped" if k in stopped else "read")}, unread)
+
+
+@check
+def dec15_a_command_waits_for_the_records_then_says_who_has_them_and_changes_nothing():
+    """Known #9: while another program writes the records, bank.py posted waits (and says for whom); when that one is done
+    it goes on; when it still isn't after RECORDS_WAIT_S it stops with the program's name and its process, and nothing is
+    changed. The lock of a program that is gone doesn't count"""
+    import heavy
+    import threading
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        folder = shorts / "2026-12-15-a-short"
+        folder.mkdir(parents=True)
+        (folder / "log.json").write_text(json.dumps({"title": "A Short", "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 8.0, "seconds": 2.0}]}), encoding="utf-8")
+        said, got, lock = [], {}, record_lock(shorts)
+        post = lambda name: bank.mark_posted(str(folder), name, kind="discovery", **dict(kw, log=said.append))
+        old, heavy.RECORDS_WAIT_S = getattr(heavy, "RECORDS_WAIT_S", None), 0.5
+        try:
+            another_program(lock)
+            topics = Path(kw["posted_file"]).read_bytes()
+            try:
+                post("first")
+                got["busy"] = "went on"
+            except heavy.Busy as e:
+                got["busy"] = str(e)
+            got["untouched"] = (not (shorts / footage_short.USED_FOOTAGE).exists()
+                                and Path(kw["posted_file"]).read_bytes() == topics and lock.exists())
+            heavy.RECORDS_WAIT_S = 20.0
+            # (freed as heavy.release does: one plain delete is refused when the waiting command is reading the lock just then)
+            timer = threading.Timer(0.6, heavy.remove, (lock,))
+            timer.start()
+            post("second")
+            timer.join()
+            got["waited"] = any("Waiting for bank.py build" in s for s in said)
+            another_program(lock, pid=2 ** 31 - 8)            # no such process
+            heavy.RECORDS_WAIT_S = 0.5
+            post("third")
+            got["names"] = [t["name"] for t in launch.load_posted(Path(kw["posted_file"]), log=quiet)][-2:]
+        finally:
+            heavy.RECORDS_WAIT_S = old
+        got["free"] = not lock.exists()
+    return ("bank.py build" in got["busy"] and str(os.getppid()) in got["busy"] and "nothing was changed" in got["busy"]
+            and got["untouched"] and got["waited"] and got["names"] == ["second", "third"] and got["free"]), got
+
+
+# --- Dec 15 c: the review of PR 64 (Gemini) ---
+
+@check
+def dec15c_a_saved_clips_never_shown_moments_go_only_when_its_recordings_own_cover_them():
+    """Review #1: the last bank's never-shown moments of a saved clip were dropped whenever its own index wasn't used any
+    more: also for a clip with no place now (it overlaps a recording in part), and for a cut of a recording whose index
+    isn't in this build, so nothing in the bank said that footage may not be shown. They are dropped only for a cut of a
+    recording this build has mined: its own never-shown moments cover them"""
+    rec, cut, part = BY_TIME_REC, BY_TIME_CLIP, SAVED["part"]     # 12:50-13:00 in input; 12:52-12:55; 12:58-13:01
+    other, got = "Grand Theft Auto VI_20261204120000", {}
+    with tempfile.TemporaryDirectory() as tmp, Lengths(dict(SAVED_LENGTHS, **BY_TIME_LENGTHS, **{f"{other}.webm": 600.0})):
+        root = Path(tmp)
+        lib, shorts, bdir = bank_of(tmp, {s: crash_at(102) for s in (rec, cut, part, other)}, used={"shorts": []})
+        for stem, folder in ((rec, "input"), (other, "input"), (cut, "marked"), (part, "marked")):
+            (root / folder).mkdir(exist_ok=True)
+            moved = root / folder / f"{stem}.webm"
+            (root / f"{stem}.webm").replace(moved)
+            idx = json.loads((lib / stem / "index.json").read_text(encoding="utf-8"))
+            idx["video"]["path"] = str(moved)
+            index.write_json(lib / stem / "index.json", idx)
+            index.update_library(lib, dict(idx, profile=dict(idx["profile"], game="GTA 6"), model={"name": "made-up"}))
+        never = [{"id": f"n-{s[-6:]}", "video": s, "start_s": 10.0, "end_s": 14.0, "why": ["a child is seen"]} for s in (cut, part)]
+        for case, stems in (("the recording is mined", {rec, other}), ("the recording isn't mined", {other})):
+            index.write_json(bdir / bank.BANK_FILE, {"moments": [], "recordings": [], "never_used": never})
+            b = bank.build(lib, shorts, bdir, None, {"topics": []}, stems=stems, hud6=lambda *a, **k: [], log=quiet)
+            got[case] = (sorted(r["stem"] for r in b["recordings"]), [n for n in b["never_used"] if n in never])
+    return got == {"the recording is mined": ([other, rec], never[1:]), "the recording isn't mined": ([other], never)}, got
+
+
+@check
+def dec15c_the_records_are_read_only_while_they_are_held():
+    """Review #2: a build read posted_topics.json before it held the records, so what a bank.py posted it then waited for had
+    added was no repeat in the new bank; and the build and every command read _used_footage.json unheld to learn the files'
+    lengths: a read in the moment another program replaces the file fails, and ended a 2-hour build at its last step. Here
+    any read of the two records without the hold fails, and a topic is posted while the build waits for the records: the
+    build and each command go through, and the moment repeats that topic. The files' lengths (ffprobe) are still asked for
+    before the records are held"""
+    import heavy
+    import saved_clips
+    from contextlib import contextmanager
+    topic = {"name": "posted meanwhile", "type": "crash", "posted": "2026-12-15", "rules": [{"all_words": ["crashes"]}]}
+    loose, probes, got, now = [], {}, {}, [None]
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(102, 300)}, used={"shorts": []})
+        (Path(tmp) / "input").mkdir()
+        (Path(tmp) / "input" / f"{BY_TIME_REC}.webm").write_bytes(b"x")
+        posted, lock = Path(tmp) / "posted_topics.json", record_lock(shorts)
+        posted.write_text(json.dumps({"topics": []}), encoding="utf-8")
+        real = index.read_record, heavy.records, launch.POSTED_FILE, saved_clips.duration_of
+
+        def read(path, key):
+            if Path(path).name in (footage_short.USED_FOOTAGE, posted.name) and heavy.holder(lock) is None:
+                loose.append((now[0], Path(path).name))
+                raise index.StateError(f"{path} can't be read: another program is replacing it")
+            return real[0](path, key)
+
+        @contextmanager
+        def records(folder, what, *a, **k):
+            if what == "bank.py build":                  # bank.py posted had them, and is done now
+                posted.write_text(json.dumps({"topics": [topic]}), encoding="utf-8")
+            with real[1](folder, what, *a, **k) as token:
+                yield token
+
+        def length(path):
+            probes.setdefault(now[0], heavy.holder(lock) is None)
+            return 600.0
+
+        def run(name, act):
+            now[0] = name
+            try:
+                got[name] = act()
+            except Exception as e:
+                got[name] = e
+        index.read_record, heavy.records, launch.POSTED_FILE, saved_clips.duration_of = read, records, posted, length
+        try:
+            run("build", lambda: build(lib, shorts, bdir, StandIn("Player's car crashes into a wall", only=CRASHES, crash=True)))
+            bank_ = bank.read_bank(bdir) or {"moments": []}
+            ids = [m["id"] for m in bank_["moments"] if m["main"] == "crash"] + ["none", "none"]
+            repeats = [m["repeats"] for m in bank_["moments"] if m["main"] == "crash"]
+            run("posted", lambda: bank.mark_posted(ids[0], "car into a wall", shorts_dir=shorts, bank_dir=bdir,
+                                                   posted_file=posted, log=quiet, on="2026-12-15"))
+            run("rejected", lambda: bank.mark_rejected(ids[1], "dull", shorts, bdir, quiet))
+            run("page", lambda: bank.page_command(bdir, shorts, quiet))
+            run("migrate", lambda: bank.migrate(shorts, bdir, posted, quiet))
+        finally:
+            index.read_record, heavy.records, launch.POSTED_FILE, saved_clips.duration_of = real
+    failed = {k: f"{type(v).__name__}: {v}"[:200] for k, v in got.items() if isinstance(v, Exception)}
+    return (loose == [] and failed == {} and repeats == [["posted meanwhile"]] * 2 and len(got) == 5
+            and probes == {k: True for k in got}), (loose, failed, repeats, probes)
+
+
+@check
+def dec15c_migrate_never_frees_posted_footage_because_the_topics_cant_be_read():
+    """Review #4: bank.py migrate read a damaged posted_topics.json as an empty one, so the five entries of Nov 23 that were
+    posted but say so only there became "rendered": their footage was free to show again. It stops now, before any copy or
+    write, when the list is cut short, isn't a list of topics or isn't there, and when an entry known to be posted
+    (POSTED_AS) has no posted day in it"""
+    src, topics = HERE / "testdata" / "used_footage_2026-11-23.json", HERE / "testdata" / "posted_topics_2026-11-23.json"
+    good, got = topics.read_bytes(), {}
+    lost = json.loads(good)
+    lost["topics"] = [t for t in lost["topics"] if t["name"] != bank.POSTED_AS[0][1]]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        used, posted = tmp / footage_short.USED_FOOTAGE, tmp / "posted_topics.json"
+        for case, data, why in (("cut short", good[:len(good) // 2], "can't be read"), ("not a list", b'{"topics": {}}', "isn't"),
+                                ("not there", None, "isn't there"),
+                                ("a posted one is missing", json.dumps(lost).encode("utf-8"), bank.POSTED_AS[0][1])):
+            shutil.copyfile(src, used)
+            posted.unlink(missing_ok=True)
+            if data is not None:
+                posted.write_bytes(data)
+            try:
+                _, after, _ = bank.migrate(tmp, tmp / "bank", posted, quiet)
+                got[case] = f"went on: {sum(s['status'] == 'posted' for s in after['shorts'])} posted"
+            except (bank.BankError, index.StateError) as e:
+                got[case] = ("stopped" if why in str(e) else str(e)) + ("" if used.read_bytes() == src.read_bytes()
+                                                                        and not (tmp / "bank").exists() else ", but wrote")
+    return set(got.values()) == {"stopped"} and len(got) == 4, got
+
+
+def two_shorts_of(shorts, m):
+    """Two finished /launch Shorts of the moment m, each in its own run and showing other seconds of it: their spans."""
+    shown = []
+    for k, run in enumerate(("launch-2026-12-14", "launch-2026-12-15")):
+        folder, span = shorts / run / f"{k + 1}-a-short", [m["video"], m["start_s"] - 2.0 + k, m["start_s"] + 3.0 + k]
+        folder.mkdir(parents=True)
+        (shorts / run / "render.json").write_text(json.dumps({"shorts": [
+            {"short": k + 1, "status": "READY", "bank_id": m["id"], "folder": str(folder), "title": "Car into a wall",
+             "shown": [span]}]}), encoding="utf-8")
+        shown.append(span)
+    return shown
+
+
+@check
+def dec15c_posting_a_moment_with_two_shorts_says_all_it_locked():
+    """Review #5: when /launch had made two Shorts of a moment, bank.py posted ID locked what both showed but said and
+    returned only the last one's spans ("1 span(s) locked as A, B"): the loop over the entries wrote over the list of all
+    of them. It says and returns every span it locked, and so does the same command again"""
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(300)}, used={"shorts": []})
+        posted, said = Path(tmp) / "posted_topics.json", []
+        shutil.copyfile(launch.POSTED_FILE, posted)
+        b = build(lib, shorts, bdir, StandIn("Player's car crashes into a wall", crash=True))
+        m = next(x for x in b["moments"] if x["main"] == "crash")
+        shown = two_shorts_of(shorts, m)
+        post = lambda: bank.mark_posted(m["id"], "car into a wall", shorts_dir=shorts, bank_dir=bdir, posted_file=posted,
+                                        log=said.append, on="2026-12-15")[1]
+        first, again = post(), post()
+        used = {e["name"]: (e["status"], e["spans"]) for e in footage_short.load_used(shorts)["shorts"]}
+    names = ["1-a-short@launch-2026-12-14", "2-a-short@launch-2026-12-15"]
+    return (first == again == shown and used == {n: ("posted", [s]) for n, s in zip(names, shown)}
+            and any(s.startswith("Posted:") and "2 span(s) locked as " + ", ".join(names) in s for s in said)
+            and any(s.startswith("Already recorded") and "its 2 span(s)" in s for s in said)), (first, again, used, said)
+
+
+@check
+def dec15c_a_damaged_log_or_a_not_ready_note_is_never_passed_over():
+    """Review #8: bank.py posted read a folder's log.json loosely: one that couldn't be read said nothing about READY and then
+    "it is not a finished Short's folder"; and a NOT READY.txt left in the folder was never looked at. A log.json that is
+    there and can't be read is a BankError that names it, with --posted-anyway too (what the Short showed isn't known); a
+    folder with NOT READY.txt in it is not ready, whatever its log.json says, and --posted-anyway still locks it. A /launch
+    Short (its run's render.json says what it showed, its log.json was never asked) is posted as before"""
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        good = json.dumps({"title": "A Short", "ready": True, "not_ready": [], "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 10.0, "seconds": 2.0}]})
+        got, said = {}, []
+        state = lambda: (Path(kw["posted_file"]).read_bytes(), (shorts / footage_short.USED_FOOTAGE).read_bytes()
+                         if (shorts / footage_short.USED_FOOTAGE).exists() else None)
+        for case, log, note in (("cut short", good[:60], False), ("a list", "[1, 2]", False), ("a note", good, True),
+                                ("a note, no log", None, True), ("ready", good, False)):
+            folder = shorts / f"2026-12-15-{case.replace(' ', '-').replace(',', '')}"
+            folder.mkdir(parents=True)
+            if log is not None:
+                (folder / "log.json").write_text(log, encoding="utf-8")
+            if note:
+                (folder / "NOT READY.txt").write_text("NOT READY: don't upload short.mp4. Why:\n\n- UNFINISHED\n", encoding="utf-8")
+            for anyway in (False, True):
+                before = state()
+                try:
+                    bank.mark_posted(str(folder), f"{case} {anyway}", kind="discovery", anyway=anyway, **dict(kw, log=said.append))
+                    got[case, anyway] = "posted"
+                except bank.BankError as e:
+                    got[case, anyway] = str(e) if state() == before else f"changed something: {e}"
+                except Exception as e:                   # (a traceback, for the owner)
+                    got[case, anyway] = f"{type(e).__name__}: {e}"
+        run = shorts / "launch-2026-11-20"
+        (run / "1-a-clip").mkdir(parents=True)
+        (run / "1-a-clip" / "log.json").write_text(good[:60], encoding="utf-8")
+        (run / "render.json").write_text(json.dumps({"shorts": [{"short": 1, "folder": str(run / "1-a-clip"), "title": "A clip",
+                                                                 "shown": [["rec_b", 4.0, 9.0]]}]}), encoding="utf-8")
+        bank.mark_posted(str(run / "1-a-clip"), "a /launch clip", kind="crash", **kw)
+        used = {e["name"]: e["status"] for e in footage_short.load_used(shorts)["shorts"]}
+    damaged = [got[c, a] for c in ("cut short", "a list") for a in (False, True)]
+    return (all("log.json" in d and "nothing was" in d and "not a finished Short" not in d for d in damaged)
+            and "can't be read" in got["cut short", False] and got["ready", False] == "posted"
+            and all("NOT READY" in got[c, False] and "--posted-anyway" in got[c, False] for c in ("a note", "a note, no log"))
+            and got["a note", True] == "posted" and "not a finished Short's folder" in got["a note, no log", True]
+            and any(s.startswith("WARNING") and "NOT READY.txt" in s for s in said)
+            and used == {"2026-12-15-a-note@shorts": "posted", "2026-12-15-ready@shorts": "posted",
+                         "1-a-clip@launch-2026-11-20": "posted"}), (got, used)
+
+
+@check
+def dec15c_a_topic_that_cant_be_checked_leaves_no_temp_file():
+    """Review #9: new_topics wrote posted_topics.json's next version beside it and took it away again only when the picker
+    couldn't read a rule of it: a temp file that couldn't be opened (an index.StateError), any other error, or Ctrl+C left
+    it there, through add_topic and bank.py posted alike. It is gone after any of them, and the list is as it was"""
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        folder, posted = shorts / "2026-12-15-a-short", Path(kw["posted_file"])
+        folder.mkdir(parents=True)
+        (folder / "log.json").write_text(json.dumps({"title": "A Short", "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 8.0, "seconds": 2.0}]}), encoding="utf-8")
+        before, real = posted.read_bytes(), launch.load_posted
+        topic = {"name": "a", "type": "crash", "posted": "2026-12-15", "rules": [{"all_words": ["car"]}]}
+        for error in (launch.LaunchError("a bad rule"), index.StateError("it can't be read"), KeyboardInterrupt(), MemoryError()):
+            for how, act in (("add_topic", lambda: bank.add_topic(topic, posted)),
+                             ("posted", lambda: bank.mark_posted(str(folder), kind="discovery", **kw))):
+                def breaks(path, *a, **k):
+                    raise error
+                launch.load_posted = breaks
+                try:
+                    act()
+                    what = "no error"
+                except BaseException as e:
+                    what = type(e).__name__
+                finally:
+                    launch.load_posted = real
+                left = [p.name for p in Path(tmp).iterdir() if p.name.endswith(".tmp")]
+                got[type(error).__name__, how] = (what, left, posted.read_bytes() == before)
+                for name in left:
+                    (Path(tmp) / name).unlink()
+    want = {"LaunchError": "BankError"}
+    return (len(got) == 8 and all(v == (want.get(k[0], k[0]), [], True) for k, v in got.items())
+            and not (shorts / footage_short.USED_FOOTAGE).exists()), got
+
+
+@check
+def dec15c_rejecting_a_moment_copies_the_bank_first_too():
+    """Review #10: bank.py rejected writes _used_footage.json and the bank (and its page) but copied only the first. Both are
+    in bank\\backups\\<time> now, byte for byte as they were, as bank.py posted does; and one that is refused copies nothing"""
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(300)}, used={"shorts": []})
+        b = build(lib, shorts, bdir, StandIn("Player's car crashes into a wall", crash=True))
+        files = {footage_short.USED_FOOTAGE: shorts / footage_short.USED_FOOTAGE, bank.BANK_FILE: bdir / bank.BANK_FILE}
+        before = {n: p.read_bytes() for n, p in files.items()}
+        refused = stops(lambda: bank.mark_rejected("nope", "dull", shorts, bdir, quiet), "nope") and not (bdir / "backups").exists()
+        bank.mark_rejected(b["moments"][0]["id"], "dull", shorts, bdir, quiet)
+        changed = all(p.read_bytes() != before[n] for n, p in files.items())
+        copies = {p.name: p.read_bytes() for p in (bdir / "backups").glob("*/*")}
+    return refused and changed and copies == before, (refused, changed, sorted(copies))
 
 
 def main():

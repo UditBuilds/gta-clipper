@@ -1041,6 +1041,31 @@ def rejected_footage_is_never_picked():
             and footage_short.rejected_spans({"shorts": []}) == [] and not hit)
 
 
+@check
+def dec15_footage_short_run_as_a_command_says_it_is_retired():
+    """Gemini #1 (Dec 15): `footage_short.py script.json` still made Shorts, and it left only the last 5 Shorts' footage
+    alone (older posted footage was used again), with no never-shown list, no safety question and no Whisper. Run directly,
+    with a script, with --check or with nothing, it says it is retired, names make_short.py, makes nothing and exits 2, and
+    it doesn't wait for another job; the module's functions stay (the footage locks are read through them)"""
+    import os
+    import time
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        lock = Path(tmp) / "lock.json"
+        lock.write_text(json.dumps({"pid": os.getppid(), "what": "a build", "token": "x", "created": time.time()}), encoding="utf-8")
+        (Path(tmp) / "script.json").write_text("{}", encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k != "GTA_HEAVY_JOB"}
+        env.update(GTA_HEAVY_LOCK=str(lock), PYTHONIOENCODING="utf-8")
+        for args in ((), ("script.json",), ("script.json", "--check")):
+            r = subprocess.run([sys.executable, str(HERE / "footage_short.py"), *args], cwd=tmp, env=env, capture_output=True,
+                               text=True, encoding="utf-8")
+            got[args] = (r.returncode, "is retired" in r.stderr and "make_short.py" in r.stderr, r.stdout, r.stderr[-200:])
+        left = sorted(p.name for p in Path(tmp).iterdir())
+    return (all(v[:3] == (2, True, "") for v in got.values()) and left == ["lock.json", "script.json"]
+            and all(callable(getattr(footage_short, f)) for f in ("load_used", "locks", "clean", "save_used", "shown_spans"))), (
+        got, left)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

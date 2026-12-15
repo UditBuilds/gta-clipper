@@ -55,10 +55,8 @@ def read_json(path, default=None):
 
 
 def write_json(path, data):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(str(path) + ".tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    import index                         # not at the top: --help and the words need none of it
+    index.write_json(path, data)
 
 
 def hms(s):

@@ -653,22 +653,55 @@ def build_segments(times, records, every, duration, hud):
 
 # --- Output ---
 
-def write_json(path, data):
+SWAP_TRIES, SWAP_WAIT_S = 10, 0.1       # a file another program is reading can't be replaced for that moment (Windows)
+
+
+def write_temp(path, text, newline=None):
+    """text in a new temp file beside path, whole and on the disk (fsync), to be swapped in with swap_in. Its name is its
+    own (Known #9, Dec 15): until then every writer of a file used <file>.tmp, so two at once broke each other's write.
+    No temp file is left when the write breaks off. newline: as open() takes it."""
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    f = tempfile.NamedTemporaryFile("w", encoding="utf-8", newline=newline, dir=path.parent, prefix=f".{path.name}.",
+                                    suffix=".tmp", delete=False)
+    try:
+        with f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:                # Ctrl+C too
+        Path(f.name).unlink(missing_ok=True)
+        raise
+    return Path(f.name)
 
 
-def write_text(path, text):
+def swap_in(tmp, path):
+    """The temp file takes path's place in one step; it is removed when it can't."""
+    try:
+        for n in range(SWAP_TRIES):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if n == SWAP_TRIES - 1:
+                    raise
+                time.sleep(SWAP_WAIT_S)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def write_text(path, text, newline=None):
     """path holding text, written whole or not at all (GR#10, Nov 30): the text goes to a file beside it, which then
     replaces it, so a write that breaks off (a full disk, Ctrl+C) leaves the last whole file, never half of one."""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    swap_in(write_temp(path, text, newline), path)
     return path
+
+
+def write_json(path, data):
+    """path holding data as JSON, written as write_text writes."""
+    write_text(path, json.dumps(data, indent=1, ensure_ascii=False))
 
 
 def read_json(path):
@@ -695,20 +728,45 @@ def read_record(path, key):
     return data
 
 
+def read_library(library):
+    """library.json of a library folder, or {} when it isn't there. One that is cut short, locked or not a library is a
+    StateError, never an empty library (Known #7 and Gemini #3, Dec 15: read as one, a build took every recording for new,
+    and the lock checks lost the recordings that left input)."""
+    path = Path(library) / "library.json"
+    try:
+        lib = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise StateError(f"{path} can't be read ({type(e).__name__}: {e}). Nothing was changed: close what has it open, or "
+                         "put back a good copy (the nightly backup has one), and try again") from None
+    if not isinstance(lib, dict) or not isinstance(lib.get("videos"), dict):
+        raise StateError(f"{path} isn't a library (no \"videos\"). Nothing was changed: put back a good copy (the nightly "
+                         "backup has one) and try again")
+    return lib
+
+
+def read_index(path):
+    """A recording's index.json, or None when it has none. One that is there and can't be read is a StateError."""
+    path = Path(path)
+    try:
+        idx = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise StateError(f"{path} can't be read ({type(e).__name__}: {e}). Nothing was changed: close what has it open, or "
+                         "index that recording again") from None
+    if not isinstance(idx, dict):
+        raise StateError(f"{path} isn't an index. Nothing was changed: index that recording again")
+    return idx
+
+
 def update_library(library, index):
     """Add or replace this recording's entry in library.json. Only a library.json that isn't there starts a new one: one
     that is cut short, locked or not a library is a StateError and is left as it is (Nov 29, G#4a: read_json read those
     as no library, and the next write kept only this recording)."""
-    path = library / "library.json"
-    try:
-        lib = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        lib = {"version": INDEX_VERSION, "videos": {}}
-    except (OSError, ValueError) as e:
-        raise StateError(f"{path} can't be read ({type(e).__name__}: {e}). Nothing was changed: close what has it open, or "
-                         "put back a good copy, and index again") from None
-    if not isinstance(lib, dict) or not isinstance(lib.get("videos"), dict):
-        raise StateError(f"{path} isn't a library (no \"videos\"). Nothing was changed: put back a good copy and index again")
+    path = Path(library) / "library.json"
+    lib = read_library(library) or {"version": INDEX_VERSION, "videos": {}}
     segs = index["segments"]
     usable = [s for s in segs if not s["never_use"]]
     lib["videos"][index["video"]["stem"]] = {
@@ -726,9 +784,11 @@ def update_library(library, index):
 
 
 def index_video(video, profile=clip.DEFAULT_PROFILE, model=MODEL, every=EVERY_S, width=FRAME_W, library=LIBRARY,
-                limit_s=None, ask=ask_model, ollama=vlm, log=print, ram=free_ram_gb, cache_dir=None):
+                limit_s=None, ask=ask_model, ollama=vlm, log=print, ram=free_ram_gb, cache_dir=None, register=True):
     """Index one recording; returns the index (also written to <library>/<stem>/index.json). The model's answers are
-    cached in cache_dir (default <library>/_cache): a trial library can share the main library's cache."""
+    cached in cache_dir (default <library>/_cache): a trial library can share the main library's cache. register False
+    (bank.index_layouts, Dec 15): library.json doesn't get the recording: the caller does that (update_library) once it
+    knows this index is the one to keep."""
     video = Path(video)
     if not video.is_file():
         raise IndexError_(f"video not found: {video}")
@@ -822,7 +882,8 @@ def index_video(video, profile=clip.DEFAULT_PROFILE, model=MODEL, every=EVERY_S,
                     "hud_stars": max(tl["count"][int(t / clip.BUCKET):int((t + every) / clip.BUCKET)], default=0)}
                    for t, r in zip(times, records)]}
     write_json(out_dir / "index.json", index)
-    update_library(library, index)
+    if register:
+        update_library(library, index)
     write_review(index, out_dir / "review.html")
     usable = sum(s["duration_s"] for s in segments if not s["never_use"])
     log(f"{len(segments)} segments, {hms(usable)} usable, {hms(duration - usable)} never_use. "
@@ -966,7 +1027,7 @@ def main():
             print(f"\n=== {n}/{len(videos)}: {video.name} ===", flush=True)
         try:
             if args.review_only:
-                index = read_json(args.library / video.stem / "index.json")
+                index = read_index(args.library / video.stem / "index.json")      # (a damaged one: StateError)
                 if index is None:
                     raise IndexError_(f"no index.json for {video.name} in {args.library}: index it first")
                 write_review(index, args.library / video.stem / "review.html")

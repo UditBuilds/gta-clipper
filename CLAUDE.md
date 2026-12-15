@@ -36,7 +36,9 @@ how to test, and what not to touch.
    Check each line against the footage first: `.\.venv-tts\Scripts\python.exe cut_pack.py STEM FROM TO` or
    `cut_pack.py --script script.json` puts a cut's frames, HUD, words and labels in one folder (docs/cut-pack.md).
 4. The owner watches every Short and uploads it, then locks its footage:
-   `.\.venv\Scripts\python.exe bank.py posted ID --name "what it was"` (or `bank.py rejected ID`).
+   `.\.venv\Scripts\python.exe bank.py posted ID --name "what it was"` (or `bank.py rejected ID`). ID is a moment's id or
+   the Short's folder. A folder whose checks said NOT READY, or whose last render stopped (`NOT READY.txt` in it,
+   `"ready": false` in its log.json), is refused; `--posted-anyway` locks it when it really is on YouTube.
 
 The owner's data commands (`import_ps5.py`, `meme_short.py marked`, `bank.py build`, `bank.py posted` / `rejected`) run
 on real data only when the owner says so. Never change, move or delete a recording, or anything in `C:\AI\gta\marked`,
@@ -72,8 +74,11 @@ on real data only when the owner says so. Never change, move or delete a recordi
 - The owner's records: `shorts\_used_footage.json`, `shorts\_used_media.json`, `bank\content_bank.json`,
   `marked\marked_record.json`, `import_record.json`, `marks.txt`, and the repo's `posted_topics.json` and `facts.json`.
   Copy one before any change, never lose an entry. A damaged one stops every program with an ERROR
-  (`index.read_record`): never delete or empty it to get on, say so.
-- `backup.py` copies them every night at 23:45 (the Windows task "gta-clipper backup") to
+  (`index.read_record`): never delete or empty it to get on, say so. The same for `library\library.json`
+  (`index.read_library`). Write one only through `index.write_json` / `write_text`, and a footage, media or bank record
+  only inside `heavy.records(shorts_dir, "what")` (a second, short lock; not heavy.py's one-job lock).
+- `backup.py` copies them, `library.json` and `marked\_sources.json` every night at 23:45 (the Windows task "gta-clipper
+  backup") to
   `%OneDrive%\gta-clipper-backups\<date_time>`, keeping the last 14 copies; it only reads them. Its log is
   `backup-log.txt` there. Remove the task: `schtasks /Delete /TN "gta-clipper backup" /F`.
 

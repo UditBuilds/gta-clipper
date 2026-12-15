@@ -100,17 +100,18 @@ def game_name(idx=None, stem=None):
     return "GTA 6" if "VI_" in name else "GTA V"
 
 
-def load_library(library=index.LIBRARY):
+def load_library(library=index.LIBRARY, strict=False):
     """[index dict] for every recording in library.json whose index.json can be read, in name order; but a saved clip's
     own index once it is a cut of a recording (saved_clips.stale_own_index, Dec 14: the recording's index has those
-    moments)."""
+    moments). strict (Dec 15): a library.json or index.json that is there and can't be read is an index.StateError; by
+    default, as /launch reads it, the first is "no library" and the second is left out."""
     import saved_clips
-    lib = index.read_json(Path(library) / "library.json")
+    lib = (index.read_library(library) or None) if strict else index.read_json(Path(library) / "library.json")
     if lib is None:
         raise LibraryError(f"no library at {Path(library) / 'library.json'}: run index.py on a recording first")
     out = []
     for stem in sorted(lib.get("videos", {})):
-        idx = index.read_json(Path(library) / lib["videos"][stem]["index"])
+        idx = (index.read_index if strict else index.read_json)(Path(library) / lib["videos"][stem]["index"])
         if idx is not None and saved_clips.stale_own_index((idx.get("video") or {}).get("path", "")):
             continue
         if idx is not None:
@@ -470,7 +471,7 @@ def main():
     s.add_argument("--json", action="store_true")
     args = ap.parse_args()
     try:
-        indexes = load_library(args.library)
+        indexes = load_library(args.library, strict=True)
         if args.cmd == "find":
             rows = find(indexes, **{k: getattr(args, k) for k in QUERY_KEYS})
             if args.json:
@@ -492,7 +493,7 @@ def main():
                 print(f"Shot-list {args.file.name} against {len(indexes)} recording(s) in {args.library}"
                       + (f", profile {args.profile}" if args.profile else ""))
                 print_coverage(cov)
-    except LibraryError as e:
+    except (LibraryError, index.StateError) as e:
         sys.exit(f"ERROR: {e}")
 
 

@@ -968,6 +968,26 @@ def e2e_sheets_are_cut_at_the_right_times():
 
 
 @e2e
+def dec15_e2e_an_index_made_without_register_is_not_in_library_json():
+    """Known #8 (Dec 15): index_video(register=False), as bank.py indexes a layout it may not keep, writes the recording's
+    index.json and returns the same index, but leaves library.json alone; by default it registers it, as before"""
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Path(tmp) / "library"
+        shutil.copytree(STATE["lib"] / "synthetic_hud", lib / "synthetic_hud")        # its saved HUD pass and sheets
+        ollama = SimpleNamespace(check_ollama=lambda m: {"digest": "fake", "capabilities": [], "loaded": []},
+                                 unload=lambda m: None)
+        kw = {"library": lib, "ask": fake_ask, "ollama": ollama, "log": lambda m: None, "ram": lambda: 16.0,
+              "cache_dir": STATE["lib"] / "_cache"}
+        (lib / "synthetic_hud" / "index.json").unlink()
+        idx = index.index_video(STATE["video"], register=False, **kw)
+        without = (lib / "library.json").exists(), (lib / "synthetic_hud" / "index.json").is_file()
+        index.index_video(STATE["video"], **kw)
+        listed = sorted(index.read_library(lib)["videos"])
+    return without == (False, True) and idx["segments"] == STATE["index"]["segments"] and listed == ["synthetic_hud"], (
+        without, listed)
+
+
+@e2e
 def e2e_the_hud_is_read_from_the_picture():
     """the HUD rules are on; the drawn stars are read as 2 stars for about 12 s; the 12 s with no bars are found as
     a no-minimap stretch"""
@@ -1188,6 +1208,312 @@ def a_library_json_that_cant_be_read_is_never_replaced_by_an_empty_one():
         got["fresh"] = sorted(json.loads(path.read_bytes())["videos"]) == ["fresh"]
     return (got["kept_both"] and got["fresh"]
             and all(got[k] == "stopped" for k in ("cut short", "locked", "not a library"))), got
+
+
+# --- Dec 15 b: the owner's records are written safely (Gemini's audit: Known #9, #12) ---
+
+@check
+def dec15_two_writers_of_one_file_never_share_a_temp_file_and_a_broken_write_leaves_none():
+    """Known #9: write_json and write_text wrote to <file>.tmp, one name for every writer, so "bank.py posted" during a
+    build could take the build's half-written file, or the build then failed as its temp file was gone. Now each write has
+    a temp file of its own beside the file: a second write that comes in between the first one's temp file and its swap
+    leaves both whole, the later swap wins, and no temp file is left. A write that breaks half way (a full disk), or a swap
+    that is refused, leaves the last whole file and no temp file either. A file someone is reading for a moment is waited
+    for"""
+    import os
+    got, real_replace = {}, os.replace
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        for name, write, body in (("json", index.write_json, lambda n: {"shorts": [n]}),
+                                  ("text", index.write_text, lambda n: f"page {n}\n")):
+            path, inner = t / f"record_{name}.json", []
+
+            def between(src, dst, *a, **k):
+                if not inner:
+                    inner.append(Path(src).name)
+                    write(path, body("second"))              # another program writes the same file right now
+                return real_replace(src, dst, *a, **k)
+            os.replace = between
+            try:
+                write(path, body("first"))
+                why = None
+            except OSError as e:
+                why = f"{type(e).__name__}"
+            finally:
+                os.replace = real_replace
+            whole = path.read_text(encoding="utf-8")
+            with testkit.half_written(path.name) as broke:
+                try:
+                    write(path, body("a third, longer one"))
+                    half = "no error"
+                except OSError as e:
+                    half = str(e)
+            tries = []
+
+            def busy_twice(src, dst, *a, **k):
+                tries.append(1)
+                if len(tries) <= 2:
+                    raise PermissionError(13, "in use by another program")
+                return real_replace(src, dst, *a, **k)
+
+            def refused(src, dst, *a, **k):
+                raise OSError("the disk is gone")
+            still = path.read_text(encoding="utf-8")
+            os.replace = refused
+            try:
+                write(path, body("a fourth"))
+                gone = "no error"
+            except OSError as e:
+                gone = str(e)
+            finally:
+                os.replace = real_replace
+            os.replace = busy_twice
+            try:
+                write(path, body("after a wait"))
+            except OSError as e:
+                tries.append(f"{type(e).__name__}")
+            finally:
+                os.replace = real_replace
+            got[name] = (why, "first" in whole, half, len(broke), still == whole, gone, len(tries),
+                         "after a wait" in path.read_text(encoding="utf-8"), sorted(p.name for p in t.iterdir()
+                                                                                     if p.name.endswith("tmp")))
+    want = (None, True, "the disk is full", 1, True, "the disk is gone", 3, True, [])
+    return got == {"json": want, "text": want}, got
+
+
+@check
+def dec15_every_writer_of_a_record_uses_a_temp_file_of_its_own():
+    """Known #9: the pictures used (picker), facts.json (facts), a posted topic (bank.new_topics), the picture tags
+    (tag_media), the vision answers' cache (vlm), a day's scan (day_scan) and a calibration session (calibrate) each wrote to
+    one fixed temp name too. Each is called here with that name already taken (by a folder): every one still writes its
+    file whole, with the line endings it had, and leaves no temp file. Review #11: the line endings of posted_topics.json
+    were never looked at, and a topic turned a Windows one's (CRLF) into LF from top to bottom; both kinds are, here"""
+    import bank
+    import calibrate
+    import day_scan
+    import facts
+    import picker
+    import tag_media
+    import vlm
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def run(name, path, write, starts=None, ends=None):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            for fixed in {path.with_name(path.name + ".tmp"), path.with_suffix(".tmp")}:
+                fixed.mkdir()
+            try:
+                write()
+                data = path.read_bytes()
+                json.loads(data)
+                left = [p.name for p in path.parent.iterdir() if p.name.endswith(".tmp") and not p.is_dir()]
+                lines = {line[-2:] if line.endswith(b"\r\n") else line[-1:] for line in data.splitlines(True)}
+                got[name] = ("ok" if not left and (starts is None or data.startswith(starts)) and ends in (None, *lines)
+                             and (ends is None or len(lines) == 1) else (left, lines, data[:60]))
+            except Exception as e:
+                got[name] = f"{type(e).__name__}: {e}"
+        used = t / "a" / "_used_media.json"
+        run("picker", used, lambda: picker.save_used("a Short", ["rockstar/a.jpg"], used))
+        fact = t / "b" / "facts.json"
+        fact.parent.mkdir()
+        fact.write_bytes(b'{"facts": []}\n')
+        run("facts", fact, lambda: facts.write_facts(fact, '{\n "facts": [1]\n}\n'), b'{\n "facts"', b"\n")
+        for name, nl in (("bank, Windows line endings", b"\r\n"), ("bank, LF", b"\n")):
+            topics = t / name / "posted_topics.json"
+            topics.parent.mkdir()
+            topics.write_bytes(b'{"about": "x", "topics": [' + nl + b" ]" + nl + b"}" + nl)
+            run(name, topics, lambda: bank.add_topic({"name": "a", "type": "crash", "posted": "2026-12-15",
+                                                      "rules": [{"all_words": ["car"]}]}, topics),
+                b'{"about": "x", "topics": [' + nl + b'  {"name"', nl)
+        tags = t / "d" / "tags.json"
+        run("tag_media", tags, lambda: tag_media.write_json(tags, {"files": {}}))
+        fields = {"video": "C:\\x\\rec.webm", "t": 1.0}
+        run("vlm", vlm.cache_path(t / "e", fields), lambda: vlm.cache_save(t / "e", fields, {"answer": 1}))
+        scan = t / "f" / "scan.json"
+        run("day_scan", scan, lambda: day_scan.write_json(scan, {"recordings": {}}))
+        session = SimpleNamespace(dir=t / "g", file=t / "g" / "session.json", data={"name": "x"})
+        run("calibrate", session.file, lambda: calibrate.Session.save(session))
+    return all(v == "ok" for v in got.values()) and len(got) == 8, {k: v for k, v in got.items() if v != "ok"}
+
+
+@check
+def dec15_two_jobs_that_start_at_once_cant_both_take_the_heavy_lock():
+    """Gemini #12: heavy.acquire looked whether the lock was free and then wrote it, so two jobs starting in the same moment
+    both took it. The lock file is now made in one step that only one job can do (O_CREAT | O_EXCL). Here the second job
+    starts between the first one's look and its write: one has the lock, the other is told who holds it; the same when
+    both find the same dead job's lock. A lock file still being written (empty, seconds old) is another job starting, not
+    a dead one; one that has been unreadable for longer is taken over, as before. A lock that is being read in the moment
+    it is released is still released"""
+    import heavy
+    import os
+    import time
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for case in ("free", "stale"):
+            lock, seen = Path(tmp) / f"{case}.json", {}
+            if case == "stale":
+                lock.write_text(json.dumps({"pid": 999, "what": "a dead job", "token": "old", "created": 1.0}), encoding="utf-8")
+
+            def take(who, pid, alive):
+                try:
+                    seen[who] = heavy.acquire(who, lock, alive, pid=pid, env={})
+                except heavy.Busy as e:
+                    seen[who] = f"Busy: {e}"
+            started = []
+
+            def alive(pid):
+                if pid == 111 and not started:               # the first job looks itself up, just before it writes
+                    started.append(1)
+                    take("second", 222, lambda p: None if p == 999 else 1.0)
+                return None if pid == 999 else 1.0
+            take("first", 111, alive)
+            data = json.loads(lock.read_text(encoding="utf-8"))
+            tokens = [k for k, v in seen.items() if v and not v.startswith("Busy")]
+            busy = [v for v in seen.values() if v and v.startswith("Busy")]
+            got[case] = (len(tokens) == 1 and len(busy) == 1 and data["what"] == tokens[0] and tokens[0] in busy[0]
+                         or (seen, data))
+        half = Path(tmp) / "half.json"
+        half.write_bytes(b"")
+        waits = []
+        try:                                             # (no real waiting, and no token or None: only Busy will do)
+            got["being written"] = f"took it: {heavy.acquire('me', half, lambda p: 1.0, pid=1, env={}, sleep=waits.append)}"
+        except heavy.Busy as e:
+            got["being written"] = (half.read_bytes() == b"" and "starting right now" in str(e) and str(half) in str(e)
+                                    and len(waits) == 100 and 1.0 < sum(waits) < heavy.WRITING_S)
+        os.utime(half, (time.time() - 3600, time.time() - 3600))
+        got["left broken"] = bool(heavy.acquire("me", half, lambda p: 1.0, pid=1, env={}))
+        # A waiting program reads the lock in the moment it is freed: Windows can't delete a file that is open
+        import threading
+        read = Path(tmp) / "free.json"
+        token = json.loads(read.read_text(encoding="utf-8"))["token"]
+        reader = open(read, "rb")
+        timer = threading.Timer(0.2, reader.close)
+        timer.start()
+        heavy.release(token, read, env={})
+        timer.join()
+        got["freed while it is read"] = not read.exists()
+        read.write_bytes(b"{}")
+        got["nothing left over"] = sorted(p.name for p in Path(tmp).iterdir()) == ["free.json", "half.json", "stale.json"]
+    return all(v is True for v in got.values()), got
+
+
+@check
+def dec15c_review_only_says_a_damaged_index_is_damaged():
+    """Review #3: index.py --review-only read a damaged index.json as none and said to index the recording first (hours of
+    work for a file that a copy would put back). It says the file can't be read now, and leaves it and the old review.html
+    as they are; a recording with no index.json is still told to be indexed first, and a good one gets its page"""
+    got, keep = {}, (index.fastff.use, index.write_review, sys.argv)
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Path(tmp)
+        for stem, data in (("good", b'{"video": {}}'), ("damaged", b'{"video": {"st')):
+            (lib / stem).mkdir()
+            (lib / stem / "index.json").write_bytes(data)
+            (lib / stem / "review.html").write_bytes(b"the old page")
+        index.fastff.use = lambda *a, **k: None
+        index.write_review = lambda idx, out: Path(out).write_bytes(b"a new page")
+        try:
+            for stem in ("good", "damaged", "none"):
+                sys.argv = ["index.py", str(lib / f"{stem}.webm"), "--review-only", "--library", str(lib)]
+                try:
+                    index.main()
+                    got[stem] = "made"
+                except SystemExit as e:
+                    got[stem] = str(e.code)
+        finally:
+            index.fastff.use, index.write_review, sys.argv = keep
+        pages = {s: (lib / s / "review.html").read_bytes() for s in ("good", "damaged")}
+        same = (lib / "damaged" / "index.json").read_bytes() == b'{"video": {"st'
+    return (got["good"] == "made" and "can't be read" in got["damaged"] and "index it first" not in got["damaged"]
+            and "index it first" in got["none"] and same
+            and pages == {"good": b"a new page", "damaged": b"the old page"}), (got, pages)
+
+
+@check
+def dec15c_a_lock_another_job_has_just_made_is_never_cleared_as_a_dead_one():
+    """Review #6: a job that found a lock file left empty long ago (its program stopped while it wrote it) deleted whatever
+    empty file was there when its turn came: also the one another job had made that instant and not written yet, so two
+    jobs ran at once. And a delete that Windows refused for a moment (the new job was writing the file) was tried again
+    without looking what the file held by then. Every try looks again now: the lock still holds the same bytes, and
+    it is a whole lock of a dead job or has been unreadable for WRITING_S. The marker beside it is cleared by the same rule"""
+    import heavy
+    import os
+    import time
+    got, real_unlink, old = {}, Path.unlink, time.time() - 3600
+    with tempfile.TemporaryDirectory() as tmp:
+        lock = Path(tmp) / "lock.json"
+        dead = json.dumps({"pid": 999, "what": "a dead job", "token": "old", "created": 1.0}).encode()
+        new = json.dumps({"pid": 222, "what": "a new job", "token": "new", "created": 2.0}).encode()
+        lock.write_bytes(b"")
+        heavy.clear_stale(lock, b"")
+        got["made this instant"] = lock.exists()
+        for case, data in (("empty for an hour", b""), ("half a lock for an hour", dead[:20])):
+            lock.write_bytes(data)
+            os.utime(lock, (old, old))
+            heavy.clear_stale(lock, data)
+            got[case] = not lock.exists()
+        lock.write_bytes(dead)
+        heavy.clear_stale(lock, dead)
+        got["a dead job's"] = not lock.exists()
+        for case, was, now in (("written while the delete was refused", b"", new), ("made while the delete was refused", dead, b"")):
+            lock.write_bytes(was)
+            os.utime(lock, (old, old))
+
+            def refused_once(self, *a, **k):
+                if self == lock and lock.read_bytes() == was and was != now:
+                    lock.write_bytes(now)                # another job's lock by now
+                    raise PermissionError(13, "in use by another program")
+                return real_unlink(self, *a, **k)
+            Path.unlink = refused_once
+            try:
+                heavy.clear_stale(lock, was)
+            finally:
+                Path.unlink = real_unlink
+            got[case] = lock.exists() and lock.read_bytes() == now
+        marker = Path(f"{lock}.stale")
+        lock.write_bytes(dead)
+        marker.write_bytes(b"")
+        heavy.clear_stale(lock, dead)
+        got["another job is clearing it"] = lock.exists() and marker.exists()
+        os.utime(marker, (old, old))
+        heavy.clear_stale(lock, dead)
+        heavy.clear_stale(lock, dead)
+        got["one that stopped while clearing it"] = not lock.exists() and not marker.exists()
+    return all(v is True for v in got.values()) and len(got) == 8, got
+
+
+@check
+def dec15c_a_lock_that_couldnt_be_written_leaves_no_empty_file():
+    """Review #6: when the new lock file's text couldn't be written (a full disk, Ctrl+C), the empty file stayed: the next
+    job was told that another one is starting right now, and waited, for 5 s. The file is gone with the error now, for a
+    write that fails, one that is cut short, and an fsync that fails; the next job gets the lock at once"""
+    import heavy
+    import os
+    got, keep = {}, (os.write, os.fsync)
+
+    def full(*a):
+        raise OSError(28, "No space left on device")
+
+    def stopped(*a):
+        raise KeyboardInterrupt
+    with tempfile.TemporaryDirectory() as tmp:
+        lock = Path(tmp) / "lock.json"
+        for case, name, fake in (("write", "write", full), ("Ctrl+C", "write", stopped), ("fsync", "fsync", full),
+                                 ("cut short", "write", lambda fd, data: keep[0](fd, data[:5]))):
+            setattr(os, name, fake)
+            try:
+                heavy.acquire("me", lock, lambda p: 1.0, pid=1, env={})
+                why = "no error"
+            except (OSError, KeyboardInterrupt) as e:
+                why = type(e).__name__
+            finally:
+                os.write, os.fsync = keep
+            left = lock.exists()
+            lock.unlink(missing_ok=True)
+            got[case] = (why, left)
+        got["next"] = bool(heavy.acquire("me", lock, lambda p: 1.0, pid=1, env={}, tries=1))
+    return got == {"write": ("OSError", False), "Ctrl+C": ("KeyboardInterrupt", False), "fsync": ("OSError", False),
+                   "cut short": ("OSError", False), "next": True}, got
 
 
 def main():

@@ -31,6 +31,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import heavy
+import index
 import tag_media
 
 HERE = Path(__file__).resolve().parent
@@ -152,26 +154,21 @@ def region_label_problem(label, rel, entry, regions):
 # --- The used-media log ---
 
 def load_used(path=USED_LOG):
-    """The Shorts made so far, oldest first: [{"name", "made", "files"}]."""
-    path = Path(path)
-    if not path.is_file():
-        return []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return [s for s in data.get("shorts", []) if isinstance(s, dict) and isinstance(s.get("files"), list)]
-    except (ValueError, AttributeError):
-        raise PickError(f"{path} is not valid JSON; fix it or delete it to start the log again") from None
+    """The Shorts made so far, oldest first: [{"name", "made", "files"}]; none when there is no log yet. One of the
+    owner's records: a log that is there and can't be read, or isn't one, is an index.StateError (Gemini #13, Dec 15: one
+    with no "shorts" list was read as empty, and the next render wrote over it)."""
+    return [s for s in (index.read_record(path, "shorts") or {"shorts": []})["shorts"]
+            if isinstance(s, dict) and isinstance(s.get("files"), list)]
 
 
 def save_used(name, files, path=USED_LOG):
-    """Record a finished Short's pictures. Making the same Short again replaces its entry."""
+    """Record a finished Short's pictures. Making the same Short again replaces its entry; every other entry stays."""
     path = Path(path)
-    shorts = [s for s in load_used(path) if s.get("name") != name]
-    shorts.append({"name": name, "made": datetime.now().isoformat(timespec="seconds"), "files": sorted(set(files))})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps({"shorts": shorts}, indent=1, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    with heavy.records(path.parent, "the pictures a Short used"):
+        shorts = [s for s in (index.read_record(path, "shorts") or {"shorts": []})["shorts"]
+                  if not (isinstance(s, dict) and s.get("name") == name)]
+        shorts.append({"name": name, "made": datetime.now().isoformat(timespec="seconds"), "files": sorted(set(files))})
+        index.write_json(path, {"shorts": shorts})
 
 
 def recent_files(used, name=None, last=RECENT_SHORTS):
@@ -493,7 +490,7 @@ def main():
         tags = tag_media.load_tags()
         _, picks, problems, warnings = resolve_script(script, tags, recent_files(load_used()),
                                                       allow_weak=args.allow_weak)
-    except (OSError, ValueError, PickError, tag_media.TagError) as e:
+    except (OSError, ValueError, PickError, tag_media.TagError, index.StateError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(2)
     for p in picks:

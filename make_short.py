@@ -880,12 +880,7 @@ def read_index(path):
     """A recording's index, or None when it has none. One that is there and can't be read is an index.StateError: read as
     none, its cutscene and phone labels would not be checked."""
     import index
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError) as e:
-        raise index.StateError(f"{path} can't be read ({type(e).__name__}: {e}); nothing of it was checked") from None
+    return index.read_index(path)
 
 
 def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR, name=None, checker=None, hear=None,
@@ -955,9 +950,10 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                          f"be checked in {path.name}; the safety question "
                          + ("looks at every second of it when it is rendered" if light else
                             "looked at every second of it instead"))
-        # The index's lines are in the recording's seconds and the safety looks in the file's: a cut's never-shown check
-        # reads its looks' notes alone, as for footage with no index
-        rec = {"sheets": ((idx or {}).get("sheets") or []) if not shift else [],
+        # The index's lines are in the recording's seconds and the safety looks in the file's: a cut's lines are moved back
+        # by its place in the recording, as meme_short.cut_view does (Gemini #6, Dec 15: they were left out, so blood or a
+        # child the index saw in a saved clip's first 7 s was only caught when the safety question saw it too)
+        rec = {"sheets": [dict(s, t=round(float(s["t"]) - (shift or 0.0), 3)) for s in (idx or {}).get("sheets") or []],
                "every": float((idx or {}).get("every") or ((idx or {}).get("settings") or {}).get("every_s") or 6.0)}
         # The owner's approvals of this file, in the recording's seconds (a cut's shifted like its spans)
         mine = [(x["from_s"] + shift, x["to_s"] + shift, x) for x in approved if x["path"] == footage_path(f, root)]
@@ -1208,6 +1204,48 @@ wrote only temporary files (deleted when it ended) and heavy.py's lock.
 """
 
 
+NOT_READY_FILE = "NOT READY.txt"          # beside a short.mp4 that isn't to be uploaded, with the reasons
+UNFINISHED = "the checks after the render did not finish: make it again"
+STARTED = "UNFINISHED: the last render of this folder stopped before its checks were done: make it again"
+
+
+def write_note(out, not_ready):
+    """NOT READY.txt in a Short's folder, with the reasons."""
+    import index
+    index.write_text(Path(out) / NOT_READY_FILE, "NOT READY: don't upload short.mp4. Why:\n\n"
+                     + "".join(f"- {why}\n" for why in not_ready)
+                     + "\nFix it and make the Short again: this file goes away when it is READY.\n")
+
+
+def start_render(out):
+    """Before a render writes anything else in the Short's folder: it is not ready until write_verdict says so (review of
+    PR 64, #7: a run that stopped left no note, and one over a READY Short left that one's READY log.json beside the new
+    upload.txt). NOT READY.txt says so, and so does the log.json an earlier render left (its short.mp4 stays, and what
+    it showed). A log.json that can't be read says nothing: bank.py posted refuses it."""
+    import index
+    write_note(out, [STARTED])
+    log_file = Path(out) / "log.json"
+    old = index.read_json(log_file)
+    if isinstance(old, dict):
+        old["ready"], old["not_ready"] = False, [STARTED, *(w for w in old.get("not_ready") or [] if w != STARTED)]
+        index.write_text(log_file, json.dumps(old, indent=2, ensure_ascii=False))
+
+
+def write_verdict(out, run_log, not_ready):
+    """Whether the Short in this folder is READY, where bank.py posted and the owner see it (Dec 15, Gemini #4: a NOT READY
+    render left short.mp4 and upload.txt with nothing that said so, and it could be marked posted): log.json's "ready" and
+    "not_ready", and NOT READY.txt with the reasons (there since start_render), gone when it is READY. False when the note
+    couldn't be taken away (open in another program for longer than heavy.remove tries), else True."""
+    import heavy
+    import index
+    run_log["ready"], run_log["not_ready"] = not not_ready, list(not_ready)
+    note = Path(out) / NOT_READY_FILE
+    if not_ready:
+        write_note(out, not_ready)
+    index.write_text(Path(out) / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
+    return bool(not_ready) or heavy.remove(note)
+
+
 def review_folder(path, review_root=REVIEW_ROOT):
     """The folder a review render goes to: it must be inside C:\\AI\\gta\\review (review_root), so a review render can
     never write a Short where real ones go. ShortError otherwise."""
@@ -1307,6 +1345,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     out.mkdir(parents=True, exist_ok=True)
     if review:
         (out / "NOT-POSTABLE.txt").write_text(NOT_POSTABLE, encoding="utf-8")
+    else:
+        start_render(out)
     (out / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
     resolved_path = out / "script_resolved.json"
     resolved_path.write_text(json.dumps(result["resolved"], indent=2, ensure_ascii=False), encoding="utf-8")
@@ -1329,6 +1369,9 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         if result["approved"]:                # the owner's approved seconds (Dec 1), in the one log.json
             run_log["approved"] = [{**{k: x[k] for k in APPROVED_KEYS}, "labels": list(APPROVED_LABELS)}
                                    for x in result["approved"]]
+        # Not ready until every check below has passed (Dec 15): a run that stops in between leaves no Short that looks
+        # ready (write_verdict writes what the checks said)
+        run_log["ready"], run_log["not_ready"] = False, [UNFINISHED]
         return run_log
 
     import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
@@ -1398,11 +1441,20 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             log(f"FLAG: {f}")
     ready = not not_ready
     if ready and not review:             # a review render records nothing, READY or not (Nov 30)
-        picker.save_used(name, [p["file"] for p in result["picks"] if p.get("file") and p.get("shown") is not False],
-                         used_log)
-        if game_spans:
-            import footage_short         # imports this module: not at the top
-            footage_short.save_used(shorts_dir, name, game_spans, "rendered")
+        import heavy
+        try:                             # both records in one hold (Dec 15): bank.py posted may be writing them now
+            with heavy.records(shorts_dir, "make_short.py", log=log):
+                picker.save_used(name, [p["file"] for p in result["picks"] if p.get("file") and p.get("shown") is not False],
+                                 used_log)
+                if game_spans:
+                    import footage_short     # imports this module: not at the top
+                    footage_short.save_used(shorts_dir, name, game_spans, "rendered")
+        except heavy.Busy as e:
+            ready = False
+            not_ready.append(f"the pictures and the footage it used could not be written down: {e}")
+    if not write_verdict(out, run_log, not_ready):
+        log(f"WARNING: {out / NOT_READY_FILE} is out of date and couldn't be deleted (is it open?): delete it yourself, or "
+            "bank.py posted refuses this Short")
     if review:
         numbers = opening_numbers(out / "short.mp4" if measure else out / "-", run_log,
                                   payoff.get("file"), payoff.get("at_s"), root)

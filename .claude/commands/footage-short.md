@@ -1,7 +1,12 @@
 ---
-description: Turn a topic into a finished Short built from the owner's own gameplay footage (script, footage picks, render, upload text)
+description: RETIRED (Dec 15) - use make_short.py with the owner's footage named in the script ("file" and "at"); footage_short.py no longer runs as a command
 argument-hint: <topic>
 ---
+
+**Retired since Dec 15, 2026: don't follow the steps below.** `footage_short.py` only says it is retired: it picked footage
+without the older posted locks, the never-shown list, the safety question or Whisper. Tell the owner, and write a
+`make_short.py` script instead, with the footage named in it (`"file": "input/<the recording>.webm", "at": "1:02.5"`);
+`make_short.py script.json --check` says what would be NOT READY. The old steps, for the record:
 
 Make one Short from the owner's **own gameplay footage** about this topic: **$ARGUMENTS**
 

@@ -13,6 +13,7 @@ Usage:  python shorttest.py
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -485,6 +486,44 @@ def used_media_log_keeps_each_short_once():
                                "pic_3.jpg": 5}
                 and "pic_7b.jpg" not in mine and mine["pic_6.jpg"] == 1 and mine["pic_2.jpg"] == 5
                 and "pic_1.jpg" not in mine)
+
+
+@check
+def dec15_a_damaged_used_media_log_stops_everything_and_is_never_written_over():
+    """Gemini #13: picker.load_used read a _used_media.json with no "shorts" list as no Shorts at all, so the next render
+    wrote a log of one over it, and for one that isn't JSON it said to delete it (the owner's records are never deleted to
+    get on). Both, and one that is locked, are an index.StateError now and stay byte for byte; a log that isn't there is an
+    empty one; an entry it can't use (no "files") is kept when another Short is added"""
+    import index
+    got, real_read = {}, Path.read_text
+    with tempfile.TemporaryDirectory() as tmp:
+        log = Path(tmp) / "_used_media.json"
+        for case, body in (("no list", b'{"Shorts": [{"name": "a", "files": ["x.jpg"]}]}'), ("a list", b"[1, 2]"),
+                           ("cut short", b'{"shorts": [{"name": "a", "fi'), ("locked", b'{"shorts": []}')):
+            log.write_bytes(body)
+            if case == "locked":
+                def locked(self, *a, **k):
+                    raise PermissionError(13, "locked by another program")
+                Path.read_text = locked
+            try:
+                for how, act in (("read", lambda: picker.load_used(log)), ("save", lambda: picker.save_used("b", ["y.jpg"], log))):
+                    try:
+                        act()
+                        got[case, how] = "went on"
+                    except index.StateError as e:
+                        got[case, how] = "delete it" not in str(e)
+                    except Exception as e:
+                        got[case, how] = f"{type(e).__name__}: {e}"
+            finally:
+                Path.read_text = real_read
+            got[case, "kept"] = log.read_bytes() == body
+        log.write_text(json.dumps({"shorts": [{"name": "old", "made": "x"}, {"name": "a", "files": ["x.jpg"]}]}), encoding="utf-8")
+        picker.save_used("b", ["y.jpg"], log)
+        got["others kept"] = [s["name"] for s in json.loads(log.read_text(encoding="utf-8"))["shorts"]] == ["old", "a", "b"]
+        got["read"] = [s["name"] for s in picker.load_used(log)] == ["a", "b"]
+        log.unlink()
+        got["none"] = picker.load_used(log) == []
+    return len(got) == 15 and all(v is True for v in got.values()), {k: v for k, v in got.items() if v is not True}
 
 
 @check
@@ -1222,6 +1261,100 @@ def the_next_short_avoids_the_last_ones_pictures():
                 and len(picker.load_used(first["shorts"] / "_used_media.json")) == 2)
 
 
+@check
+def dec15_a_shorts_folder_says_whether_it_is_ready():
+    """Gemini #4 (Dec 15): a NOT READY render left short.mp4 and upload.txt in its folder with nothing that said so. Now
+    log.json has "ready" and "not_ready" (every reason the last line names), and NOT READY.txt has the reasons too; a
+    later render of the same folder that is READY says so and takes NOT READY.txt away; what else is in log.json stays. A
+    run that stops in the middle of its checks leaves a log that says not ready, never one that says nothing"""
+    read = lambda run: json.loads((run["out"] / "log.json").read_text(encoding="utf-8"))
+    cutscene = [("driving", 0.0, 11.0), ("cutscene", 11.0, 20.0)]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        bad = gameplay_run(t, segments=cutscene, pacing={"length_s": 70.0, "length_ok": False})
+        log_bad, note = read(bad), bad["out"] / "NOT READY.txt"
+        text = note.read_text(encoding="utf-8") if note.is_file() else ""
+        good = gameplay_run(t)
+        log_good, gone = read(good), not note.exists()
+        real = make_short.gameplay_checks
+
+        def stops(*a, **k):
+            raise KeyboardInterrupt
+        make_short.gameplay_checks = stops
+        try:
+            gameplay_run(t)
+            stopped = "went on"
+        except KeyboardInterrupt:
+            stopped = json.loads((good["out"] / "log.json").read_text(encoding="utf-8"))
+        finally:
+            make_short.gameplay_checks = real
+    why = log_bad.get("not_ready") or []
+    return (bad["ready"] is False and log_bad.get("ready") is False and len(why) >= 2 and "70.0 s" in why[0]
+            and any("not clean" in w for w in why) and all(w in text for w in why) and all(w in bad["why"] for w in why)
+            and good["ready"] and log_good.get("ready") is True and log_good.get("not_ready") == [] and gone
+            and bool(log_good["visuals"]) and "payoff_first" in log_good and stopped != "went on"
+            and stopped.get("ready") is False and "did not finish" in " ".join(stopped.get("not_ready") or [])), (
+        why, text[:300], gone, stopped if isinstance(stopped, str) else stopped.get("not_ready"))
+
+
+@check
+def dec15_a_short_is_never_ready_when_the_library_cant_be_read():
+    """Gemini #3: the lock checks read a library.json that is cut short as an empty one, so a lock on a recording that has
+    left input no longer blocked its saved clips, and the Short was READY. make_short stops with index.StateError now (main
+    prints ERROR, exit 2), records nothing, and the Short's folder says not ready"""
+    import index
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / "library").mkdir()
+        (t / "library" / "library.json").write_bytes(b'{"videos": {"Grand')
+        try:
+            run = gameplay_run(t)
+            got = f"no error, ready {run['ready']}"
+        except index.StateError as e:
+            got = str(e)
+        logs = [json.loads(p.read_text(encoding="utf-8")) for p in (t / "shorts").glob("*/log.json")]
+        used = sorted(p.name for p in (t / "shorts").iterdir() if p.is_file())
+    return ("library.json can't be read" in got and len(logs) == 1 and logs[0].get("ready") is False and used == []), (
+        got, used, [x.get("ready") for x in logs])
+
+
+@check
+def dec15_make_short_holds_the_records_once_and_is_not_ready_when_it_cant_write_them():
+    """Known #9 (Dec 15): a READY Short's pictures and footage are written down with the records held (heavy.records, one
+    hold for both, the lock bank.py posted takes). When another program keeps them for longer than the wait, the Short is NOT
+    READY and says why, and neither record is changed"""
+    import heavy
+    import index
+    import time
+    swaps, real_swap, old = [], index.swap_in, getattr(heavy, "RECORDS_WAIT_S", None)
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts = Path(tmp) / "good" / "shorts"
+
+        def swap(t, path):
+            if Path(path).parent.name == "shorts":
+                swaps.append((Path(path).name, (heavy.holder(shorts / "_records_lock.json") or {}).get("token")))
+            return real_swap(t, path)
+        index.swap_in = swap
+        try:
+            good = gameplay_run(Path(tmp) / "good")
+        finally:
+            index.swap_in = real_swap
+        late = Path(tmp) / "late" / "shorts"
+        late.mkdir(parents=True)
+        lock = late / "_records_lock.json"
+        lock.write_text(json.dumps({"pid": os.getppid(), "what": "bank.py posted", "token": "x", "created": time.time()}),
+                        encoding="utf-8")
+        heavy.RECORDS_WAIT_S = 0.3
+        try:
+            bad = gameplay_run(Path(tmp) / "late")
+        finally:
+            heavy.RECORDS_WAIT_S = old
+        left = sorted(p.name for p in late.iterdir() if p.is_file())
+    return (good["ready"] and [n for n, _ in swaps] == ["_used_media.json", "_used_footage.json"]
+            and swaps[0][1] and swaps[0][1] == swaps[1][1] and bad["ready"] is False and "bank.py posted" in bad["why"]
+            and "could not be written down" in bad["why"] and left == ["_records_lock.json"]), (swaps, bad["why"], left)
+
+
 # --- make_short.py on the owner's own gameplay (G#1b, Nov 29) ---
 
 GAME_STEM = "Grand Theft Auto VI_20261101120000"
@@ -1841,18 +1974,8 @@ def gr10_log_json_opening_json_and_the_compare_are_never_left_half_written():
     footage) and wrote opening.json and the --compare text in place, so a write that broke off left half a file. Each is
     now written whole beside it and swapped in. R2#10 (Nov 30): this check broke only writes to the final names, and the
     fix writes "<name>.tmp" first, so its break never happened and it couldn't fail. Now each write breaks half way
-    whatever name it goes to, and the earlier whole file must still be there: the render's own log.json, and the
-    opening.json and compare text of a whole run before"""
-    import pathlib
-    real_write = pathlib.Path.write_text
-    breaks = {"name": None}
-
-    def half(self, text, *args, **kwargs):
-        target = breaks["name"]
-        if target and self.name in (target, target + ".tmp") and (target != "log.json" or "payoff_first" in text):
-            real_write(self, text[:len(text) // 2], *args, **kwargs)
-            raise OSError("the disk is full")
-        return real_write(self, text, *args, **kwargs)
+    whatever name it goes to (testkit.half_written), and the earlier whole file must still be there: the render's own
+    log.json, and the opening.json and compare text of a whole run before"""
     errors, kept = {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
@@ -1863,16 +1986,14 @@ def gr10_log_json_opening_json_and_the_compare_are_never_left_half_written():
         run("whole")
         before = root / "x-before"
         before.mkdir(parents=True)
-        real_write(before / "log.json", json.dumps({"visuals": payoff_visuals()[1:], "word_times": WORDS}),
-                   encoding="utf-8")
+        (before / "log.json").write_text(json.dumps({"visuals": payoff_visuals()[1:], "word_times": WORDS}),
+                                         encoding="utf-8")
         make_short.compare_openings(before, root / "x-after", review_root=root)
         whole = {name: (root / name).read_text(encoding="utf-8") for name in ("x-after/opening.json",
                                                                               "x-opening-compare.txt")}
-        pathlib.Path.write_text = half
-        try:
-            for name, target in (("x-after/log.json", "log.json"), ("x-after/opening.json", "opening.json"),
-                                 ("x-opening-compare.txt", "x-opening-compare.txt")):
-                breaks["name"] = target
+        for name, target in (("x-after/log.json", "log.json"), ("x-after/opening.json", "opening.json"),
+                             ("x-opening-compare.txt", "x-opening-compare.txt")):
+            with testkit.half_written(target, lambda text: target != "log.json" or "payoff_first" in text):
                 try:
                     if target == "x-opening-compare.txt":
                         make_short.compare_openings(before, root / "x-after", review_root=root)
@@ -1881,17 +2002,14 @@ def gr10_log_json_opening_json_and_the_compare_are_never_left_half_written():
                     errors[name] = "no error"
                 except OSError as e:
                     errors[name] = str(e)
-                breaks["name"] = None
-                text = (root / name).read_text(encoding="utf-8")
-                if name in whole:
-                    kept[name] = text == whole[name]
-                else:                    # the render's own log.json, whole, without make_short's payoff_first
-                    try:
-                        kept[name] = "payoff_first" not in json.loads(text)
-                    except ValueError as e:
-                        kept[name] = f"half a file: {e}"
-        finally:
-            pathlib.Path.write_text = real_write
+            text = (root / name).read_text(encoding="utf-8")
+            if name in whole:
+                kept[name] = text == whole[name]
+            else:                        # the render's own log.json, whole, without make_short's payoff_first
+                try:
+                    kept[name] = "payoff_first" not in json.loads(text)
+                except ValueError as e:
+                    kept[name] = f"half a file: {e}"
     return (all(e == "the disk is full" for e in errors.values()) and len(errors) == 3
             and all(v is True for v in kept.values())), (errors, kept)
 
@@ -2008,6 +2126,35 @@ def gr11_a_cut_of_a_recording_is_checked_as_that_recording():
             and asked and set(asked) == {"GTA 6"}
             and flash.get("beat") == "card" and flash.get("card_aspect") == "16:9" and flash.get("seconds") == 2.0), (
         mapped["why"], unmapped["why"], asked, flash)
+
+
+@check
+def dec15_the_index_s_lines_are_read_on_a_cut_of_a_recording_too():
+    """Gemini #6: for a saved clip that is a cut of a recording, gameplay_checks left the index's lines out, so its blood in
+    the Short's first 7 s and its child near a gun were caught only when the safety question saw them as well. They are
+    read now at the cut's own seconds: the cut starts at 5 s, its 1.0-2.6 s are the recording's 6.0-7.6 s. A line of other
+    seconds of the recording (0-6 s, which would cover 1.0-2.6 s unshifted) says nothing about it"""
+    cut = "shorts/_samples/heat/cut.mp4"
+    visuals = [{"line": 1, "source": f"{cut}@1.0", "source_start_s": 1.0, "seconds": 1.6, "start_s": 0.0},
+               {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 1.6},
+               {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+    script = short_script()
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": cut, "at": "1.0"}
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        for case, sheets in (("blood", [(6.0, "A man covered in blood lies on the road")]),
+                             ("child", [(6.0, "A child stands next to a man with a gun")]),
+                             ("elsewhere", [(0.0, "A man covered in blood near a child with a gun"), (6.0, "Player walks")])):
+            (t / case / "gta" / cut).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(gameplay_video(t / "seed"), t / case / "gta" / cut)
+            (t / case / "gta" / cut).with_name("_sources.json").write_text(
+                json.dumps({"cut.mp4": {"recording": GAME_STEM, "from_s": 5.0}}), encoding="utf-8")
+            runs[case] = gameplay_run(t / case, script=script, visuals=visuals, sheets=sheets)
+    why = {k: r["why"] for k, r in runs.items()}
+    return (runs["blood"]["ready"] is False and "first 7 s" in why["blood"] and "the index saw" in why["blood"]
+            and "0:01" in why["blood"] and runs["child"]["ready"] is False and "never shown: a child is seen at 0:01" in why["child"]
+            and runs["elsewhere"]["ready"] is True), why
 
 
 COMPARE = {"line": 3, "kind": "compare", "source": f"compare: {Path(GATOR).name} / {Path(GAME).name}",
@@ -2681,7 +2828,8 @@ def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in()
     """Dec 1 (the owner): explainer.py swapped the new short.mp4 in and then wrote log.json, and make_short.py wrote
     log.json again after the render (its payoff_first note), so a re-render stopped in between left a new short.mp4 with
     a log.json that wasn't its own (or not finished). make_short now hands its note to explainer.render (amend_log),
-    which writes log.json once, before short.mp4 is swapped in; make_short doesn't write log.json after the render"""
+    which writes log.json once, before short.mp4 is swapped in. Since Dec 15 (Gemini #4) that log is whole and says not
+    ready; make_short writes it once more when the checks are done, and only "ready" and "not_ready" may differ then"""
     import types
     import index
     order, writes = [], []
@@ -2703,7 +2851,7 @@ def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in()
     real_write, real_module = index.write_text, sys.modules.get("explainer")
 
     def spy(path, text, *a, **kw):
-        writes.append((Path(path).name, list(order)))
+        writes.append((Path(path).name, list(order), text))
         return real_write(path, text, *a, **kw)
     sys.modules["explainer"], index.write_text = fake, spy
     try:
@@ -2718,10 +2866,13 @@ def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in()
             sys.modules.pop("explainer", None)
         else:
             sys.modules["explainer"] = real_module
-    after_swap = [name for name, done in writes if name == "log.json" and "short.mp4" in done]
-    return (run["ready"] and order == ["log.json", "short.mp4"] and not after_swap
+    before_swap = [json.loads(text) for name, done, text in writes if name == "log.json" and "short.mp4" not in done]
+    after_swap = [json.loads(text) for name, done, text in writes if name == "log.json" and "short.mp4" in done]
+    verdict = [(x.pop("ready", None), x.pop("not_ready", None)) for x in before_swap + after_swap]
+    return (run["ready"] and order == ["log.json", "short.mp4"] and len(before_swap) == 1 and after_swap == before_swap
+            and verdict[0][0] is False and verdict[0][1] and verdict[1] == (True, [])
             and (note or {}).get("used") is True and (note or {}).get("line") == 6), (run["error"], run["why"], order,
-                                                                                      writes, note)
+                                                                                      verdict, note)
 
 
 @check
@@ -2853,6 +3004,92 @@ def dec8_make_short_check_runs_explainers_own_check_on_the_banner_and_sfx():
             wrong[name] = run
     print(f"       refused: {[(n, (r['error'] or '')[-70:]) for n, r in got.items() if r['error']]}")
     return not wrong, wrong or got
+
+
+@check
+def dec15c_a_render_that_doesnt_finish_leaves_a_folder_that_says_not_ready():
+    """Review #7: NOT READY.txt was only written with the verdict, so a run that stopped before it left none; and a re-render
+    of a READY Short's folder that failed left that Short's short.mp4 and READY log.json beside the new upload.txt and
+    title.txt, for bank.py posted to take. The note is there (UNFINISHED) from the first file of a render on, and the old
+    log.json no longer says ready; only a READY verdict takes the note away. Stopped with Ctrl+C or by a render that can't
+    be made, the first time or again. A review render's folder has its own note (NOT-POSTABLE.txt) and gets none"""
+    import bank
+    got, seen, real = {}, [], make_short.write_upload
+    read = lambda f: json.loads((f / "log.json").read_text(encoding="utf-8")) if (f / "log.json").is_file() else {}
+
+    def upload(folder, script):
+        note = Path(folder) / "NOT READY.txt"
+        seen.append((note.is_file() and "UNFINISHED" in note.read_text(encoding="utf-8"), read(Path(folder)).get("ready")))
+        return real(folder, script)
+
+    def ctrl_c(resolved_path, out):
+        raise KeyboardInterrupt
+
+    def cant(resolved_path, out):
+        raise make_short.ShortError("explainer.py can't render it: no voice")
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        make_short.write_upload = upload
+        try:
+            for n, (case, render) in enumerate((("Ctrl+C", ctrl_c), ("can't render", cant))):
+                root = t / str(n)
+                for when in ("first", "again"):
+                    if when == "again":
+                        good = gameplay_run(root)
+                        out = good["out"]
+                        got[case, "ready"] = (good["ready"] and read(out)["ready"] is True and not (out / "NOT READY.txt").exists()
+                                              and bank.not_ready_reasons(out) == [])
+                        video, shown = (out / "short.mp4").read_bytes(), read(out)["visuals"]
+                    try:
+                        why = gameplay_run(root, render=render)["error"]
+                    except KeyboardInterrupt:
+                        why = "Ctrl+C"
+                    out = next(p for p in (root / "shorts").iterdir() if p.is_dir())
+                    note = (out / "NOT READY.txt").read_text(encoding="utf-8") if (out / "NOT READY.txt").is_file() else ""
+                    got[case, when] = case in (why or "") and "UNFINISHED" in note and "short.mp4" in note
+                log = read(out)
+                got[case, "the old Short"] = ((out / "short.mp4").read_bytes() == video and log["visuals"] == shown
+                                              and log["ready"] is False and "UNFINISHED" in " ".join(log["not_ready"])
+                                              and "UNFINISHED" in " ".join(bank.not_ready_reasons(out)))
+            review = t / "review"
+            gameplay_run(t / "1", render=cant, review_dir=review / "x", review_root=review, measure=False)
+            got["review"] = (review / "x" / "NOT-POSTABLE.txt").is_file() and not (review / "x" / "NOT READY.txt").exists()
+        finally:
+            make_short.write_upload = real
+    # upload.txt of each render: the first, the READY one over it, the failed one over that (the log is the old Short's)
+    return (all(v is True for v in got.values()) and len(got) == 9 and seen[:-1] == [(True, None), (True, None), (True, False)] * 2), (
+        got, seen)
+
+
+@check
+def dec15c_the_not_ready_note_goes_even_while_it_is_being_read():
+    """Review #8: the verdict deleted NOT READY.txt in one try, so a note that was open in that moment (Windows can't delete
+    it then) ended a READY run in a PermissionError. It is tried for up to a second (heavy.remove); when it still can't go
+    the run is READY with a WARNING that says to delete it, as bank.py posted refuses the folder while it is there"""
+    import heavy
+    import threading
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        out = gameplay_run(t)["out"]
+        note, log = out / "NOT READY.txt", json.loads((out / "log.json").read_text(encoding="utf-8"))
+        make_short.start_render(out)
+        reader = open(note, "rb")
+        timer = threading.Timer(0.2, reader.close)
+        timer.start()
+        try:
+            gone = make_short.write_verdict(out, dict(log), [])
+        except OSError as e:
+            gone = f"{type(e).__name__}"
+        timer.join()
+        after = note.exists(), json.loads((out / "log.json").read_text(encoding="utf-8"))["ready"]
+        real, heavy.remove = heavy.remove, lambda path, tries=40: False if Path(path).name == note.name else real(path, tries)
+        try:
+            stuck = gameplay_run(t)
+        finally:
+            heavy.remove = real
+        left = note.exists()
+    warned = [x for x in stuck["lines"] if "WARNING" in x and "NOT READY.txt" in x and "delete it" in x]
+    return gone is True and after == (False, True) and stuck["ready"] and left and len(warned) == 1, (gone, after, left, warned)
 
 
 def main():

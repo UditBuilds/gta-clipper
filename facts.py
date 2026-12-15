@@ -322,9 +322,10 @@ def write_facts(path, text):
     no copy): the file as it was is copied to <backups>\\<time>\\ first (BACKUPS for the real facts.json, a "backups"
     folder beside any other), the new text goes to a temp file beside it, and that replaces it in one step. Whatever
     fails, facts.json is the old file or the new one. Returns the copy's folder."""
-    import os
     import shutil
     from datetime import datetime
+
+    import index
     path = Path(path)
     json.loads(text)                                     # never write a file that isn't valid JSON
     base = (BACKUPS if path.resolve() == FACTS_FILE.resolve() else path.parent / "backups") / f"{datetime.now():%Y%m%d-%H%M%S}"
@@ -334,16 +335,7 @@ def write_facts(path, text):
         folder = base.with_name(f"{base.name}-{k}")
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, folder / path.name)
-    tmp = path.with_name(path.name + ".tmp")
-    try:
-        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
-    finally:
-        if tmp.exists():
-            tmp.unlink()
+    index.write_text(path, text, newline="\n")
     return folder
 
 

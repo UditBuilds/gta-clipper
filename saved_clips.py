@@ -83,12 +83,14 @@ def saved_clip_entry(entry):
 def left_input(input_dir, lib_dir):
     """[(stem, length)] of the recordings in lib_dir's library.json whose file is no longer in input_dir (Dec 14): a saved
     clip inside one is still a cut of it. A saved clip's own entry is never one (saved_clip_entry, Dec 14 b). The length
-    is the index's full_duration_s (else duration_s, else library.json's); None when none can be read."""
+    is the index's full_duration_s (else duration_s, else library.json's); None when none has one. A library.json or an
+    index.json that is there and can't be read is an index.StateError (Dec 15), here, in known_files and in survey: read
+    as empty, a cut of such a recording was taken for its own footage and the locks on it didn't count."""
     import index
-    if lib_dir is None or not (Path(lib_dir) / "library.json").exists():
+    if lib_dir is None:
         return []
     stamp_of = times()[0]
-    lib = index.read_json(Path(lib_dir) / "library.json") or {}
+    lib = index.read_library(lib_dir)
     here = videos_in(input_dir)
     out = []
     for stem, v in sorted((lib.get("videos") or {}).items()):
@@ -96,7 +98,7 @@ def left_input(input_dir, lib_dir):
         if (not path or stamp_of(stem) is None or saved_clip_entry(v)
                 or any(same_path(path, p) or p.stem == stem for p in here)):
             continue
-        idx = index.read_json(Path(lib_dir) / str(v.get("index") or f"{stem}/index.json")) or {}
+        idx = index.read_index(Path(lib_dir) / str(v.get("index") or f"{stem}/index.json")) or {}
         out.append((stem, real_length((idx.get("video") or {}).get("full_duration_s"))
                     or real_length((idx.get("video") or {}).get("duration_s")) or real_length(v.get("duration_s"))))
     return out
@@ -247,21 +249,17 @@ def known_files(root, lib_dir=None, held_out=None):
                 continue
             start, end = span_of(p.stem, length)
             files.append({"stem": p.stem, "where": where, "start": start, "end": end, "length": float(length)})
-    lib_file = lib_dir / "library.json"
-    lib = index.read_json(lib_file) if lib_file.exists() else {}
-    if lib is None:
-        unread.append({"file": str(lib_file), "stem": None, "why": "can't be read, so the recordings that left input "
-                                                                   "aren't known"})
+    lib = index.read_library(lib_dir)
     real_here = {os.path.normcase(str(real_path(p))) for p in here}
     in_marked = {p.stem for p in here if p.parent.name.lower() == "marked"}
-    for stem, v in sorted(((lib or {}).get("videos") or {}).items()):
+    for stem, v in sorted((lib.get("videos") or {}).items()):
         path = v.get("video") if isinstance(v, dict) else None
         if (not path or stamp_of(stem) is None or any(same_path(path, p) for p in here)
                 or os.path.normcase(str(real_path(path))) in real_here
                 or saved_clip_entry(v) and stem in in_marked):
             continue                       # still in a folder above (read there, however its path is spelled: Dec 14 b,
                                            # a saved clip was listed twice), or not a PS5 recording (test1)
-        idx = index.read_json(lib_dir / str(v.get("index") or f"{stem}/index.json")) or {}
+        idx = index.read_index(lib_dir / str(v.get("index") or f"{stem}/index.json")) or {}
         length = (real_length((idx.get("video") or {}).get("full_duration_s"))
                   or real_length((idx.get("video") or {}).get("duration_s")) or real_length(v.get("duration_s")))
         where = f"library: {stem} (its file {path} isn't in {', '.join(LOCK_FOLDERS)})"
@@ -371,16 +369,29 @@ def stale_own_index(video_path):
     bank, the meme finder and the library leave its own index out; so does one with no place now (it can't be made into
     a Short). A file elsewhere, or a clip still of its own footage: None."""
     p = Path(str(video_path))
-    if p.parent.name.lower() != "marked":
-        return None
-    import make_short
-    place = make_short.footage_place(p, p.parent.parent)
-    kind = kind_of(place, p.stem)
+    kind, place = own_index_now(p)
     if kind == "own":
         return None
     if kind == "cut":
         return f"{p.name} is a cut of {place['recording']} now (from {place['from_s']:g} s): its recording's index is used"
     return f"{p.name} has no place now: {place.get('reason') or place['why']}"
+
+
+def own_index_now(video_path):
+    """(kind_of, footage_place) of an indexed video now: a file that isn't in a marked folder is its own ("own", None)."""
+    p = Path(str(video_path))
+    if p.parent.name.lower() != "marked":
+        return "own", None
+    import make_short
+    place = make_short.footage_place(p, p.parent.parent)
+    return kind_of(place, p.stem), place
+
+
+def cut_of(video_path):
+    """The recording (its stem) a saved clip is a cut of now, or None: a clip of its own footage, one with no place, and any
+    file that isn't in a marked folder are a cut of nothing."""
+    kind, place = own_index_now(video_path)
+    return place["recording"] if kind == "cut" else None
 
 
 def kind_of(place, clip_stem):
@@ -401,8 +412,7 @@ def survey(root, lib_dir, min_s, prefix=""):
     index: what bank.py build would index (own footage, min_s or longer, named with prefix, not indexed yet)."""
     import index
     import make_short
-    lib = index.read_json(Path(lib_dir) / "library.json") or {}
-    have = lib.get("videos") or {}
+    have = index.read_library(lib_dir).get("videos") or {}
     out = []
     for p in videos_in(Path(root) / "marked"):
         place = make_short.footage_place(p, root)
