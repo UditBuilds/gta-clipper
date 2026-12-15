@@ -1430,19 +1430,20 @@ def backup(paths, bank_dir=None):
 
 def new_topics(topic, path=None):
     """(a temp file next to posted_topics.json with one topic added, to be put in its place with index.swap_in, every topic
-    in it): not a byte of the ones already
-    there is touched, every earlier topic must still be there word for word, and the picker must be able to read it
-    (launch.load_posted) before it may take the list's place. Otherwise BankError, and no temp file."""
+    in it): not a byte of the ones already there is touched (its line endings too: a Windows one, CRLF, was turned into LF
+    until the review of PR 64, #11), every earlier topic must still be there word for word, and the picker must be able to
+    read it (launch.load_posted) before it may take the list's place. Otherwise BankError, and no temp file."""
     path = Path(path or launch.POSTED_FILE)
     before = index.read_record(path, "topics")             # (a damaged one stops here: index.StateError)
     if before is None:
         raise BankError(f"{path} isn't there: put back the copy in bank\\backups (or the repo's) and try again")
-    text = path.read_text(encoding="utf-8")
+    text = path.read_bytes().decode("utf-8")               # (read_text would turn its line endings into LF)
+    nl = "\r\n" if "\r\n" in text else "\n"
     if any(t.get("name") == topic["name"] for t in before["topics"]):
         raise BankError(f"posted_topics.json already has a topic called {topic['name']!r}: give another --name")
     at = text.rstrip().rfind("]")
     head, tail = text[:at].rstrip(), text[at:]
-    new = head + ("," if before["topics"] else "") + "\n  " + json.dumps(topic, ensure_ascii=False) + "\n " + tail
+    new = head + ("," if before["topics"] else "") + nl + "  " + json.dumps(topic, ensure_ascii=False) + nl + " " + tail
     after = json.loads(new)
     if after["topics"][:-1] != before["topics"] or after["topics"][-1] != topic or after.get("about") != before.get("about"):
         raise BankError("posted_topics.json would not read back the same: nothing was written")

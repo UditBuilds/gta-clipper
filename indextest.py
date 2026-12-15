@@ -1286,7 +1286,8 @@ def dec15_every_writer_of_a_record_uses_a_temp_file_of_its_own():
     """Known #9: the pictures used (picker), facts.json (facts), a posted topic (bank.new_topics), the picture tags
     (tag_media), the vision answers' cache (vlm), a day's scan (day_scan) and a calibration session (calibrate) each wrote to
     one fixed temp name too. Each is called here with that name already taken (by a folder): every one still writes its
-    file whole, with the line endings it had, and leaves no temp file"""
+    file whole, with the line endings it had, and leaves no temp file. Review #11: the line endings of posted_topics.json
+    were never looked at, and a topic turned a Windows one's (CRLF) into LF from top to bottom; both kinds are, here"""
     import bank
     import calibrate
     import day_scan
@@ -1298,7 +1299,7 @@ def dec15_every_writer_of_a_record_uses_a_temp_file_of_its_own():
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
 
-        def run(name, path, write, starts=None):
+        def run(name, path, write, starts=None, ends=None):
             path.parent.mkdir(parents=True, exist_ok=True)
             for fixed in {path.with_name(path.name + ".tmp"), path.with_suffix(".tmp")}:
                 fixed.mkdir()
@@ -1307,7 +1308,9 @@ def dec15_every_writer_of_a_record_uses_a_temp_file_of_its_own():
                 data = path.read_bytes()
                 json.loads(data)
                 left = [p.name for p in path.parent.iterdir() if p.name.endswith(".tmp") and not p.is_dir()]
-                got[name] = "ok" if not left and (starts is None or data.startswith(starts)) else (left, data[:60])
+                lines = {line[-2:] if line.endswith(b"\r\n") else line[-1:] for line in data.splitlines(True)}
+                got[name] = ("ok" if not left and (starts is None or data.startswith(starts)) and ends in (None, *lines)
+                             and (ends is None or len(lines) == 1) else (left, lines, data[:60]))
             except Exception as e:
                 got[name] = f"{type(e).__name__}: {e}"
         used = t / "a" / "_used_media.json"
@@ -1315,12 +1318,14 @@ def dec15_every_writer_of_a_record_uses_a_temp_file_of_its_own():
         fact = t / "b" / "facts.json"
         fact.parent.mkdir()
         fact.write_bytes(b'{"facts": []}\n')
-        run("facts", fact, lambda: facts.write_facts(fact, '{\n "facts": [1]\n}\n'), b'{\n "facts"')
-        topics = t / "c" / "posted_topics.json"
-        topics.parent.mkdir()
-        topics.write_bytes(b'{"about": "x", "topics": [\r\n ]\r\n}\r\n')
-        run("bank", topics, lambda: bank.add_topic({"name": "a", "type": "crash", "posted": "2026-12-15",
-                                                    "rules": [{"all_words": ["car"]}]}, topics))
+        run("facts", fact, lambda: facts.write_facts(fact, '{\n "facts": [1]\n}\n'), b'{\n "facts"', b"\n")
+        for name, nl in (("bank, Windows line endings", b"\r\n"), ("bank, LF", b"\n")):
+            topics = t / name / "posted_topics.json"
+            topics.parent.mkdir()
+            topics.write_bytes(b'{"about": "x", "topics": [' + nl + b" ]" + nl + b"}" + nl)
+            run(name, topics, lambda: bank.add_topic({"name": "a", "type": "crash", "posted": "2026-12-15",
+                                                      "rules": [{"all_words": ["car"]}]}, topics),
+                b'{"about": "x", "topics": [' + nl + b'  {"name"', nl)
         tags = t / "d" / "tags.json"
         run("tag_media", tags, lambda: tag_media.write_json(tags, {"files": {}}))
         fields = {"video": "C:\\x\\rec.webm", "t": 1.0}
@@ -1329,7 +1334,7 @@ def dec15_every_writer_of_a_record_uses_a_temp_file_of_its_own():
         run("day_scan", scan, lambda: day_scan.write_json(scan, {"recordings": {}}))
         session = SimpleNamespace(dir=t / "g", file=t / "g" / "session.json", data={"name": "x"})
         run("calibrate", session.file, lambda: calibrate.Session.save(session))
-    return set(got.values()) == {"ok"} and len(got) == 7, got
+    return all(v == "ok" for v in got.values()) and len(got) == 8, {k: v for k, v in got.items() if v != "ok"}
 
 
 @check
@@ -1370,10 +1375,12 @@ def dec15_two_jobs_that_start_at_once_cant_both_take_the_heavy_lock():
                          or (seen, data))
         half = Path(tmp) / "half.json"
         half.write_bytes(b"")
-        try:
-            got["being written"] = heavy.acquire("me", half, lambda p: 1.0, pid=1, env={}) is None
-        except heavy.Busy:
-            got["being written"] = half.read_bytes() == b""
+        waits = []
+        try:                                             # (no real waiting, and no token or None: only Busy will do)
+            got["being written"] = f"took it: {heavy.acquire('me', half, lambda p: 1.0, pid=1, env={}, sleep=waits.append)}"
+        except heavy.Busy as e:
+            got["being written"] = (half.read_bytes() == b"" and "starting right now" in str(e) and str(half) in str(e)
+                                    and len(waits) == 100 and 1.0 < sum(waits) < heavy.WRITING_S)
         os.utime(half, (time.time() - 3600, time.time() - 3600))
         got["left broken"] = bool(heavy.acquire("me", half, lambda p: 1.0, pid=1, env={}))
         # A waiting program reads the lock in the moment it is freed: Windows can't delete a file that is open
