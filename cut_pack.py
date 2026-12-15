@@ -203,6 +203,16 @@ def lock_spans(idx, a, b, used, never):
     return out
 
 
+def label_line(s, origin=None):
+    """One label span of an index (a segment) in one line; origin: a cut's (its recording's own seconds are named too)."""
+    shift = float(origin["from_s"]) if origin else 0.0
+    there = (f" = {stamp(max(0.0, s['start_s'] + shift))}-{stamp(max(0.0, s['end_s'] + shift))} of {origin['recording']}"
+             if origin else "")
+    return (f"{span_text(max(0.0, s['start_s']), s['end_s'])}{there}  {s.get('activity')}  "
+            f"{'NEVER USE' if s.get('never_use') else 'usable'}  up to {s.get('max_stars') or 0} star(s)"
+            + ("  police in view" if s.get("police_visible") else ""))
+
+
 def labels_of(stem, path, a, b, place, root=ROOT, lib=None):
     """(the index or None, labels.txt's text, the conflicts in one line each): index_for's index, and the locks and
     never-shown moments matched by gameplay time (lock_spans)."""
@@ -214,8 +224,6 @@ def labels_of(stem, path, a, b, place, root=ROOT, lib=None):
     idx = index_for(stem, path, place, root, lib)
     pad, origin = meme_short.pad_of(idx), idx.get("origin")
     shift = float(origin["from_s"]) if origin else 0.0
-    there = (lambda x, y: f" = {stamp(max(0.0, x + shift))}-{stamp(max(0.0, y + shift))} of {origin['recording']}"
-             if origin else "")
     if idx.get("segments") is None:
         out += ["NOT INDEXED: no index for " + (origin["recording"] if origin else stem)
                 + ", so no cutscene, phone, menu or loading label is known here", ""]
@@ -227,10 +235,7 @@ def labels_of(stem, path, a, b, place, root=ROOT, lib=None):
         for s in idx["segments"]:
             if not (s["start_s"] < b + pad and a - pad < s["end_s"]):
                 continue
-            word = "NEVER USE" if s.get("never_use") else "usable"
-            out.append(f"{span_text(max(0.0, s['start_s']), s['end_s'])}{there(s['start_s'], s['end_s'])}  {s.get('activity')}  "
-                       f"{word}  up to {s.get('max_stars') or 0} star(s)"
-                       + ("  police in view" if s.get("police_visible") else ""))
+            out.append(label_line(s, origin))
             out += [f"    {stamp(n['t'] - shift)}  {n['text']}" for n in s.get("notable") or []
                     if a - 6.0 < n["t"] - shift < b]
             if s.get("never_use"):
@@ -302,12 +307,13 @@ def every(step):
     return f"select='eq(n\\,0)+gt(floor((t+0.0005)/{step:g})\\,floor((prev_t+0.0005)/{step:g}))'"
 
 
-def stamped(size, x=6, y=6, before=""):
-    """ffmpeg's drawtext of the frame's own time in the file, m:ss.s, from its timestamp (setpts has put the file's
-    seconds in t), so a stamp can't say another time than the frame's."""
+def stamped(size, x=6, y=6, before="", tenths=True):
+    """ffmpeg's drawtext of the frame's own time in the file, m:ss.s (m:ss without tenths), from its timestamp (setpts has
+    put the file's seconds in t), so a stamp can't say another time than the frame's."""
     part = lambda expr, width="": f"%{{eif\\:{expr}\\:d{width}}}"
     n = "floor(t*10+0.01)"
-    text = (before + part(f"floor({n}/600)") + "\\:" + part(f"floor(mod({n},600)/10)", "\\:2") + "." + part(f"mod({n},10)"))
+    text = (before + part(f"floor({n}/600)") + "\\:" + part(f"floor(mod({n},600)/10)", "\\:2")
+            + ("." + part(f"mod({n},10)") if tenths else ""))
     return (f"drawtext=fontfile='{FONT}':fontsize={size}:fontcolor=white:box=1:boxcolor=black@0.75:boxborderw=5:"
             f"x={x}:y={y}:text='{text}'")
 
