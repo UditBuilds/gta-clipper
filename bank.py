@@ -1715,8 +1715,8 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
     # The topic is checked, then the footage locked, then the topic written: whatever fails, posted footage is never free.
     tmp, _ = new_topics(topic, posted_file)
     try:
-        for entry_name, spans in locks:
-            footage_short.set_status(shorts_dir, entry_name, spans, "posted", replace=replace, posted=on,
+        for entry_name, showed in locks:
+            footage_short.set_status(shorts_dir, entry_name, showed, "posted", replace=replace, posted=on,
                                      note="posted by the owner" + (f": {url}" if url else ""))
         index.swap_in(tmp, posted_file)
     except OSError as e:

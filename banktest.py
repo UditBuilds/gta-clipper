@@ -3222,6 +3222,41 @@ def dec15c_migrate_never_frees_posted_footage_because_the_topics_cant_be_read():
     return set(got.values()) == {"stopped"} and len(got) == 4, got
 
 
+def two_shorts_of(shorts, m):
+    """Two finished /launch Shorts of the moment m, each in its own run and showing other seconds of it: their spans."""
+    shown = []
+    for k, run in enumerate(("launch-2026-12-14", "launch-2026-12-15")):
+        folder, span = shorts / run / f"{k + 1}-a-short", [m["video"], m["start_s"] - 2.0 + k, m["start_s"] + 3.0 + k]
+        folder.mkdir(parents=True)
+        (shorts / run / "render.json").write_text(json.dumps({"shorts": [
+            {"short": k + 1, "status": "READY", "bank_id": m["id"], "folder": str(folder), "title": "Car into a wall",
+             "shown": [span]}]}), encoding="utf-8")
+        shown.append(span)
+    return shown
+
+
+@check
+def dec15c_posting_a_moment_with_two_shorts_says_all_it_locked():
+    """Review #5: when /launch had made two Shorts of a moment, bank.py posted ID locked what both showed but said and
+    returned only the last one's spans ("1 span(s) locked as A, B"): the loop over the entries wrote over the list of all
+    of them. It says and returns every span it locked, and so does the same command again"""
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(300)}, used={"shorts": []})
+        posted, said = Path(tmp) / "posted_topics.json", []
+        shutil.copyfile(launch.POSTED_FILE, posted)
+        b = build(lib, shorts, bdir, StandIn("Player's car crashes into a wall", crash=True))
+        m = next(x for x in b["moments"] if x["main"] == "crash")
+        shown = two_shorts_of(shorts, m)
+        post = lambda: bank.mark_posted(m["id"], "car into a wall", shorts_dir=shorts, bank_dir=bdir, posted_file=posted,
+                                        log=said.append, on="2026-12-15")[1]
+        first, again = post(), post()
+        used = {e["name"]: (e["status"], e["spans"]) for e in footage_short.load_used(shorts)["shorts"]}
+    names = ["1-a-short@launch-2026-12-14", "2-a-short@launch-2026-12-15"]
+    return (first == again == shown and used == {n: ("posted", [s]) for n, s in zip(names, shown)}
+            and any(s.startswith("Posted:") and "2 span(s) locked as " + ", ".join(names) in s for s in said)
+            and any(s.startswith("Already recorded") and "its 2 span(s)" in s for s in said)), (first, again, used, said)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
