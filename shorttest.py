@@ -489,6 +489,44 @@ def used_media_log_keeps_each_short_once():
 
 
 @check
+def dec15_a_damaged_used_media_log_stops_everything_and_is_never_written_over():
+    """Gemini #13: picker.load_used read a _used_media.json with no "shorts" list as no Shorts at all, so the next render
+    wrote a log of one over it, and for one that isn't JSON it said to delete it (the owner's records are never deleted to
+    get on). Both, and one that is locked, are an index.StateError now and stay byte for byte; a log that isn't there is an
+    empty one; an entry it can't use (no "files") is kept when another Short is added"""
+    import index
+    got, real_read = {}, Path.read_text
+    with tempfile.TemporaryDirectory() as tmp:
+        log = Path(tmp) / "_used_media.json"
+        for case, body in (("no list", b'{"Shorts": [{"name": "a", "files": ["x.jpg"]}]}'), ("a list", b"[1, 2]"),
+                           ("cut short", b'{"shorts": [{"name": "a", "fi'), ("locked", b'{"shorts": []}')):
+            log.write_bytes(body)
+            if case == "locked":
+                def locked(self, *a, **k):
+                    raise PermissionError(13, "locked by another program")
+                Path.read_text = locked
+            try:
+                for how, act in (("read", lambda: picker.load_used(log)), ("save", lambda: picker.save_used("b", ["y.jpg"], log))):
+                    try:
+                        act()
+                        got[case, how] = "went on"
+                    except index.StateError as e:
+                        got[case, how] = "delete it" not in str(e)
+                    except Exception as e:
+                        got[case, how] = f"{type(e).__name__}: {e}"
+            finally:
+                Path.read_text = real_read
+            got[case, "kept"] = log.read_bytes() == body
+        log.write_text(json.dumps({"shorts": [{"name": "old", "made": "x"}, {"name": "a", "files": ["x.jpg"]}]}), encoding="utf-8")
+        picker.save_used("b", ["y.jpg"], log)
+        got["others kept"] = [s["name"] for s in json.loads(log.read_text(encoding="utf-8"))["shorts"]] == ["old", "a", "b"]
+        got["read"] = [s["name"] for s in picker.load_used(log)] == ["a", "b"]
+        log.unlink()
+        got["none"] = picker.load_used(log) == []
+    return len(got) == 15 and all(v is True for v in got.values()), {k: v for k, v in got.items() if v is not True}
+
+
+@check
 def text_logos_and_rating_cards_stay_out():
     """a picture with big text or a logo is never picked unless the shot says "text_ok": true; with it the edition
     picture can be picked; a picture with an age-rating card is never picked, even then; and an edition picture,

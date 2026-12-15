@@ -2809,6 +2809,84 @@ def dec15_the_never_shown_moments_of_a_recording_that_left_input_are_kept():
                                        "not in the library": []}), (first, got)
 
 
+@check
+def dec15_the_same_posted_command_again_adds_nothing_and_finishes_the_bank():
+    """Gemini #14: bank.py posted stopped while it wrote the bank (both records were written by then), and the same command
+    again was refused ("already has a topic called ..."), so the bank and its page kept the old status. Now it adds
+    nothing, says so, and writes the bank and its page again; the first run's copies have content_bank.json too. Another
+    day, or other words, under the same name is still refused"""
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(300)}, used={"shorts": []})
+        posted = Path(tmp) / "posted_topics.json"
+        shutil.copyfile(launch.POSTED_FILE, posted)
+        b = build(lib, shorts, bdir, StandIn("Player's car crashes into a wall", crash=True))
+        m = next(x for x in b["moments"] if x["main"] == "crash")
+        said = []
+        post = lambda **kw: bank.mark_posted(m["id"], "car into a wall", shorts_dir=shorts, bank_dir=bdir, posted_file=posted,
+                                             log=said.append, **{"on": "2026-12-15", **kw})
+        status = lambda: next(x for x in bank.read_bank(bdir)["moments"] if x["id"] == m["id"])["status"]
+        records = lambda: (posted.read_bytes(), (shorts / footage_short.USED_FOOTAGE).read_bytes())
+        real, had = bank.write, (bdir / bank.BANK_FILE).read_bytes()
+
+        def stops(*a, **k):
+            raise KeyboardInterrupt
+        bank.write = stops
+        try:
+            post()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            bank.write = real
+        left, once = status(), records()
+        copies = [(p / bank.BANK_FILE).read_bytes() == had for p in (bdir / "backups").iterdir() if (p / "posted_topics.json").is_file()
+                  and (p / bank.BANK_FILE).is_file()]
+        try:
+            again = post()[1]
+        except bank.BankError as e:
+            again = str(e)
+        same, now, n_copies = records() == once, status(), len(list((bdir / "backups").iterdir()))
+        refused = []
+        for other in ({"on": "2026-12-14"}, {"words_": ["bus"]}):
+            try:
+                post(**other)
+            except bank.BankError as e:
+                refused.append("already has a topic" in str(e))
+        same = same and records() == once
+    return (left == "new" and copies == [True] and again == [["GTA_20261119120000", m["start_s"], m["end_s"]]] and same
+            and now == "posted" and n_copies == 1 and refused == [True, True] and any("Already recorded" in s for s in said)), (
+        left, copies, again, same, now, n_copies, refused, said[-1:])
+
+
+@check
+def dec15_posting_the_folder_you_are_in_uses_its_name_and_the_page_is_written_whole():
+    """Gemini #14: `bank.py posted .` recorded the footage under "@", a name no later command finds; it is the folder's own
+    name now. And bank.html was written in place: a write that breaks off leaves the last whole page"""
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        folder = shorts / "2026-12-15-a-short"
+        folder.mkdir(parents=True)
+        (folder / "log.json").write_text(json.dumps({"title": "A Short", "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 8.0, "seconds": 2.0}]}), encoding="utf-8")
+        was = os.getcwd()
+        os.chdir(folder)
+        try:
+            bank.mark_posted(".", kind="discovery", **kw)
+        finally:
+            os.chdir(was)
+        names = [e["name"] for e in footage_short.load_used(shorts)["shorts"]]
+        lib, shorts2, bdir = bank_of(Path(tmp) / "b", {"GTA_20261119120000": crash_at(300)}, used={"shorts": []})
+        build(lib, shorts2, bdir, StandIn("Player's car crashes into a wall", crash=True))
+        whole = (bdir / bank.PAGE_FILE).read_bytes()
+        with testkit.half_written(bank.PAGE_FILE) as broke:
+            try:
+                bank.page_command(bdir, shorts2, quiet)
+                how = "no error"
+            except OSError as e:
+                how = str(e)
+        kept = (bdir / bank.PAGE_FILE).read_bytes() == whole
+    return names == ["2026-12-15-a-short@shorts"] and len(broke) == 1 and how == "the disk is full" and kept, (names, how, kept)
+
+
 def record_lock(shorts):
     """Where heavy.records keeps its lock for these records."""
     return Path(shorts) / "_records_lock.json"

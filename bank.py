@@ -1069,8 +1069,7 @@ def page_command(bank_dir=None, shorts_dir=None, log=log_line):
 def write(bank, bank_dir=None):
     bank_dir = Path(bank_dir or BANK)
     index.write_json(bank_dir / BANK_FILE, bank)
-    (bank_dir / PAGE_FILE).write_text(page_text(bank, bank_dir), encoding="utf-8")
-    return bank_dir / PAGE_FILE
+    return index.write_text(bank_dir / PAGE_FILE, page_text(bank, bank_dir))      # whole or not at all (Dec 15)
 
 
 def new_recordings(input_dir=None, lib_dir=None):
@@ -1606,13 +1605,25 @@ def meme_entry(folder, root=None):
 def own_entry(shorts_dir, folder):
     """(name, entry or None): the entry of _used_footage.json a finished Short's folder already has. A Short in a
     subfolder is "<folder>@<parent>"; footage_short.py and make_short.py record one in the shorts folder itself under its
-    bare name (G#3c, Nov 29: posting it then made a second key, "<folder>@shorts"). A new entry is "<folder>@<parent>"."""
-    folder = Path(folder)
+    bare name (G#3c, Nov 29: posting it then made a second key, "<folder>@shorts"). A new entry is "<folder>@<parent>".
+    The folder's real name, however it was typed (Gemini #14, Dec 15: "." was recorded as "@")."""
+    folder = Path(folder).resolve()
     names = [f"{folder.name}@{folder.parent.name}"]
     if folder.parent.resolve() == Path(shorts_dir).resolve():
         names.append(folder.name)
     have = {e.get("name"): e for e in footage_short.load_used(shorts_dir)["shorts"]}
     return next(((n, have[n]) for n in names if n in have), (names[0], None))
+
+
+def recorded_already(topic, locks, shorts_dir, posted_file):
+    """Whether posted_topics.json already has exactly this topic (but for when it was added) and _used_footage.json
+    already has all these seconds posted on that day: the same command was run before."""
+    same = lambda t: {k: v for k, v in t.items() if k != "added"}
+    topics = (index.read_record(posted_file, "topics") or {"topics": []})["topics"]
+    used = {e.get("name"): e for e in footage_short.load_used(shorts_dir)["shorts"]}
+    return (any(isinstance(t, dict) and same(t) == same(topic) for t in topics)
+            and all((used.get(n) or {}).get("status") == "posted" and used[n].get("posted") == topic["posted"]
+                    and all(list(s) in used[n].get("spans", []) for s in spans) for n, spans in locks))
 
 
 @holds_records("bank.py posted")
@@ -1623,8 +1634,10 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
     By id: when /launch made a Short of the moment, all that Short showed is locked (a Short shows more than the moment:
     up to 35 s), else the moment's own seconds. By folder: a /launch Short's render.json spans, or the log.json of a
     make_short / footage_short Short (narrated_entry; its --type must be given). Both files are copied to bank\\backups
-    first; nothing already in them changes. A folder whose own checks said NOT READY is refused (Dec 15, Gemini #4) unless
-    anyway (--posted-anyway): footage that really went public must always be lockable."""
+    first, and the bank; nothing already in them changes. A folder whose own checks said NOT READY is refused (Dec 15,
+    Gemini #4) unless anyway (--posted-anyway): footage that really went public must always be lockable. The same command
+    again, when both records have it all (it was stopped while it wrote the bank, Gemini #14), adds nothing and only
+    writes the bank and its page again."""
     shorts_dir, bank_dir = Path(shorts_dir or launch.SHORTS_DIR), Path(bank_dir or BANK)
     posted_file = Path(posted_file or launch.POSTED_FILE)
     replace = False
@@ -1640,7 +1653,7 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         text, title = m["label"]["text"], made[-1][2] if made else name
         kind = kind or type_of_moment(m)
     else:
-        folder = Path(what)
+        folder = Path(what).resolve()                   # ("." and a short name are the folder's own name, Dec 15)
         if (folder / "NOT-POSTABLE.txt").exists():      # GR#12 (Nov 30): a review render is never posted
             raise BankError(f"{folder} is a review render (NOT-POSTABLE.txt): made only to be compared, never uploaded, so "
                             "nothing is locked or added. Post the Short you uploaded (its own folder in C:\\AI\\gta\\shorts)")
@@ -1679,8 +1692,15 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         rules.insert(0, {"term": [kind], "words": words_})
     topic = {"name": name, "type": kind, "posted": on, "added": datetime.now().isoformat(timespec="seconds"),
              "rules": rules}
+    spans = [s for _, sp in locks for s in sp]
+    if recorded_already(topic, locks, shorts_dir, posted_file):
+        if bank["moments"]:
+            write(refresh(bank, shorts_dir), bank_dir)
+        log(f"Already recorded: {name} ({on}) and its {len(spans)} span(s). Nothing was added; the bank's statuses were "
+            "written again")
+        return topic, spans
     used_file = shorts_dir / footage_short.USED_FOOTAGE
-    saved = backup([used_file, posted_file], bank_dir)
+    saved = backup([used_file, posted_file, bank_dir / BANK_FILE], bank_dir)
     # The topic is checked, then the footage locked, then the topic written: whatever fails, posted footage is never free.
     tmp, _ = new_topics(topic, posted_file)
     try:
@@ -1690,14 +1710,13 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         index.swap_in(tmp, posted_file)
     except OSError as e:
         raise BankError(f"{name!r} is not all written down yet ({type(e).__name__}: {e}); run the same command again. Copies of "
-                        f"both files as they were: {saved}") from None
+                        f"the files as they were: {saved}") from None
     finally:
         tmp.unlink(missing_ok=True)
     if bank["moments"]:
         write(refresh(bank, shorts_dir), bank_dir)
-    spans = [s for _, sp in locks for s in sp]
     log(f"Posted: {name} ({on}). {len(spans)} span(s) locked as {', '.join(n for n, _ in locks)}; topic added to "
-        f"{posted_file.name}. Copies of both files as they were: {saved}")
+        f"{posted_file.name}. Copies of the files as they were: {saved}")
     footage_short.warn_long_locks(shorts_dir, log)
     return topic, spans
 
