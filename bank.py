@@ -1139,7 +1139,7 @@ def to_index(input_dir=None, lib_dir=None, root=None, only=None, marked_only=Fal
 def why_not(stem, seconds, row, input_dir, lib_dir, root):
     """Why --only can't index the file called stem: its length as a new recording (seconds), or its row as a saved clip."""
     if stem in (index.read_library(lib_dir).get("videos") or {}):
-        return "it is already indexed (--reindex-all-since DAY indexes a day's recordings again)"
+        return "it is already indexed"
     if seconds is not None:
         return f"it is {seconds:.1f} s long, under {launch.MIN_RECORDING_S:g} s"
     folder = Path(input_dir or launch.INPUT)
