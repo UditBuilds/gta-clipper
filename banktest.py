@@ -2829,6 +2829,72 @@ def dec15_a_short_whose_checks_said_not_ready_is_only_marked_posted_anyway():
 
 
 @check
+def dec15_a_library_that_cant_be_read_stops_every_reader_and_is_never_an_empty_one():
+    """Known #7 and Gemini #3: library.json cut short, locked by another program or not a library was read as an empty one
+    by bank.py's readers (every recording was new, no recording in the bank) and by saved_clips' (a clip of a recording
+    that left input was its own footage, and the locks on that recording didn't count). Each reader now stops with
+    index.StateError; so does one that meets a registered index.json it can't read. No library.json at all is still an
+    empty library, and a file with no PS5 time in its name (test1) is still only listed, never an error"""
+    import saved_clips
+    gone, got = "Grand Theft Auto VI_20261201100000", {}
+    real_read = Path.read_text
+
+    def locked(self, *a, **k):
+        if self.name == "library.json":
+            raise PermissionError(13, "locked by another program")
+        return real_read(self, *a, **k)
+    with tempfile.TemporaryDirectory() as tmp, Lengths(SAVED_LENGTHS):
+        root, lib = saved_clip_folders(tmp)
+        (root / "heldout").mkdir()
+        (root / "heldout" / "test1.webm").write_bytes(b"x")
+        since = date(2026, 12, 1)
+        readers = {"survey": lambda: bank.saved_clip_rows(root / "input", lib),
+                   "left_input": lambda: saved_clips.left_input(root / "input", lib),
+                   "known_files": lambda: saved_clips.known_files(root, lib, held_out=()),
+                   "locks": lambda: footage_short.locks(root / "shorts", root, lib),
+                   "new_recordings": lambda: bank.new_recordings(root / "input", lib),
+                   "load_recs": lambda: bank.load_recs(lib, root / "shorts", Path(tmp) / "bank", log=quiet),
+                   "layout_order": lambda: bank.layout_order("gta6", lib),
+                   "nohud_since": lambda: bank.nohud_since(since, "gta6", lib)}
+
+        def run(case, names=tuple(readers)):
+            for name in names:
+                try:
+                    readers[name]()
+                    got[case, name] = "read"
+                except index.StateError as e:
+                    got[case, name] = "stopped" if "can't be read" in str(e) or "isn't a library" in str(e) else str(e)
+                except Exception as e:
+                    got[case, name] = f"{type(e).__name__}: {e}"
+        good = (lib / "library.json").read_bytes()
+        (lib / "library.json").write_bytes(good[:len(good) // 2])
+        run("cut short")
+        (lib / "library.json").write_bytes(b'{"videos": [1, 2]}')
+        run("not a library")
+        (lib / "library.json").write_bytes(good)
+        Path.read_text = locked
+        try:
+            run("locked")
+        finally:
+            Path.read_text = real_read
+        run("good")
+        (lib / gone).mkdir()
+        (lib / gone / "index.json").write_bytes(b'{"video": {"stem"')
+        (lib / "library.json").write_text(json.dumps({"videos": {gone: {
+            "video": str(root / "input" / f"{gone}.webm"), "index": f"{gone}/index.json", "duration_s": 600.0}}}),
+            encoding="utf-8")
+        with_index = ("left_input", "known_files", "locks", "load_recs", "nohud_since")
+        run("an index cut short", with_index)
+        (lib / "library.json").unlink()
+        run("none")
+        unread = [u["file"] for u in saved_clips.known_files(root, lib, held_out=())[1]]
+    stopped = [k for k, v in got.items() if k[0] in ("cut short", "not a library", "locked", "an index cut short")]
+    return (len(stopped) == 3 * len(readers) + len(with_index) and all(got[k] == "stopped" for k in stopped)
+            and all(v == "read" for k, v in got.items() if k not in stopped) and unread == ["heldout\\test1.webm"]), (
+        {k: v for k, v in got.items() if v != ("stopped" if k in stopped else "read")}, unread)
+
+
+@check
 def dec15_a_command_waits_for_the_records_then_says_who_has_them_and_changes_nothing():
     """Known #9: while another program writes the records, bank.py posted waits (and says for whom); when that one is done
     it goes on; when it still isn't after RECORDS_WAIT_S it stops with the program's name and its process, and nothing is

@@ -1260,6 +1260,27 @@ def dec15_a_shorts_folder_says_whether_it_is_ready():
 
 
 @check
+def dec15_a_short_is_never_ready_when_the_library_cant_be_read():
+    """Gemini #3: the lock checks read a library.json that is cut short as an empty one, so a lock on a recording that has
+    left input no longer blocked its saved clips, and the Short was READY. make_short stops with index.StateError now (main
+    prints ERROR, exit 2), records nothing, and the Short's folder says not ready"""
+    import index
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        (t / "library").mkdir()
+        (t / "library" / "library.json").write_bytes(b'{"videos": {"Grand')
+        try:
+            run = gameplay_run(t)
+            got = f"no error, ready {run['ready']}"
+        except index.StateError as e:
+            got = str(e)
+        logs = [json.loads(p.read_text(encoding="utf-8")) for p in (t / "shorts").glob("*/log.json")]
+        used = sorted(p.name for p in (t / "shorts").iterdir() if p.is_file())
+    return ("library.json can't be read" in got and len(logs) == 1 and logs[0].get("ready") is False and used == []), (
+        got, used, [x.get("ready") for x in logs])
+
+
+@check
 def dec15_make_short_holds_the_records_once_and_is_not_ready_when_it_cant_write_them():
     """Known #9 (Dec 15): a READY Short's pictures and footage are written down with the records held (heavy.records, one
     hold for both, the lock bank.py posted takes). When another program keeps them for longer than the wait, the Short is NOT

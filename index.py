@@ -728,20 +728,45 @@ def read_record(path, key):
     return data
 
 
+def read_library(library):
+    """library.json of a library folder, or {} when it isn't there. One that is cut short, locked or not a library is a
+    StateError, never an empty library (Known #7 and Gemini #3, Dec 15: read as one, a build took every recording for new,
+    and the lock checks lost the recordings that left input)."""
+    path = Path(library) / "library.json"
+    try:
+        lib = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise StateError(f"{path} can't be read ({type(e).__name__}: {e}). Nothing was changed: close what has it open, or "
+                         "put back a good copy (the nightly backup has one), and try again") from None
+    if not isinstance(lib, dict) or not isinstance(lib.get("videos"), dict):
+        raise StateError(f"{path} isn't a library (no \"videos\"). Nothing was changed: put back a good copy (the nightly "
+                         "backup has one) and try again")
+    return lib
+
+
+def read_index(path):
+    """A recording's index.json, or None when it has none. One that is there and can't be read is a StateError."""
+    path = Path(path)
+    try:
+        idx = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise StateError(f"{path} can't be read ({type(e).__name__}: {e}). Nothing was changed: close what has it open, or "
+                         "index that recording again") from None
+    if not isinstance(idx, dict):
+        raise StateError(f"{path} isn't an index. Nothing was changed: index that recording again")
+    return idx
+
+
 def update_library(library, index):
     """Add or replace this recording's entry in library.json. Only a library.json that isn't there starts a new one: one
     that is cut short, locked or not a library is a StateError and is left as it is (Nov 29, G#4a: read_json read those
     as no library, and the next write kept only this recording)."""
-    path = library / "library.json"
-    try:
-        lib = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        lib = {"version": INDEX_VERSION, "videos": {}}
-    except (OSError, ValueError) as e:
-        raise StateError(f"{path} can't be read ({type(e).__name__}: {e}). Nothing was changed: close what has it open, or "
-                         "put back a good copy, and index again") from None
-    if not isinstance(lib, dict) or not isinstance(lib.get("videos"), dict):
-        raise StateError(f"{path} isn't a library (no \"videos\"). Nothing was changed: put back a good copy and index again")
+    path = Path(library) / "library.json"
+    lib = read_library(library) or {"version": INDEX_VERSION, "videos": {}}
     segs = index["segments"]
     usable = [s for s in segs if not s["never_use"]]
     lib["videos"][index["video"]["stem"]] = {

@@ -286,13 +286,13 @@ def load_recs(lib_dir=None, shorts_dir=None, bank_dir=None, stems=None, hud6=Non
     they were played. stems: only these."""
     lib_dir, bank_dir = Path(lib_dir or index.LIBRARY), Path(bank_dir or BANK)
     shorts_dir = Path(shorts_dir or launch.SHORTS_DIR)
-    lib = index.read_json(lib_dir / "library.json") or {}
+    lib = index.read_library(lib_dir)
     out, offset = {}, 0.0
     names = sorted(lib.get("videos") or {}, key=lambda s: (re.findall(r"\d{14}", s) or [s])[-1])
     for stem in names:
         if stems is not None and stem not in stems:
             continue
-        idx = index.read_json(lib_dir / stem / "index.json")
+        idx = index.read_index(lib_dir / stem / "index.json")
         if not idx or not Path(idx["video"]["path"]).is_file() or index.off_limits(idx["video"]["path"]):
             continue
         stale = saved_clips.stale_own_index(idx["video"]["path"])      # a saved clip that is a cut now (Dec 14)
@@ -1054,7 +1054,7 @@ def write(bank, bank_dir=None):
 
 def new_recordings(input_dir=None, lib_dir=None):
     """The GTA 6 recordings in the input folder that have no index yet, oldest first."""
-    lib = index.read_json(Path(lib_dir or index.LIBRARY) / "library.json") or {}
+    lib = index.read_library(lib_dir or index.LIBRARY)
     out = []
     for v in sorted(Path(input_dir or launch.INPUT).glob(launch.GAME_FILES[GAME] + "*")):
         if v.suffix.lower() in index.VIDEO_EXTS and v.stem not in (lib.get("videos") or {}) and not index.off_limits(v):
@@ -1146,7 +1146,7 @@ def layout_order(game=GAME, lib_dir=None):
     name) was indexed with goes first, as the owner's next recording most likely has it too; then the rest as
     library.LAYOUTS lists them. A recording indexed NO-HUD says nothing about the layout."""
     layouts = list(library.LAYOUTS.get(game, (game,)))
-    lib = index.read_json(Path(lib_dir or index.LIBRARY) / "library.json") or {}
+    lib = index.read_library(lib_dir or index.LIBRARY)
     used = sorted((stamp(stem), e.get("profile")) for stem, e in (lib.get("videos") or {}).items()
                   if isinstance(e, dict) and e.get("profile") in layouts)
     if used:
@@ -1194,11 +1194,11 @@ def nohud_since(since, game=GAME, lib_dir=None, every_mode=False):
     [{"stem", "path", "recorded", "duration_s"}]. every_mode: those read with any of the game's profiles (its layouts
     and NO-HUD), for --reindex-all-since."""
     lib_dir = Path(lib_dir or index.LIBRARY)
-    lib = index.read_json(lib_dir / "library.json") or {}
+    lib = index.read_library(lib_dir)
     out = []
     for stem in sorted(lib.get("videos") or {}, key=stamp):
         day = recorded_on(stem)
-        idx = index.read_json(lib_dir / stem / "index.json") if day is not None and day >= since else None
+        idx = index.read_index(lib_dir / stem / "index.json") if day is not None and day >= since else None
         if not idx or not (idx["profile"]["name"] == f"{game}_nohud"
                            or every_mode and library.game_of(idx["profile"]["name"]) == game):
             continue

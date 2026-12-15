@@ -880,12 +880,7 @@ def read_index(path):
     """A recording's index, or None when it has none. One that is there and can't be read is an index.StateError: read as
     none, its cutscene and phone labels would not be checked."""
     import index
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError) as e:
-        raise index.StateError(f"{path} can't be read ({type(e).__name__}: {e}); nothing of it was checked") from None
+    return index.read_index(path)
 
 
 def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR, name=None, checker=None, hear=None,

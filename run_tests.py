@@ -61,10 +61,10 @@ SUITES = [
     suite("spreadtest", ".venv", 8),
     suite("vlmtest", ".venv", 39),
     suite("varietytest", ".venv", 14),
-    suite("banktest", ".venv", 89),
+    suite("banktest", ".venv", 90),
     suite("memetest", ".venv", 100),
     suite("indextest", ".venv", 60),
-    suite("shorttest", ".venv", 94),
+    suite("shorttest", ".venv", 95),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 11),
@@ -104,8 +104,8 @@ FROZEN_MINIMUM = {"quick": 7}            # what --frozen adds to --quick's minim
 
 for _tier in MINIMUM:
     MINIMUM[_tier] += 10                 # + 10 of Dec 15 (make_short.py --check: checktest)
-    MINIMUM[_tier] += 9                  # + of Dec 15 b (owner records: backups 1, safe writes 3, the records' lock 3,
-                                         # NOT READY posting 2)
+    MINIMUM[_tier] += 11                 # + of Dec 15 b (owner records: backups 1, safe writes 3, the records' lock 3,
+                                         # NOT READY posting 2, strict library reads 2)
 
 
 def chosen(tier, only=None, frozen=False):
