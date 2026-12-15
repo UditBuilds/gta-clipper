@@ -103,16 +103,23 @@ def holder(lock=None, alive=process_created):
 
 
 def create(path, data=b""):
-    """Make path with data in it, or return False when it is there already: one step that only one process can do."""
+    """Make path with data in it, or return False when it is there already: one step that only one process can do. When the
+    data can't be written the file is taken away again and the error goes on (review of PR 64, #6: an empty lock stayed,
+    and looked like another job starting)."""
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0))
     except (FileExistsError, PermissionError):           # (PermissionError: Windows, while it is being deleted)
         return False
     try:
-        os.write(fd, data)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+        try:
+            if os.write(fd, data) != len(data):
+                raise OSError(f"{path} could not be written whole")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except BaseException:                                # Ctrl+C too
+        remove(path)
+        raise
     return True
 
 
@@ -138,18 +145,28 @@ def remove(path, tries=40):
     return False
 
 
+def remove_stale(path, was, tries=40):
+    """remove(path), but only while it still holds the bytes `was` and is stale: a whole lock (its job was found gone), or
+    one that can't be read and is older than WRITING_S. Looked at again before every try (review of PR 64, #6): by the
+    time Windows lets it be deleted, or when `was` is as empty as a lock being made right now, it may be another job's."""
+    for _ in range(tries):
+        data, age = seen(path)
+        if data != was or not (readable(data) or age > WRITING_S):
+            return
+        if remove(path, tries=1):
+            return
+
+
 def clear_stale(lock, was):
     """Delete the stale lock that held the bytes `was`. Only one process at a time may (a marker file beside it, made in
     one step), and only while the lock still holds them: a job that found the same stale lock a moment later must not
     delete the lock the first one has taken since."""
     marker = Path(f"{lock}.stale")
     if not create(marker):
-        if seen(marker)[1] > WRITING_S:                  # its process stopped in the middle of this
-            remove(marker)
+        remove_stale(marker, b"")                        # (an old one: its process stopped in the middle of this)
         return
     try:
-        if seen(lock)[0] == was:
-            remove(lock)
+        remove_stale(lock, was)
     finally:
         remove(marker)
 
