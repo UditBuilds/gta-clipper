@@ -3061,6 +3061,37 @@ def dec15c_a_render_that_doesnt_finish_leaves_a_folder_that_says_not_ready():
         got, seen)
 
 
+@check
+def dec15c_the_not_ready_note_goes_even_while_it_is_being_read():
+    """Review #8: the verdict deleted NOT READY.txt in one try, so a note that was open in that moment (Windows can't delete
+    it then) ended a READY run in a PermissionError. It is tried for up to a second (heavy.remove); when it still can't go
+    the run is READY with a WARNING that says to delete it, as bank.py posted refuses the folder while it is there"""
+    import heavy
+    import threading
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        out = gameplay_run(t)["out"]
+        note, log = out / "NOT READY.txt", json.loads((out / "log.json").read_text(encoding="utf-8"))
+        make_short.start_render(out)
+        reader = open(note, "rb")
+        timer = threading.Timer(0.2, reader.close)
+        timer.start()
+        try:
+            gone = make_short.write_verdict(out, dict(log), [])
+        except OSError as e:
+            gone = f"{type(e).__name__}"
+        timer.join()
+        after = note.exists(), json.loads((out / "log.json").read_text(encoding="utf-8"))["ready"]
+        real, heavy.remove = heavy.remove, lambda path, tries=40: False if Path(path).name == note.name else real(path, tries)
+        try:
+            stuck = gameplay_run(t)
+        finally:
+            heavy.remove = real
+        left = note.exists()
+    warned = [x for x in stuck["lines"] if "WARNING" in x and "NOT READY.txt" in x and "delete it" in x]
+    return gone is True and after == (False, True) and stuck["ready"] and left and len(warned) == 1, (gone, after, left, warned)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

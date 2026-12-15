@@ -1234,15 +1234,16 @@ def start_render(out):
 def write_verdict(out, run_log, not_ready):
     """Whether the Short in this folder is READY, where bank.py posted and the owner see it (Dec 15, Gemini #4: a NOT READY
     render left short.mp4 and upload.txt with nothing that said so, and it could be marked posted): log.json's "ready" and
-    "not_ready", and NOT READY.txt with the reasons (there since start_render), gone when it is READY."""
+    "not_ready", and NOT READY.txt with the reasons (there since start_render), gone when it is READY. False when the note
+    couldn't be taken away (open in another program for longer than heavy.remove tries), else True."""
+    import heavy
     import index
     run_log["ready"], run_log["not_ready"] = not not_ready, list(not_ready)
     note = Path(out) / NOT_READY_FILE
     if not_ready:
         write_note(out, not_ready)
     index.write_text(Path(out) / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
-    if not not_ready:
-        note.unlink(missing_ok=True)
+    return bool(not_ready) or heavy.remove(note)
 
 
 def review_folder(path, review_root=REVIEW_ROOT):
@@ -1451,7 +1452,9 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         except heavy.Busy as e:
             ready = False
             not_ready.append(f"the pictures and the footage it used could not be written down: {e}")
-    write_verdict(out, run_log, not_ready)
+    if not write_verdict(out, run_log, not_ready):
+        log(f"WARNING: {out / NOT_READY_FILE} is out of date and couldn't be deleted (is it open?): delete it yourself, or "
+            "bank.py posted refuses this Short")
     if review:
         numbers = opening_numbers(out / "short.mp4" if measure else out / "-", run_log,
                                   payoff.get("file"), payoff.get("at_s"), root)

@@ -3257,6 +3257,54 @@ def dec15c_posting_a_moment_with_two_shorts_says_all_it_locked():
             and any(s.startswith("Already recorded") and "its 2 span(s)" in s for s in said)), (first, again, used, said)
 
 
+@check
+def dec15c_a_damaged_log_or_a_not_ready_note_is_never_passed_over():
+    """Review #8: bank.py posted read a folder's log.json loosely: one that couldn't be read said nothing about READY and then
+    "it is not a finished Short's folder"; and a NOT READY.txt left in the folder was never looked at. A log.json that is
+    there and can't be read is a BankError that names it, with --posted-anyway too (what the Short showed isn't known); a
+    folder with NOT READY.txt in it is not ready, whatever its log.json says, and --posted-anyway still locks it. A /launch
+    Short (its run's render.json says what it showed, its log.json was never asked) is posted as before"""
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        good = json.dumps({"title": "A Short", "ready": True, "not_ready": [], "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 10.0, "seconds": 2.0}]})
+        got, said = {}, []
+        state = lambda: (Path(kw["posted_file"]).read_bytes(), (shorts / footage_short.USED_FOOTAGE).read_bytes()
+                         if (shorts / footage_short.USED_FOOTAGE).exists() else None)
+        for case, log, note in (("cut short", good[:60], False), ("a list", "[1, 2]", False), ("a note", good, True),
+                                ("a note, no log", None, True), ("ready", good, False)):
+            folder = shorts / f"2026-12-15-{case.replace(' ', '-').replace(',', '')}"
+            folder.mkdir(parents=True)
+            if log is not None:
+                (folder / "log.json").write_text(log, encoding="utf-8")
+            if note:
+                (folder / "NOT READY.txt").write_text("NOT READY: don't upload short.mp4. Why:\n\n- UNFINISHED\n", encoding="utf-8")
+            for anyway in (False, True):
+                before = state()
+                try:
+                    bank.mark_posted(str(folder), f"{case} {anyway}", kind="discovery", anyway=anyway, **dict(kw, log=said.append))
+                    got[case, anyway] = "posted"
+                except bank.BankError as e:
+                    got[case, anyway] = str(e) if state() == before else f"changed something: {e}"
+                except Exception as e:                   # (a traceback, for the owner)
+                    got[case, anyway] = f"{type(e).__name__}: {e}"
+        run = shorts / "launch-2026-11-20"
+        (run / "1-a-clip").mkdir(parents=True)
+        (run / "1-a-clip" / "log.json").write_text(good[:60], encoding="utf-8")
+        (run / "render.json").write_text(json.dumps({"shorts": [{"short": 1, "folder": str(run / "1-a-clip"), "title": "A clip",
+                                                                 "shown": [["rec_b", 4.0, 9.0]]}]}), encoding="utf-8")
+        bank.mark_posted(str(run / "1-a-clip"), "a /launch clip", kind="crash", **kw)
+        used = {e["name"]: e["status"] for e in footage_short.load_used(shorts)["shorts"]}
+    damaged = [got[c, a] for c in ("cut short", "a list") for a in (False, True)]
+    return (all("log.json" in d and "nothing was" in d and "not a finished Short" not in d for d in damaged)
+            and "can't be read" in got["cut short", False] and got["ready", False] == "posted"
+            and all("NOT READY" in got[c, False] and "--posted-anyway" in got[c, False] for c in ("a note", "a note, no log"))
+            and got["a note", True] == "posted" and "not a finished Short's folder" in got["a note, no log", True]
+            and any(s.startswith("WARNING") and "NOT READY.txt" in s for s in said)
+            and used == {"2026-12-15-a-note@shorts": "posted", "2026-12-15-ready@shorts": "posted",
+                         "1-a-clip@launch-2026-11-20": "posted"}), (got, used)
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

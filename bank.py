@@ -1514,7 +1514,7 @@ def narrated_entry(folder, root=None):
     guess. None when the folder has no such log (Nov 28: the robbery Short could not be marked posted)."""
     import make_short                   # imports what this module does; not at the top
     root = Path(root or make_short.GTA_ROOT)
-    log_ = index.read_json(Path(folder) / "log.json") or {}
+    log_ = short_log(folder) or {}
     shown, unknown = [], []
     gameplay = lambda name: (Path(name).suffix.lower() in VIDEO_SUFFIXES and not name.replace("\\", "/").lower()
                              .startswith("rockstar/") and "/rockstar/" not in name.replace("\\", "/").lower())
@@ -1549,13 +1549,35 @@ def narrated_entry(folder, root=None):
 VIDEO_SUFFIXES = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")      # explainer.VIDEO_EXTS
 
 
-def not_ready_reasons(folder):
-    """Why a make_short.py Short's own checks say it isn't READY (its log.json, Dec 15), or []. A log from before Dec 15
-    says nothing about it, and a meme's folder has a meme.json only when every check passed."""
-    log_ = index.read_json(Path(folder) / "log.json")
-    if not isinstance(log_, dict) or log_.get("ready") is not False:
-        return []
-    return [str(why) for why in log_.get("not_ready") or []] or ["its log.json doesn't say why"]
+def short_log(folder):
+    """A narrated Short's own log.json, or None when the folder has none. One that is there and can't be read is a BankError
+    (review of PR 64, #8): what the Short showed and whether it is READY aren't known then, and nothing is guessed."""
+    path = Path(folder) / "log.json"
+    if not path.is_file():
+        return None
+    say = ("nothing was locked or added: what this Short showed isn't known. Close what has the file open, or put back a "
+           "good copy, and try again")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise BankError(f"{path} can't be read ({type(e).__name__}: {e}); {say}") from None
+    if not isinstance(data, dict):
+        raise BankError(f"{path} isn't a Short's log; {say}")
+    return data
+
+
+def not_ready_reasons(folder, strict=True):
+    """Why a make_short.py Short isn't READY, or []: what its own checks said (log.json's "ready", Dec 15), and a NOT
+    READY.txt in the folder whatever the log says (its last render stopped, or didn't pass). A log from before Dec 15
+    says nothing about it, and a meme's folder has a meme.json only when every check passed. strict: a log.json that is
+    there and can't be read is a BankError; not for a /launch Short, whose run's render.json says what it showed."""
+    import make_short
+    log_ = short_log(folder) if strict else index.read_json(Path(folder) / "log.json")
+    if isinstance(log_, dict) and log_.get("ready") is False:
+        return [str(why) for why in log_.get("not_ready") or []] or ["its log.json doesn't say why"]
+    if (Path(folder) / make_short.NOT_READY_FILE).is_file():
+        return [f"{make_short.NOT_READY_FILE} is in it: its last render stopped, or didn't pass its checks (the file says why)"]
+    return []
 
 
 def saved_clip_place(data, rec, root=None):
@@ -1668,15 +1690,15 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         if (folder / "NOT-POSTABLE.txt").exists():      # GR#12 (Nov 30): a review render is never posted
             raise BankError(f"{folder} is a review render (NOT-POSTABLE.txt): made only to be compared, never uploaded, so "
                             "nothing is locked or added. Post the Short you uploaded (its own folder in C:\\AI\\gta\\shorts)")
-        why = not_ready_reasons(folder)
+        log_ = index.read_json(folder.parent / launch.RENDER_LOG) or {}
+        e = next((x for x in log_.get("shorts", []) if x.get("folder") and Path(x["folder"]).name == folder.name), None)
+        why = not_ready_reasons(folder, strict=e is None)
         if why and not anyway:
             raise BankError(f"{folder} is NOT READY by its own checks, so nothing was locked or added:\n  - "
                             + "\n  - ".join(why) + "\nIf this Short really is on YouTube, run the same command again with "
                             "--posted-anyway: its footage is locked then")
         if why:
             log("WARNING: posted although its checks said NOT READY: " + "; ".join(why))
-        log_ = index.read_json(folder.parent / launch.RENDER_LOG) or {}
-        e = next((x for x in log_.get("shorts", []) if x.get("folder") and Path(x["folder"]).name == folder.name), None)
         if e is None:
             e = narrated_entry(folder, root) or meme_entry(folder, root)
         if e is None or not e.get("shown"):

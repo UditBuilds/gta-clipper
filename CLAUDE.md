@@ -37,8 +37,8 @@ how to test, and what not to touch.
    `cut_pack.py --script script.json` puts a cut's frames, HUD, words and labels in one folder (docs/cut-pack.md).
 4. The owner watches every Short and uploads it, then locks its footage:
    `.\.venv\Scripts\python.exe bank.py posted ID --name "what it was"` (or `bank.py rejected ID`). ID is a moment's id or
-   the Short's folder. A folder whose checks said NOT READY (`NOT READY.txt` in it, `"ready": false` in its log.json) is
-   refused; `--posted-anyway` locks it when it really is on YouTube.
+   the Short's folder. A folder whose checks said NOT READY, or whose last render stopped (`NOT READY.txt` in it,
+   `"ready": false` in its log.json), is refused; `--posted-anyway` locks it when it really is on YouTube.
 
 The owner's data commands (`import_ps5.py`, `meme_short.py marked`, `bank.py build`, `bank.py posted` / `rejected`) run
 on real data only when the owner says so. Never change, move or delete a recording, or anything in `C:\AI\gta\marked`,
