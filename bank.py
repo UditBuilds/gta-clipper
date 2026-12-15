@@ -15,7 +15,8 @@
   .venv\\Scripts\\python.exe bank.py migrate               once: give every entry of _used_footage.json a status
 
 ID is the moment's id on the page (1119-135610-0469: the day, the recording's time, the second it starts). posted also
-takes a finished Short's folder. Nothing here uploads, moves or deletes anything.
+takes a finished Short's folder; one whose checks said NOT READY only with --posted-anyway. Nothing here uploads, moves
+or deletes anything.
 
 Saved clips (Dec 13, saved_clips.py): build also indexes the saved clips in C:\\AI\\gta\\marked that are their own
 footage (part of no recording, by the times in the file names), 15 s or more, under their own names; a clip that is a
@@ -1502,6 +1503,15 @@ def narrated_entry(folder, root=None):
 VIDEO_SUFFIXES = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")      # explainer.VIDEO_EXTS
 
 
+def not_ready_reasons(folder):
+    """Why a make_short.py Short's own checks say it isn't READY (its log.json, Dec 15), or []. A log from before Dec 15
+    says nothing about it, and a meme's folder has a meme.json only when every check passed."""
+    log_ = index.read_json(Path(folder) / "log.json")
+    if not isinstance(log_, dict) or log_.get("ready") is not False:
+        return []
+    return [str(why) for why in log_.get("not_ready") or []] or ["its log.json doesn't say why"]
+
+
 def saved_clip_place(data, rec, root=None):
     """make_short.footage_place of the saved clip a meme was cut from (Dec 13), or None when it wasn't cut from one: the
     file it was rendered from (meme.json's "source") when that is directly in root's marked folder, else (no source
@@ -1571,13 +1581,14 @@ def own_entry(shorts_dir, folder):
 
 @holds_records("bank.py posted")
 def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shorts_dir=None, bank_dir=None,
-                posted_file=None, log=log_line, root=None):
+                posted_file=None, log=log_line, root=None, anyway=False):
     """The owner posted a Short of this moment (a bank id, or a finished Short's folder): its footage is locked
     (_used_footage.json, status "posted") and its topic is added to posted_topics.json, as the M24 entry was by hand.
     By id: when /launch made a Short of the moment, all that Short showed is locked (a Short shows more than the moment:
     up to 35 s), else the moment's own seconds. By folder: a /launch Short's render.json spans, or the log.json of a
     make_short / footage_short Short (narrated_entry; its --type must be given). Both files are copied to bank\\backups
-    first; nothing already in them changes."""
+    first; nothing already in them changes. A folder whose own checks said NOT READY is refused (Dec 15, Gemini #4) unless
+    anyway (--posted-anyway): footage that really went public must always be lockable."""
     shorts_dir, bank_dir = Path(shorts_dir or launch.SHORTS_DIR), Path(bank_dir or BANK)
     posted_file = Path(posted_file or launch.POSTED_FILE)
     replace = False
@@ -1597,6 +1608,13 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         if (folder / "NOT-POSTABLE.txt").exists():      # GR#12 (Nov 30): a review render is never posted
             raise BankError(f"{folder} is a review render (NOT-POSTABLE.txt): made only to be compared, never uploaded, so "
                             "nothing is locked or added. Post the Short you uploaded (its own folder in C:\\AI\\gta\\shorts)")
+        why = not_ready_reasons(folder)
+        if why and not anyway:
+            raise BankError(f"{folder} is NOT READY by its own checks, so nothing was locked or added:\n  - "
+                            + "\n  - ".join(why) + "\nIf this Short really is on YouTube, run the same command again with "
+                            "--posted-anyway: its footage is locked then")
+        if why:
+            log("WARNING: posted although its checks said NOT READY: " + "; ".join(why))
         log_ = index.read_json(folder.parent / launch.RENDER_LOG) or {}
         e = next((x for x in log_.get("shorts", []) if x.get("folder") and Path(x["folder"]).name == folder.name), None)
         if e is None:
@@ -1896,6 +1914,8 @@ def main():
     p.add_argument("--words", nargs="+", help="words that name it, for spotting repeats (default: from its label)")
     p.add_argument("--on", help="the day it went up, YYYY-MM-DD (default today)")
     p.add_argument("--url", help="its YouTube address")
+    p.add_argument("--posted-anyway", action="store_true",
+                   help="lock it although its folder says NOT READY: only for a Short that really is on YouTube")
     r = sub.add_parser("rejected", help="never offer this moment again")
     r.add_argument("what", help="the moment's id on the page")
     r.add_argument("--why", help="a few words")
@@ -1932,7 +1952,7 @@ def main():
         elif args.do == "page":
             page_command()
         elif args.do == "posted":
-            mark_posted(args.what, args.name, args.type, args.words, args.on, args.url)
+            mark_posted(args.what, args.name, args.type, args.words, args.on, args.url, anyway=args.posted_anyway)
         elif args.do == "rejected":
             mark_rejected(args.what, args.why)
         else:

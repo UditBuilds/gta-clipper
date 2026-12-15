@@ -2786,6 +2786,49 @@ def dec15_every_record_is_read_and_written_with_the_records_held_and_the_mining_
 
 
 @check
+def dec15_a_short_whose_checks_said_not_ready_is_only_marked_posted_anyway():
+    """Gemini #4: `bank.py posted <folder>` took a Short whose own checks had said NOT READY. Its log.json says so now
+    ("ready": false): posting it is refused with the reasons and nothing is written; --posted-anyway locks its footage as
+    any other's (what really went public must be lockable), with a warning. A READY one, and a log from before Dec 15 that
+    says nothing about it, are posted as before"""
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        said, got = [], {}
+        kw["log"] = said.append
+        for n, (case, extra) in enumerate((("not ready", {"ready": False, "not_ready": ["it is 70 s long", "a cutscene is in it"]}),
+                                           ("ready", {"ready": True, "not_ready": []}), ("old log", {}))):
+            folder = shorts / f"2026-12-15-{case.replace(' ', '-')}"
+            folder.mkdir(parents=True)
+            (folder / "log.json").write_text(json.dumps({"title": f"A {case} Short", **extra, "visuals": [
+                {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 10.0 * n, "seconds": 2.0}]}),
+                encoding="utf-8")
+            topics = Path(kw["posted_file"]).read_bytes()
+            try:
+                bank.mark_posted(str(folder), kind="discovery", **kw)
+                got[case] = "posted"
+            except bank.BankError as e:
+                got[case] = str(e)
+                got["untouched"] = (Path(kw["posted_file"]).read_bytes() == topics
+                                    and not (shorts / footage_short.USED_FOOTAGE).exists())
+        bank.mark_posted(str(shorts / "2026-12-15-not-ready"), kind="discovery", anyway=True, **kw)
+        used = {e["name"]: (e["status"], e["spans"]) for e in footage_short.load_used(shorts)["shorts"]}
+    sent = []
+    keep = bank.mark_posted, bank.fastff.use, sys.argv
+    bank.mark_posted, bank.fastff.use = lambda *a, **k: sent.append((a[0], k.get("anyway"))), lambda: None
+    try:
+        for flag in ([], ["--posted-anyway"]):
+            sys.argv = ["bank.py", "posted", "X", *flag]
+            bank.main()
+    finally:
+        bank.mark_posted, bank.fastff.use, sys.argv = keep
+    warned = [s for s in said if s.startswith("WARNING") and "a cutscene is in it" in s]
+    return ("it is 70 s long" in got["not ready"] and "a cutscene is in it" in got["not ready"]
+            and "--posted-anyway" in got["not ready"] and got["untouched"] and got["ready"] == got["old log"] == "posted"
+            and used.get("2026-12-15-not-ready@shorts") == ("posted", [["rec_a", 0.0, 2.0]]) and len(used) == 3
+            and len(warned) == 1 and sent == [("X", False), ("X", True)]), (got, used, warned, sent)
+
+
+@check
 def dec15_a_command_waits_for_the_records_then_says_who_has_them_and_changes_nothing():
     """Known #9: while another program writes the records, bank.py posted waits (and says for whom); when that one is done
     it goes on; when it still isn't after RECORDS_WAIT_S it stops with the program's name and its process, and nothing is

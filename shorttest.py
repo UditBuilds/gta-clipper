@@ -1224,6 +1224,42 @@ def the_next_short_avoids_the_last_ones_pictures():
 
 
 @check
+def dec15_a_shorts_folder_says_whether_it_is_ready():
+    """Gemini #4 (Dec 15): a NOT READY render left short.mp4 and upload.txt in its folder with nothing that said so. Now
+    log.json has "ready" and "not_ready" (every reason the last line names), and NOT READY.txt has the reasons too; a
+    later render of the same folder that is READY says so and takes NOT READY.txt away; what else is in log.json stays. A
+    run that stops in the middle of its checks leaves a log that says not ready, never one that says nothing"""
+    read = lambda run: json.loads((run["out"] / "log.json").read_text(encoding="utf-8"))
+    cutscene = [("driving", 0.0, 11.0), ("cutscene", 11.0, 20.0)]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        bad = gameplay_run(t, segments=cutscene, pacing={"length_s": 70.0, "length_ok": False})
+        log_bad, note = read(bad), bad["out"] / "NOT READY.txt"
+        text = note.read_text(encoding="utf-8") if note.is_file() else ""
+        good = gameplay_run(t)
+        log_good, gone = read(good), not note.exists()
+        real = make_short.gameplay_checks
+
+        def stops(*a, **k):
+            raise KeyboardInterrupt
+        make_short.gameplay_checks = stops
+        try:
+            gameplay_run(t)
+            stopped = "went on"
+        except KeyboardInterrupt:
+            stopped = json.loads((good["out"] / "log.json").read_text(encoding="utf-8"))
+        finally:
+            make_short.gameplay_checks = real
+    why = log_bad.get("not_ready") or []
+    return (bad["ready"] is False and log_bad.get("ready") is False and len(why) >= 2 and "70.0 s" in why[0]
+            and any("not clean" in w for w in why) and all(w in text for w in why) and all(w in bad["why"] for w in why)
+            and good["ready"] and log_good.get("ready") is True and log_good.get("not_ready") == [] and gone
+            and bool(log_good["visuals"]) and "payoff_first" in log_good and stopped != "went on"
+            and stopped.get("ready") is False and "did not finish" in " ".join(stopped.get("not_ready") or [])), (
+        why, text[:300], gone, stopped if isinstance(stopped, str) else stopped.get("not_ready"))
+
+
+@check
 def dec15_make_short_holds_the_records_once_and_is_not_ready_when_it_cant_write_them():
     """Known #9 (Dec 15): a READY Short's pictures and footage are written down with the records held (heavy.records, one
     hold for both, the lock bank.py posted takes). When another program keeps them for longer than the wait, the Short is NOT
@@ -2704,7 +2740,8 @@ def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in()
     """Dec 1 (the owner): explainer.py swapped the new short.mp4 in and then wrote log.json, and make_short.py wrote
     log.json again after the render (its payoff_first note), so a re-render stopped in between left a new short.mp4 with
     a log.json that wasn't its own (or not finished). make_short now hands its note to explainer.render (amend_log),
-    which writes log.json once, before short.mp4 is swapped in; make_short doesn't write log.json after the render"""
+    which writes log.json once, before short.mp4 is swapped in. Since Dec 15 (Gemini #4) that log is whole and says not
+    ready; make_short writes it once more when the checks are done, and only "ready" and "not_ready" may differ then"""
     import types
     import index
     order, writes = [], []
@@ -2726,7 +2763,7 @@ def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in()
     real_write, real_module = index.write_text, sys.modules.get("explainer")
 
     def spy(path, text, *a, **kw):
-        writes.append((Path(path).name, list(order)))
+        writes.append((Path(path).name, list(order), text))
         return real_write(path, text, *a, **kw)
     sys.modules["explainer"], index.write_text = fake, spy
     try:
@@ -2741,10 +2778,13 @@ def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in()
             sys.modules.pop("explainer", None)
         else:
             sys.modules["explainer"] = real_module
-    after_swap = [name for name, done in writes if name == "log.json" and "short.mp4" in done]
-    return (run["ready"] and order == ["log.json", "short.mp4"] and not after_swap
+    before_swap = [json.loads(text) for name, done, text in writes if name == "log.json" and "short.mp4" not in done]
+    after_swap = [json.loads(text) for name, done, text in writes if name == "log.json" and "short.mp4" in done]
+    verdict = [(x.pop("ready", None), x.pop("not_ready", None)) for x in before_swap + after_swap]
+    return (run["ready"] and order == ["log.json", "short.mp4"] and len(before_swap) == 1 and after_swap == before_swap
+            and verdict[0][0] is False and verdict[0][1] and verdict[1] == (True, [])
             and (note or {}).get("used") is True and (note or {}).get("line") == 6), (run["error"], run["why"], order,
-                                                                                      writes, note)
+                                                                                      verdict, note)
 
 
 @check

@@ -1208,6 +1208,25 @@ wrote only temporary files (deleted when it ended) and heavy.py's lock.
 """
 
 
+NOT_READY_FILE = "NOT READY.txt"          # beside a short.mp4 that isn't to be uploaded, with the reasons
+UNFINISHED = "the checks after the render did not finish: make it again"
+
+
+def write_verdict(out, run_log, not_ready):
+    """Whether the Short in this folder is READY, where bank.py posted and the owner see it (Dec 15, Gemini #4: a NOT READY
+    render left short.mp4 and upload.txt with nothing that said so, and it could be marked posted): log.json's "ready" and
+    "not_ready", and NOT READY.txt with the reasons, gone again when a later render of the folder is READY."""
+    import index
+    run_log["ready"], run_log["not_ready"] = not not_ready, list(not_ready)
+    note = Path(out) / NOT_READY_FILE
+    if not_ready:
+        index.write_text(note, "NOT READY: don't upload short.mp4. Why:\n\n" + "".join(f"- {why}\n" for why in not_ready)
+                         + "\nFix it and make the Short again: this file goes away when it is READY.\n")
+    index.write_text(Path(out) / "log.json", json.dumps(run_log, indent=2, ensure_ascii=False))
+    if not not_ready:
+        note.unlink(missing_ok=True)
+
+
 def review_folder(path, review_root=REVIEW_ROOT):
     """The folder a review render goes to: it must be inside C:\\AI\\gta\\review (review_root), so a review render can
     never write a Short where real ones go. ShortError otherwise."""
@@ -1329,6 +1348,9 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         if result["approved"]:                # the owner's approved seconds (Dec 1), in the one log.json
             run_log["approved"] = [{**{k: x[k] for k in APPROVED_KEYS}, "labels": list(APPROVED_LABELS)}
                                    for x in result["approved"]]
+        # Not ready until every check below has passed (Dec 15): a run that stops in between leaves no Short that looks
+        # ready (write_verdict writes what the checks said)
+        run_log["ready"], run_log["not_ready"] = False, [UNFINISHED]
         return run_log
 
     import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
@@ -1409,6 +1431,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         except heavy.Busy as e:
             ready = False
             not_ready.append(f"the pictures and the footage it used could not be written down: {e}")
+    write_verdict(out, run_log, not_ready)
     if review:
         numbers = opening_numbers(out / "short.mp4" if measure else out / "-", run_log,
                                   payoff.get("file"), payoff.get("at_s"), root)
