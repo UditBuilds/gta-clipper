@@ -86,7 +86,7 @@ is weak evidence: 14 rated clips from 2 videos. Details in [eval/BASELINE.md, v8
 which is why the pipeline changed (below).
 
 **4. Tests:** 859 checks in the full run (about 12 min on the laptop; 866 with `--frozen`, which adds the suite that
-checks only the frozen /launch), 784 in the quick run, and 773 on GitHub's
+checks only the frozen /launch), 797 in the quick run, and 786 on GitHub's
 Windows machines for every pull request. Before the ffmpeg fix below, 522 checks took 75.5 min.
 
 ## How it got here
