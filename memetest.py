@@ -2649,6 +2649,45 @@ def an_event_renders_end_to_end_with_what_it_showed():
             and data["shown"] == meme_short.shown_spans(s) and held), (m, data.get("shown"), locks)
 
 
+@check
+def dec15c_the_finder_reads_only_registered_indexes_and_stops_on_a_damaged_one():
+    """Review #3: meme_short.py find took every "Grand Theft Auto VI_*" folder of the library that had an index.json: also the
+    index of a layout that failed its HUD check, left by a build that was stopped (library.json doesn't name it), and a
+    damaged one ended in a traceback. It reads the recordings library.json names, as every other reader does: a damaged
+    index of one of those, or a damaged library.json, is an index.StateError (a plain ERROR, exit 2); one nobody
+    registered, whole or damaged, is not read; no library is no recordings"""
+    good, tried, broken = (f"Grand Theft Auto VI_2026120{n}120000" for n in (1, 2, 3))
+    old, got = "GTA_20261119120000", {}
+    tmp = Path(mkdtemp())
+    for stem in (good, tried, old):
+        (tmp / stem).mkdir()
+        (tmp / stem / "index.json").write_text(json.dumps({"video": {"stem": stem, "path": str(tmp / f"{stem}.webm")}}),
+                                               encoding="utf-8")
+    (tmp / broken).mkdir()
+    (tmp / broken / "index.json").write_bytes(b'{"video": {"stem"')
+    entry = lambda s: {"video": str(tmp / f"{s}.webm"), "index": str(Path(s) / "index.json"), "duration_s": 60.0}
+    real, index.LIBRARY = index.LIBRARY, tmp
+
+    def found(case):
+        try:
+            got[case] = sorted(meme_short.gta6_indexes())
+        except index.StateError as e:
+            got[case] = "stopped" if "can't be read" in str(e) else str(e)
+        except Exception as e:
+            got[case] = type(e).__name__
+    try:
+        found("no library")
+        for case, stems in (("two registered", (good, old)), ("a damaged one registered", (good, broken))):
+            (tmp / "library.json").write_text(json.dumps({"videos": {s: entry(s) for s in stems}}), encoding="utf-8")
+            found(case)
+        (tmp / "library.json").write_bytes(b'{"videos": {"Grand')
+        found("a damaged library")
+    finally:
+        index.LIBRARY = real
+    return got == {"no library": [], "two registered": [good], "a damaged one registered": "stopped",
+                   "a damaged library": "stopped"}, got
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

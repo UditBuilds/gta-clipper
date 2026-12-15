@@ -1391,6 +1391,37 @@ def dec15_two_jobs_that_start_at_once_cant_both_take_the_heavy_lock():
     return all(v is True for v in got.values()), got
 
 
+@check
+def dec15c_review_only_says_a_damaged_index_is_damaged():
+    """Review #3: index.py --review-only read a damaged index.json as none and said to index the recording first (hours of
+    work for a file that a copy would put back). It says the file can't be read now, and leaves it and the old review.html
+    as they are; a recording with no index.json is still told to be indexed first, and a good one gets its page"""
+    got, keep = {}, (index.fastff.use, index.write_review, sys.argv)
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Path(tmp)
+        for stem, data in (("good", b'{"video": {}}'), ("damaged", b'{"video": {"st')):
+            (lib / stem).mkdir()
+            (lib / stem / "index.json").write_bytes(data)
+            (lib / stem / "review.html").write_bytes(b"the old page")
+        index.fastff.use = lambda *a, **k: None
+        index.write_review = lambda idx, out: Path(out).write_bytes(b"a new page")
+        try:
+            for stem in ("good", "damaged", "none"):
+                sys.argv = ["index.py", str(lib / f"{stem}.webm"), "--review-only", "--library", str(lib)]
+                try:
+                    index.main()
+                    got[stem] = "made"
+                except SystemExit as e:
+                    got[stem] = str(e.code)
+        finally:
+            index.fastff.use, index.write_review, sys.argv = keep
+        pages = {s: (lib / s / "review.html").read_bytes() for s in ("good", "damaged")}
+        same = (lib / "damaged" / "index.json").read_bytes() == b'{"video": {"st'
+    return (got["good"] == "made" and "can't be read" in got["damaged"] and "index it first" not in got["damaged"]
+            and "index it first" in got["none"] and same
+            and pages == {"good": b"a new page", "damaged": b"the old page"}), (got, pages)
+
+
 def main():
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         print("ERROR: ffmpeg/ffprobe not found on PATH")

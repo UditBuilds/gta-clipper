@@ -1027,7 +1027,7 @@ def main():
             print(f"\n=== {n}/{len(videos)}: {video.name} ===", flush=True)
         try:
             if args.review_only:
-                index = read_json(args.library / video.stem / "index.json")
+                index = read_index(args.library / video.stem / "index.json")      # (a damaged one: StateError)
                 if index is None:
                     raise IndexError_(f"no index.json for {video.name} in {args.library}: index it first")
                 write_review(index, args.library / video.stem / "review.html")

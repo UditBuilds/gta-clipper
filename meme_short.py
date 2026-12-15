@@ -1568,15 +1568,19 @@ def lock_inputs(used=None, never=None, root=None, lib=None):
     return saved_clips.lock_view(used, root, files=files), saved_clips.never_view(never, root, files=files)
 
 
-def gta6_indexes():
-    """{stem: index} of every GTA 6 index in the library, but a saved clip's own index once it is a cut of a recording
-    (saved_clips.stale_own_index, Dec 14): the recording's index has those moments."""
+def gta6_indexes(lib=None):
+    """{stem: index} of every GTA 6 recording library.json names (default index.LIBRARY's), but a saved clip's own index once
+    it is a cut of a recording (saved_clips.stale_own_index, Dec 14): the recording's index has those moments. An index
+    no entry names is one a stopped build left while it tried a layout (review of PR 64, #3): not read. A library.json,
+    or an index it names, that can't be read is an index.StateError."""
     import saved_clips
-    out = {}
-    for p in sorted(index.LIBRARY.glob("Grand Theft Auto VI_*/index.json")):
-        idx = json.loads(p.read_text(encoding="utf-8"))
-        if not saved_clips.stale_own_index((idx.get("video") or {}).get("path", "")):
-            out[p.parent.name] = idx
+    lib, out = Path(lib or index.LIBRARY), {}
+    for stem, entry in sorted((index.read_library(lib).get("videos") or {}).items()):
+        if not stem.startswith("Grand Theft Auto VI_"):
+            continue
+        idx = index.read_index(lib / str((entry or {}).get("index") or f"{stem}/index.json"))
+        if idx is not None and not saved_clips.stale_own_index((idx.get("video") or {}).get("path", "")):
+            out[stem] = idx
     return out
 
 
