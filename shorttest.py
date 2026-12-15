@@ -1841,18 +1841,8 @@ def gr10_log_json_opening_json_and_the_compare_are_never_left_half_written():
     footage) and wrote opening.json and the --compare text in place, so a write that broke off left half a file. Each is
     now written whole beside it and swapped in. R2#10 (Nov 30): this check broke only writes to the final names, and the
     fix writes "<name>.tmp" first, so its break never happened and it couldn't fail. Now each write breaks half way
-    whatever name it goes to, and the earlier whole file must still be there: the render's own log.json, and the
-    opening.json and compare text of a whole run before"""
-    import pathlib
-    real_write = pathlib.Path.write_text
-    breaks = {"name": None}
-
-    def half(self, text, *args, **kwargs):
-        target = breaks["name"]
-        if target and self.name in (target, target + ".tmp") and (target != "log.json" or "payoff_first" in text):
-            real_write(self, text[:len(text) // 2], *args, **kwargs)
-            raise OSError("the disk is full")
-        return real_write(self, text, *args, **kwargs)
+    whatever name it goes to (testkit.half_written), and the earlier whole file must still be there: the render's own
+    log.json, and the opening.json and compare text of a whole run before"""
     errors, kept = {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
@@ -1863,16 +1853,14 @@ def gr10_log_json_opening_json_and_the_compare_are_never_left_half_written():
         run("whole")
         before = root / "x-before"
         before.mkdir(parents=True)
-        real_write(before / "log.json", json.dumps({"visuals": payoff_visuals()[1:], "word_times": WORDS}),
-                   encoding="utf-8")
+        (before / "log.json").write_text(json.dumps({"visuals": payoff_visuals()[1:], "word_times": WORDS}),
+                                         encoding="utf-8")
         make_short.compare_openings(before, root / "x-after", review_root=root)
         whole = {name: (root / name).read_text(encoding="utf-8") for name in ("x-after/opening.json",
                                                                               "x-opening-compare.txt")}
-        pathlib.Path.write_text = half
-        try:
-            for name, target in (("x-after/log.json", "log.json"), ("x-after/opening.json", "opening.json"),
-                                 ("x-opening-compare.txt", "x-opening-compare.txt")):
-                breaks["name"] = target
+        for name, target in (("x-after/log.json", "log.json"), ("x-after/opening.json", "opening.json"),
+                             ("x-opening-compare.txt", "x-opening-compare.txt")):
+            with testkit.half_written(target, lambda text: target != "log.json" or "payoff_first" in text):
                 try:
                     if target == "x-opening-compare.txt":
                         make_short.compare_openings(before, root / "x-after", review_root=root)
@@ -1881,17 +1869,14 @@ def gr10_log_json_opening_json_and_the_compare_are_never_left_half_written():
                     errors[name] = "no error"
                 except OSError as e:
                     errors[name] = str(e)
-                breaks["name"] = None
-                text = (root / name).read_text(encoding="utf-8")
-                if name in whole:
-                    kept[name] = text == whole[name]
-                else:                    # the render's own log.json, whole, without make_short's payoff_first
-                    try:
-                        kept[name] = "payoff_first" not in json.loads(text)
-                    except ValueError as e:
-                        kept[name] = f"half a file: {e}"
-        finally:
-            pathlib.Path.write_text = real_write
+            text = (root / name).read_text(encoding="utf-8")
+            if name in whole:
+                kept[name] = text == whole[name]
+            else:                        # the render's own log.json, whole, without make_short's payoff_first
+                try:
+                    kept[name] = "payoff_first" not in json.loads(text)
+                except ValueError as e:
+                    kept[name] = f"half a file: {e}"
     return (all(e == "the disk is full" for e in errors.values()) and len(errors) == 3
             and all(v is True for v in kept.values())), (errors, kept)
 

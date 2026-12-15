@@ -29,7 +29,6 @@ import argparse
 import base64
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -415,10 +414,8 @@ def read_json(path, what):
 
 def write_json(path, data):
     """Written to a temporary file first, so a run that is stopped half way never leaves a broken file."""
-    path = Path(path)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    import index                         # not at the top: the pictures need none of it
+    index.write_json(path, data)
 
 
 def clean_override(rel, fix):

@@ -11,6 +11,9 @@ A suite run on its own (python explainertest.py) runs every check, as it always 
 run_tests.py sets GTA_TEST_TIER to "quick" (the checks not tagged full) or "ci" (the quick ones that need nothing).
 """
 import os
+import pathlib
+import tempfile
+from contextlib import contextmanager
 
 TIERS = ("quick", "full", "ci")
 NEEDS = {"kokoro": "the Kokoro voice model (C:\\AI\\gta\\models\\kokoro)",
@@ -55,6 +58,37 @@ def runs_in(fn, name):
 def selected(checks):
     """The checks of this run's tier, in their own order."""
     return [fn for fn in checks if runs_in(fn, tier())]
+
+
+@contextmanager
+def half_written(name, when=lambda text: True):
+    """While this is on, writing the file called `name` breaks half way (OSError "the disk is full"), under its own name or
+    in any temp file beside it whose name has it in: Path.write_text, and the write of a tempfile.NamedTemporaryFile
+    (index.write_text's, Dec 15). when(text): only the writes of such a text. Yields the names the breaks went to, so a
+    check can see that one happened."""
+    real_write, real_temp, broke = pathlib.Path.write_text, tempfile.NamedTemporaryFile, []
+
+    def stop(write, where, text):
+        write(text[:len(text) // 2])
+        broke.append(where)
+        raise OSError("the disk is full")
+
+    def write_text(self, text, *args, **kwargs):
+        if name in self.name and when(text):
+            stop(lambda half: real_write(self, half, *args, **kwargs), self.name, text)
+        return real_write(self, text, *args, **kwargs)
+
+    def named_temp(*args, **kwargs):
+        f = real_temp(*args, **kwargs)
+        where, write = pathlib.Path(f.name).name, f.write
+        if name in where:
+            f.write = lambda text: stop(write, where, text) if when(text) else write(text)
+        return f
+    pathlib.Path.write_text, tempfile.NamedTemporaryFile = write_text, named_temp
+    try:
+        yield broke
+    finally:
+        pathlib.Path.write_text, tempfile.NamedTemporaryFile = real_write, real_temp
 
 
 def is_bool(x):

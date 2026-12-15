@@ -22,6 +22,7 @@ from pathlib import Path
 
 LOCK = Path(os.environ.get("GTA_HEAVY_LOCK", r"C:\AI\gta\_heavy_job.json"))
 ENV = "GTA_HEAVY_JOB"
+WRITING_S = 5.0          # a lock file that can't be read and is younger than this is being written by a job that starts now
 
 
 class Busy(Exception):
@@ -92,27 +93,86 @@ def holder(lock=None, alive=process_created):
     return data
 
 
-def acquire(what, lock=None, alive=process_created, pid=None, env=None):
+def create(path, data=b""):
+    """Make path with data in it, or return False when it is there already: one step that only one process can do."""
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0))
+    except (FileExistsError, PermissionError):           # (PermissionError: Windows, while it is being deleted)
+        return False
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return True
+
+
+def seen(lock):
+    """(bytes, seconds since it was written) of a lock file, or (None, 0) when there is none."""
+    try:
+        return Path(lock).read_bytes(), time.time() - Path(lock).stat().st_mtime
+    except FileNotFoundError:
+        return None, 0.0
+    except OSError:                                      # being written or deleted right now
+        return b"", 0.0
+
+
+def clear_stale(lock, was):
+    """Delete the stale lock that held the bytes `was`. Only one process at a time may (a marker file beside it, made in
+    one step), and only while the lock still holds them: a job that found the same stale lock a moment later must not
+    delete the lock the first one has taken since."""
+    marker = Path(f"{lock}.stale")
+    if not create(marker):
+        if seen(marker)[1] > WRITING_S:                  # its process stopped in the middle of this
+            marker.unlink(missing_ok=True)
+        return
+    try:
+        if seen(lock)[0] == was:
+            Path(lock).unlink(missing_ok=True)
+    except OSError:
+        pass
+    finally:
+        marker.unlink(missing_ok=True)
+
+
+def acquire(what, lock=None, alive=process_created, pid=None, env=None, tries=100, sleep=time.sleep):
     """Take the lock for `what`; returns the token, or None when this process (or its parent job) already holds it.
-    Raises Busy when another live job holds it."""
+    Raises Busy when another live job holds it. The lock file is made in one step that only one process can do (Dec 15,
+    Gemini #12: it looked first and wrote after, so two jobs starting at once both took it)."""
     lock, env = Path(lock or LOCK), os.environ if env is None else env
     pid = os.getpid() if pid is None else pid
-    held = holder(lock, alive)
-    if held:
-        if held["pid"] == pid or (held.get("token") and env.get(ENV) == held["token"]):
-            return None
-        raise Busy(f"another heavy job is running: {held.get('what', '?')} (process {held['pid']}, since "
-                   f"{held.get('started', '?')}). One heavy job at a time on this laptop: wait for it to finish, "
-                   f"then run this again. If that process is really gone, delete {lock}")
     token = secrets.token_hex(8)
     lock.parent.mkdir(parents=True, exist_ok=True)
-    tmp = lock.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"pid": pid, "what": what, "token": token,
-                               "started": datetime.now().isoformat(timespec="seconds"),
-                               "created": alive(pid) or time.time()}), encoding="utf-8")
-    os.replace(tmp, lock)
-    env[ENV] = token
-    return token
+    for _ in range(tries):
+        was, age = seen(lock)
+        held = holder(lock, alive)
+        if held:
+            if held["pid"] == pid or (held.get("token") and env.get(ENV) == held["token"]):
+                return None
+            raise Busy(f"another heavy job is running: {held.get('what', '?')} (process {held['pid']}, since "
+                       f"{held.get('started', '?')}). One heavy job at a time on this laptop: wait for it to finish, "
+                       f"then run this again. If that process is really gone, delete {lock}")
+        if was is None:
+            if create(lock, json.dumps({"pid": pid, "what": what, "token": token,
+                                        "started": datetime.now().isoformat(timespec="seconds"),
+                                        "created": alive(pid) or time.time()}).encode("utf-8")):
+                env[ENV] = token
+                return token
+        elif readable(was) or age > WRITING_S:
+            clear_stale(lock, was)
+            continue                                     # (no wait: the next look finds it free, or another's)
+        sleep(0.02)
+    raise Busy(f"another heavy job is starting right now ({lock} is being written). Wait a moment, then run this again. If "
+               f"nothing else is running, delete {lock}")
+
+
+def readable(data):
+    """Whether a lock file's bytes are a whole lock."""
+    try:
+        got = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return False
+    return isinstance(got, dict) and "pid" in got
 
 
 def release(token, lock=None, env=None):

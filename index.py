@@ -653,22 +653,55 @@ def build_segments(times, records, every, duration, hud):
 
 # --- Output ---
 
-def write_json(path, data):
+SWAP_TRIES, SWAP_WAIT_S = 10, 0.1       # a file another program is reading can't be replaced for that moment (Windows)
+
+
+def write_temp(path, text, newline=None):
+    """text in a new temp file beside path, whole and on the disk (fsync), to be swapped in with swap_in. Its name is its
+    own (Known #9, Dec 15): until then every writer of a file used <file>.tmp, so two at once broke each other's write.
+    No temp file is left when the write breaks off. newline: as open() takes it."""
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    f = tempfile.NamedTemporaryFile("w", encoding="utf-8", newline=newline, dir=path.parent, prefix=f".{path.name}.",
+                                    suffix=".tmp", delete=False)
+    try:
+        with f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:                # Ctrl+C too
+        Path(f.name).unlink(missing_ok=True)
+        raise
+    return Path(f.name)
 
 
-def write_text(path, text):
+def swap_in(tmp, path):
+    """The temp file takes path's place in one step; it is removed when it can't."""
+    try:
+        for n in range(SWAP_TRIES):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if n == SWAP_TRIES - 1:
+                    raise
+                time.sleep(SWAP_WAIT_S)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def write_text(path, text, newline=None):
     """path holding text, written whole or not at all (GR#10, Nov 30): the text goes to a file beside it, which then
     replaces it, so a write that breaks off (a full disk, Ctrl+C) leaves the last whole file, never half of one."""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    swap_in(write_temp(path, text, newline), path)
     return path
+
+
+def write_json(path, data):
+    """path holding data as JSON, written as write_text writes."""
+    write_text(path, json.dumps(data, indent=1, ensure_ascii=False))
 
 
 def read_json(path):

@@ -306,11 +306,8 @@ def cache_load(cache_dir, fields):
 
 
 def cache_save(cache_dir, fields, record):
-    path = cache_path(cache_dir, fields)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"fields": fields, "record": record}, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    import index                         # not at the top: it imports this module
+    index.write_text(cache_path(cache_dir, fields), json.dumps({"fields": fields, "record": record}, indent=2))
 
 
 def judge(candidates, video, model, info, prompt, sheet_paths, cache_dir, sheet_fn, ask_fn, log=print,

@@ -31,6 +31,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import index
 import tag_media
 
 HERE = Path(__file__).resolve().parent
@@ -168,10 +169,7 @@ def save_used(name, files, path=USED_LOG):
     path = Path(path)
     shorts = [s for s in load_used(path) if s.get("name") != name]
     shorts.append({"name": name, "made": datetime.now().isoformat(timespec="seconds"), "files": sorted(set(files))})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps({"shorts": shorts}, indent=1, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    index.write_json(path, {"shorts": shorts})
 
 
 def recent_files(used, name=None, last=RECENT_SHORTS):

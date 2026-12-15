@@ -1190,6 +1190,175 @@ def a_library_json_that_cant_be_read_is_never_replaced_by_an_empty_one():
             and all(got[k] == "stopped" for k in ("cut short", "locked", "not a library"))), got
 
 
+# --- Dec 15 b: the owner's records are written safely (Gemini's audit: Known #9, #12) ---
+
+@check
+def dec15_two_writers_of_one_file_never_share_a_temp_file_and_a_broken_write_leaves_none():
+    """Known #9: write_json and write_text wrote to <file>.tmp, one name for every writer, so "bank.py posted" during a
+    build could take the build's half-written file, or the build then failed as its temp file was gone. Now each write has
+    a temp file of its own beside the file: a second write that comes in between the first one's temp file and its swap
+    leaves both whole, the later swap wins, and no temp file is left. A write that breaks half way (a full disk), or a swap
+    that is refused, leaves the last whole file and no temp file either. A file someone is reading for a moment is waited
+    for"""
+    import os
+    got, real_replace = {}, os.replace
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        for name, write, body in (("json", index.write_json, lambda n: {"shorts": [n]}),
+                                  ("text", index.write_text, lambda n: f"page {n}\n")):
+            path, inner = t / f"record_{name}.json", []
+
+            def between(src, dst, *a, **k):
+                if not inner:
+                    inner.append(Path(src).name)
+                    write(path, body("second"))              # another program writes the same file right now
+                return real_replace(src, dst, *a, **k)
+            os.replace = between
+            try:
+                write(path, body("first"))
+                why = None
+            except OSError as e:
+                why = f"{type(e).__name__}"
+            finally:
+                os.replace = real_replace
+            whole = path.read_text(encoding="utf-8")
+            with testkit.half_written(path.name) as broke:
+                try:
+                    write(path, body("a third, longer one"))
+                    half = "no error"
+                except OSError as e:
+                    half = str(e)
+            tries = []
+
+            def busy_twice(src, dst, *a, **k):
+                tries.append(1)
+                if len(tries) <= 2:
+                    raise PermissionError(13, "in use by another program")
+                return real_replace(src, dst, *a, **k)
+
+            def refused(src, dst, *a, **k):
+                raise OSError("the disk is gone")
+            still = path.read_text(encoding="utf-8")
+            os.replace = refused
+            try:
+                write(path, body("a fourth"))
+                gone = "no error"
+            except OSError as e:
+                gone = str(e)
+            finally:
+                os.replace = real_replace
+            os.replace = busy_twice
+            try:
+                write(path, body("after a wait"))
+            except OSError as e:
+                tries.append(f"{type(e).__name__}")
+            finally:
+                os.replace = real_replace
+            got[name] = (why, "first" in whole, half, len(broke), still == whole, gone, len(tries),
+                         "after a wait" in path.read_text(encoding="utf-8"), sorted(p.name for p in t.iterdir()
+                                                                                     if p.name.endswith("tmp")))
+    want = (None, True, "the disk is full", 1, True, "the disk is gone", 3, True, [])
+    return got == {"json": want, "text": want}, got
+
+
+@check
+def dec15_every_writer_of_a_record_uses_a_temp_file_of_its_own():
+    """Known #9: the pictures used (picker), facts.json (facts), a posted topic (bank.new_topics), the picture tags
+    (tag_media), the vision answers' cache (vlm), a day's scan (day_scan) and a calibration session (calibrate) each wrote to
+    one fixed temp name too. Each is called here with that name already taken (by a folder): every one still writes its
+    file whole, with the line endings it had, and leaves no temp file"""
+    import bank
+    import calibrate
+    import day_scan
+    import facts
+    import picker
+    import tag_media
+    import vlm
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+
+        def run(name, path, write, starts=None):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            for fixed in {path.with_name(path.name + ".tmp"), path.with_suffix(".tmp")}:
+                fixed.mkdir()
+            try:
+                write()
+                data = path.read_bytes()
+                json.loads(data)
+                left = [p.name for p in path.parent.iterdir() if p.name.endswith(".tmp") and not p.is_dir()]
+                got[name] = "ok" if not left and (starts is None or data.startswith(starts)) else (left, data[:60])
+            except Exception as e:
+                got[name] = f"{type(e).__name__}: {e}"
+        used = t / "a" / "_used_media.json"
+        run("picker", used, lambda: picker.save_used("a Short", ["rockstar/a.jpg"], used))
+        fact = t / "b" / "facts.json"
+        fact.parent.mkdir()
+        fact.write_bytes(b'{"facts": []}\n')
+        run("facts", fact, lambda: facts.write_facts(fact, '{\n "facts": [1]\n}\n'), b'{\n "facts"')
+        topics = t / "c" / "posted_topics.json"
+        topics.parent.mkdir()
+        topics.write_bytes(b'{"about": "x", "topics": [\r\n ]\r\n}\r\n')
+        run("bank", topics, lambda: bank.add_topic({"name": "a", "type": "crash", "posted": "2026-12-15",
+                                                    "rules": [{"all_words": ["car"]}]}, topics))
+        tags = t / "d" / "tags.json"
+        run("tag_media", tags, lambda: tag_media.write_json(tags, {"files": {}}))
+        fields = {"video": "C:\\x\\rec.webm", "t": 1.0}
+        run("vlm", vlm.cache_path(t / "e", fields), lambda: vlm.cache_save(t / "e", fields, {"answer": 1}))
+        scan = t / "f" / "scan.json"
+        run("day_scan", scan, lambda: day_scan.write_json(scan, {"recordings": {}}))
+        session = SimpleNamespace(dir=t / "g", file=t / "g" / "session.json", data={"name": "x"})
+        run("calibrate", session.file, lambda: calibrate.Session.save(session))
+    return set(got.values()) == {"ok"} and len(got) == 7, got
+
+
+@check
+def dec15_two_jobs_that_start_at_once_cant_both_take_the_heavy_lock():
+    """Gemini #12: heavy.acquire looked whether the lock was free and then wrote it, so two jobs starting in the same moment
+    both took it. The lock file is now made in one step that only one job can do (O_CREAT | O_EXCL). Here the second job
+    starts between the first one's look and its write: one has the lock, the other is told who holds it; the same when
+    both find the same dead job's lock. A lock file still being written (empty, seconds old) is another job starting, not
+    a dead one; one that has been unreadable for longer is taken over, as before"""
+    import heavy
+    import os
+    import time
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for case in ("free", "stale"):
+            lock, seen = Path(tmp) / f"{case}.json", {}
+            if case == "stale":
+                lock.write_text(json.dumps({"pid": 999, "what": "a dead job", "token": "old", "created": 1.0}), encoding="utf-8")
+
+            def take(who, pid, alive):
+                try:
+                    seen[who] = heavy.acquire(who, lock, alive, pid=pid, env={})
+                except heavy.Busy as e:
+                    seen[who] = f"Busy: {e}"
+            started = []
+
+            def alive(pid):
+                if pid == 111 and not started:               # the first job looks itself up, just before it writes
+                    started.append(1)
+                    take("second", 222, lambda p: None if p == 999 else 1.0)
+                return None if pid == 999 else 1.0
+            take("first", 111, alive)
+            data = json.loads(lock.read_text(encoding="utf-8"))
+            tokens = [k for k, v in seen.items() if v and not v.startswith("Busy")]
+            busy = [v for v in seen.values() if v and v.startswith("Busy")]
+            got[case] = (len(tokens) == 1 and len(busy) == 1 and data["what"] == tokens[0] and tokens[0] in busy[0]
+                         or (seen, data))
+        half = Path(tmp) / "half.json"
+        half.write_bytes(b"")
+        try:
+            got["being written"] = heavy.acquire("me", half, lambda p: 1.0, pid=1, env={}) is None
+        except heavy.Busy:
+            got["being written"] = half.read_bytes() == b""
+        os.utime(half, (time.time() - 3600, time.time() - 3600))
+        got["left broken"] = bool(heavy.acquire("me", half, lambda p: 1.0, pid=1, env={}))
+        got["nothing left over"] = sorted(p.name for p in Path(tmp).iterdir()) == ["free.json", "half.json", "stale.json"]
+    return all(v is True for v in got.values()), got
+
+
 def main():
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         print("ERROR: ffmpeg/ffprobe not found on PATH")

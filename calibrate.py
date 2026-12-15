@@ -874,10 +874,8 @@ class Session:
             raise CalibError("ffmpeg/ffprobe not found on PATH (install: winget install Gyan.FFmpeg)")
 
     def save(self):
-        self.dir.mkdir(parents=True, exist_ok=True)
-        tmp = self.file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
-        tmp.replace(self.file)
+        import index                     # not at the top: clip.py's calibration needs none of it
+        index.write_text(self.file, json.dumps(self.data, indent=1))
 
     def event(self, what, **extra):
         self.data["log"].append({"event": what, "time": now(), **extra})
