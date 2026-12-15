@@ -85,7 +85,7 @@ is weak evidence: 14 rated clips from 2 videos. Details in [eval/BASELINE.md, v8
 9,866. These are three posted Shorts, not a controlled test. The narrated Shorts that followed got 203-1,241 views,
 which is why the pipeline changed (below).
 
-**4. Tests:** 846 checks in the full run (about 12 min on the laptop; 853 with `--frozen`, which adds the suite that
+**4. Tests:** 859 checks in the full run (about 12 min on the laptop; 866 with `--frozen`, which adds the suite that
 checks only the frozen /launch), 784 in the quick run, and 773 on GitHub's
 Windows machines for every pull request. Before the ffmpeg fix below, 522 checks took 75.5 min.
 
