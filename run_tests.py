@@ -75,8 +75,8 @@ SUITES = [
     suite("topictest", ".venv-tts", 21),
     suite("storytest", ".venv-tts", 7, frozen=True),        # /launch's story rules and gate (Dec 1: frozen)
     suite("editortest", ".venv-tts", 83),
+    suite("checktest", ".venv-tts", 10),                     # make_short.py --check without a render (Dec 15)
     suite("explainertest", ".venv-tts", 112),
-    suite("checktest", ".venv-tts", 9),                      # make_short.py --check without a render (Dec 15)
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
 MINIMUM = {"quick": 738, "ci": 727}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
@@ -101,7 +101,7 @@ MINIMUM = {"quick": 738, "ci": 727}      # fewer checks than this in all, and th
 FROZEN_MINIMUM = {"quick": 7}            # what --frozen adds to --quick's minimum (storytest); --ci has it already
 
 for _tier in MINIMUM:
-    MINIMUM[_tier] += 9                  # + 9 of Dec 15 (make_short.py --check: checktest)
+    MINIMUM[_tier] += 10                 # + 10 of Dec 15 (make_short.py --check: checktest)
 
 
 def chosen(tier, only=None, frozen=False):

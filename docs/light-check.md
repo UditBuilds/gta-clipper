@@ -28,8 +28,12 @@ The last line is `CHECK OK` (exit code 0), or `NOT READY (--check, nothing rende
   Shorts full of dates and numbers) and 3.73-4.11 at 1.2. Another speed is scaled from the nearest, and the line says so. It
   is NOT READY only when even the rate that suits it best is outside 18-60 s. When only some rates are, it is a WARNING.
 - **Where a shot stops.** Its start is exact, and so is a shot with `"seconds"`. The others end where their line's words
-  would: in the 7 Shorts of Nov 28 to Dec 11, 9 in 10 of 116 shots were within 0.5 s, the worst 1.0 s. A lock or label that
-  starts just after an estimated end (0.8 s) is a WARNING.
+  would: in the 7 Shorts of Nov 28 to Dec 11, 9 in 10 of 116 shots were within 0.5 s, the worst 1.0 s. So only the seconds
+  sure to be shown (1.0 s less than the estimate) make it NOT READY. A lock or label near an estimated end, from 1.0 s
+  before it to 0.8 s after it, is a WARNING: give the shot `"seconds"`, or look again after the render.
+
+Run it with `.venv-tts`: the plan is explainer.py's. Under `.venv` it now ends NOT READY and says so, where it used to pass
+with a note.
 
 What still needs the render: the pacing, the safety question on the frames, and Whisper on the sound.
 

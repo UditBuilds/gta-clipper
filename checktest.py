@@ -282,17 +282,38 @@ def the_estimated_shots_are_the_ones_the_posted_short_showed():
 
 
 @check
-def a_label_just_past_an_estimated_end_is_a_warning():
-    """line 2's only shot is estimated to stop at about 23.5 s: posted footage from 23.9 s doesn't fail the check, as the
-    shot may not get there, but is warned about; from 26 s it is neither"""
+def a_lock_near_an_estimated_end_is_a_warning():
+    """line 2's only shot is estimated to run from 21.6 to about 23.5 s, and may stop up to 1.0 s sooner or 0.8 s later:
+    posted footage from 23.2 s or 23.9 s doesn't fail the check, as the shot may not get there, but is warned about; from
+    22.1 s it fails; from 26 s it is neither"""
     got = {}
-    for at in (23.9, 26.0):
+    for at in (22.1, 23.2, 23.9, 26.0):
         with tempfile.TemporaryDirectory() as tmp:
             got[at] = run_check(world(tmp, used=lock(at, at + 1.0)))
-    warned = {at: [x for x in g["text"].splitlines() if "WARNING: just past where a shot is estimated to stop" in x]
+    warned = {at: [x for x in g["text"].splitlines() if "WARNING: near where a shot is estimated to stop" in x]
               for at, g in got.items()}
-    return (all(g["ready"] is True for g in got.values()) and len(warned[23.9]) == 1 and "line 2" in warned[23.9][0]
-            and "posted or rejected" in warned[23.9][0] and not warned[26.0]), warned
+    return ([g["ready"] for g in got.values()] == [False, True, True, True]
+            and [len(w) for w in warned.values()] == [0, 1, 1, 0] and "line 2: " in got[22.1]["last"]
+            and all("line 2: " in warned[at][0] and "posted or rejected" in warned[at][0] for at in (23.2, 23.9))), (
+        {at: g["last"] for at, g in got.items()}, warned)
+
+
+@check
+def a_check_that_can_not_run_is_never_a_pass():
+    """under a Python without explainer.py's needs (.venv has no numpy), the length and the footage can't be planned: --check
+    is NOT READY and says to run it with .venv-tts, never CHECK OK"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = world(tmp)
+        old = sys.modules["explainer"]
+        try:
+            sys.modules["explainer"] = None          # an import of it raises ImportError
+            lines = []
+            _, ready = make_short.make_short(EXAMPLE, check_only=True, shorts_dir=root / "shorts", root=root, today=TODAY,
+                                             tags={}, log=lines.append, library_dir=root / "library",
+                                             bank_file=root / "bank" / "content_bank.json")
+        finally:
+            sys.modules["explainer"] = old
+    return ready is False and lines[-1].startswith("NOT READY (--check") and ".venv-tts" in lines[-1], lines[-2:]
 
 
 @check

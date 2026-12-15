@@ -1068,9 +1068,9 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
 # Spoken words a second of the finished Shorts in shorts\\<date>-<title> by the voice's speed (log.json: pacing's words /
 # length_s, read Dec 15): (slowest, usual, fastest). Speed 1.0: 7 Shorts, 2.93 to 3.82, the three made in December
 # 3.70-3.82; 1.1: 4, 2.72 to 3.02 (Nov 11-17, full of dates and numbers, which take longer to say); 1.2: 4, 3.73 to 4.11.
-ESTIMATE_OFF_S = 0.8      # how much longer than planned_log's estimate a shot really was, at most, in the 7 Shorts of Nov 28
-                          # to Dec 11 (116 shots: 0.77 s; 9 in 10 were within 0.5 s either way)
 WORD_RATES = {1.0: (2.93, 3.71, 3.82), 1.1: (2.72, 2.84, 3.02), 1.2: (3.73, 3.90, 4.11)}
+ESTIMATE_OFF_S = (1.0, 0.8)   # how much sooner and later than planned_log's estimate a shot may stop: the most in the 7
+                              # Shorts of Nov 28 to Dec 11 was 0.97 and 0.77 s (116 shots; 9 in 10 within 0.5 s)
 
 
 def word_rate(speed):
@@ -1126,9 +1126,9 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     footage by gameplay_checks itself, light, on planned_log's shots. Nothing heavy runs and nothing is written."""
     try:
         import explainer
-    except ImportError as e:                        # as explainer_problems: the plan is explainer.py's
-        log(f"  Note: the length and the footage's locks and labels were not checked ({e}); run with .venv-tts")
-        return []
+    except ImportError as e:                        # the plan is explainer.py's; what can't be checked is never a pass
+        return [f"the length and the footage's locks and labels could not be checked ({e}): run it with "
+                ".venv-tts\\Scripts\\python.exe"]
     resolved = result["resolved"]
     speed = float(resolved.get("speed", explainer.DEFAULT_SPEED))
     bad, warnings, text = length_check(result["words"], speed, (explainer.MIN_TOTAL_S, explainer.MAX_TOTAL_S))
@@ -1144,18 +1144,23 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
             if source in files and isinstance(start, (int, float)):
                 log(f"  Footage, estimated: line {v['line']}: {Path(source).name} {clock(start)}-{clock(start + v['seconds'])}"
                     + (" (the loop ending)" if v["loop_tail"] else " (behind a text card)" if v["behind"] else ""))
-    check = lambda shown: gameplay_checks(shown, files, None, root, shorts_dir, name, library_dir=library_dir,
-                                          bank_file=bank_file, log=log, approved=result["approved"], light=True)
-    wrong, flags, _ = check(run_log)
+
+    def check(off):
+        """gameplay_checks with every estimated shot `off` seconds longer (or shorter)."""
+        shown = [dict(v, seconds=round(max(0.1, v["seconds"] + off), 3)) if v["estimated"] else v for v in run_log["visuals"]]
+        return gameplay_checks({"visuals": shown}, files, None, root, shorts_dir, name, library_dir=library_dir,
+                               bank_file=bank_file, log=log, approved=result["approved"], light=True)[:2]
+    # A reason is what the seconds sure to be shown run into, so a render of it can't be READY; what only a longer shot
+    # would run into is a warning
+    sooner, later = ESTIMATE_OFF_S
+    (wrong, _), (maybe, flags) = check(-sooner), check(later)
     for flag in flags:
         log(f"FLAG: {flag}")
-    # What only a longer shot than estimated would run into is a warning, not a reason
-    longer = [dict(v, seconds=round(v["seconds"] + ESTIMATE_OFF_S, 3)) if v["estimated"] else v for v in run_log["visuals"]]
     plain = lambda text: re.sub(r"\d+:\d\d-\d+:\d\d", "", text)      # a message without its shot's seconds
-    near = {plain(w): w for w in check({"visuals": longer})[0]}
-    for key in near.keys() - {plain(w) for w in wrong}:
-        log(f"  WARNING: just past where a shot is estimated to stop (up to {ESTIMATE_OFF_S:g} s off; \"seconds\" fixes a "
-            f"shot's length): {near[key]}")
+    for text in maybe:
+        if plain(text) not in {plain(w) for w in wrong}:
+            log(f"  WARNING: near where a shot is estimated to stop (up to {sooner:g} s off; \"seconds\" fixes a shot's "
+                f"length): {text}")
     return bad + wrong
 
 
