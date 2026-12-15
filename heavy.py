@@ -5,6 +5,10 @@ prepare ran while other heavy work (test suites, renders) shared the 24 GB. Ever
 prepare and render, index.py, tag_media.py, footage_short.py and the test suites that render) takes this lock
 first; a second one refuses with a plain line naming the job that holds it.
 
+records() is a second, small lock (Dec 15): held only for the seconds in which one of the owner's records (what was posted,
+the bank, the pictures used) is read, changed and written, so bank.py posted works during a 2-hour build and neither
+loses what the other wrote.
+
 The lock is a small JSON file: {"pid", "what", "started", "token", "created"}. A lock whose process is gone (or whose
 pid now belongs to a newer process) is stale and is taken over. A child process of the holder (launch.py render runs
 explainer.py, say) inherits GTA_HEAVY_JOB=<token> and passes; so does a nested job() in the same process.
@@ -25,8 +29,13 @@ ENV = "GTA_HEAVY_JOB"
 WRITING_S = 5.0          # a lock file that can't be read and is younger than this is being written by a job that starts now
 
 
+RECORDS_LOCK = "_records_lock.json"      # in the shorts folder, beside _used_footage.json
+RECORDS_WAIT_S = 30.0                    # a holder writes for a few seconds
+
+
 class Busy(Exception):
-    """Another heavy job holds the lock."""
+    """Another job holds the lock. held: the lock's contents, when they could be read."""
+    held = None
 
 
 def free_ram_gb():
@@ -149,9 +158,11 @@ def acquire(what, lock=None, alive=process_created, pid=None, env=None, tries=10
         if held:
             if held["pid"] == pid or (held.get("token") and env.get(ENV) == held["token"]):
                 return None
-            raise Busy(f"another heavy job is running: {held.get('what', '?')} (process {held['pid']}, since "
-                       f"{held.get('started', '?')}). One heavy job at a time on this laptop: wait for it to finish, "
-                       f"then run this again. If that process is really gone, delete {lock}")
+            busy = Busy(f"another heavy job is running: {held.get('what', '?')} (process {held['pid']}, since "
+                        f"{held.get('started', '?')}). One heavy job at a time on this laptop: wait for it to finish, "
+                        f"then run this again. If that process is really gone, delete {lock}")
+            busy.held = held
+            raise busy
         if was is None:
             if create(lock, json.dumps({"pid": pid, "what": what, "token": token,
                                         "started": datetime.now().isoformat(timespec="seconds"),
@@ -202,6 +213,37 @@ def job(what, lock=None, log=print, alive=process_created):
         yield token
     finally:
         release(token, lock)
+
+
+@contextmanager
+def records(folder, what, wait_s=None, alive=process_created, sleep=time.sleep, log=None):
+    """with heavy.records(shorts_dir, "bank.py posted"): the owner's records may be read, changed and written; no other
+    program of this repo writes them meanwhile. folder: the shorts folder, for every record (the bank's too), so there is
+    one lock. It is waited for up to wait_s (RECORDS_WAIT_S), then Busy, with nothing changed. A process that holds it may
+    take it again (one record's writer inside another's); one whose process is gone is taken over. GTA_HEAVY_JOB is never
+    touched: this lock and the heavy one can be held together."""
+    lock, wait_s = Path(folder) / RECORDS_LOCK, RECORDS_WAIT_S if wait_s is None else wait_s
+    end, told = time.monotonic() + wait_s, False
+    while True:
+        try:
+            token = acquire(what, lock, alive, env={})
+            break
+        except Busy as e:
+            held = e.held or {}
+            who = f"{held.get('what', 'another program')} (process {held.get('pid', '?')}, since {held.get('started', '?')})"
+            if time.monotonic() >= end:
+                busy = Busy(f"{who} is writing your records and wasn't done after {wait_s:g} s, so nothing was changed. Run "
+                            f"the same command again in a minute. If that process is really gone, delete {lock}")
+                busy.held = e.held
+                raise busy from None
+            if log and not told:
+                log(f"Waiting for {who} to finish writing your records...")
+                told = True
+            sleep(0.2)
+    try:
+        yield token
+    finally:
+        release(token, lock, env={})
 
 
 def main_guard(what):

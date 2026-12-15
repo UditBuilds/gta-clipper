@@ -53,6 +53,7 @@ from urllib.parse import quote
 import clip
 import facts as facts_file
 import fastff
+import heavy
 import index
 import library
 import make_short
@@ -472,32 +473,35 @@ def warn_long_locks(shorts_dir, log=print):
 
 def save_used(shorts_dir, name, spans, status=None):
     """The footage a Short showed. status "rendered": made, not posted (bank.py posted locks it). Rendering a Short that
-    was posted again keeps it posted, with the footage it was posted with."""
-    used = load_used(shorts_dir)
-    old = next((s for s in used["shorts"] if s.get("name") == name), None)
-    entry = dict(old or {}, name=name, spans=spans)
-    if old and (old.get("status") == "posted" or old.get("posted")):
-        entry["spans"] = old.get("spans", []) + [list(s) for s in spans if list(s) not in old.get("spans", [])]
-    elif status and not (old and locked(old)):
-        entry["status"] = status
-    used["shorts"] = [s for s in used["shorts"] if s.get("name") != name] + [entry]
-    write_used(shorts_dir, used)
+    was posted again keeps it posted, with the footage it was posted with. The records' lock is held from the read to the
+    write (heavy.records, Dec 15), here and in set_status."""
+    with heavy.records(shorts_dir, "the footage a Short showed"):
+        used = load_used(shorts_dir)
+        old = next((s for s in used["shorts"] if s.get("name") == name), None)
+        entry = dict(old or {}, name=name, spans=spans)
+        if old and (old.get("status") == "posted" or old.get("posted")):
+            entry["spans"] = old.get("spans", []) + [list(s) for s in spans if list(s) not in old.get("spans", [])]
+        elif status and not (old and locked(old)):
+            entry["status"] = status
+        used["shorts"] = [s for s in used["shorts"] if s.get("name") != name] + [entry]
+        write_used(shorts_dir, used)
 
 
 def set_status(shorts_dir, name, spans, status, replace=False, **fields):
     """An entry's status (and other fields: posted, note), in its place; a new entry at the end when there is none. The
     spans it had stay, unless replace is given and the entry locks nothing yet (an unposted render's spans, which the
     posted Short may no longer show: bank.mark_posted, G#3c): a locked entry's spans are never taken away."""
-    used = load_used(shorts_dir)
-    entry = next((s for s in used["shorts"] if s.get("name") == name), None)
-    if entry is None:
-        entry = {"name": name, "spans": []}
-        used["shorts"].append(entry)
-    if replace and not locked(entry):
-        entry["spans"] = []
-    entry["spans"] = entry.get("spans", []) + [list(s) for s in spans if list(s) not in entry.get("spans", [])]
-    entry.update(status=status, **fields)
-    write_used(shorts_dir, used)
+    with heavy.records(shorts_dir, "the footage a Short showed"):
+        used = load_used(shorts_dir)
+        entry = next((s for s in used["shorts"] if s.get("name") == name), None)
+        if entry is None:
+            entry = {"name": name, "spans": []}
+            used["shorts"].append(entry)
+        if replace and not locked(entry):
+            entry["spans"] = []
+        entry["spans"] = entry.get("spans", []) + [list(s) for s in spans if list(s) not in entry.get("spans", [])]
+        entry.update(status=status, **fields)
+        write_used(shorts_dir, used)
 
 
 # --- After the render: what really got on screen ---
@@ -898,6 +902,5 @@ def main():
 
 
 if __name__ == "__main__":
-    import heavy                          # one heavy job at a time (launch-fixes)
-    heavy.main_guard("footage_short.py")
+    heavy.main_guard("footage_short.py")  # one heavy job at a time (launch-fixes)
     main()

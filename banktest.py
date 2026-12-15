@@ -2722,6 +2722,112 @@ def a_different_payoff_40_s_on_is_not_kept_out_of_the_pool():
     return both == ["0678", "0722"] and same == ["0678"] and shared == ["0678"], (both, same, shared)
 
 
+# --- Dec 15 b: the owner's records (Gemini's audit) ---
+
+def record_lock(shorts):
+    """Where heavy.records keeps its lock for these records."""
+    return Path(shorts) / "_records_lock.json"
+
+
+def another_program(lock, what="bank.py build", pid=None):
+    """The records' lock as another live program (this one's parent process) holds it."""
+    import time
+    lock.write_text(json.dumps({"pid": pid or os.getppid(), "what": what, "token": "another", "started": "now",
+                                "created": time.time()}), encoding="utf-8")
+
+
+@check
+def dec15_every_record_is_read_and_written_with_the_records_held_and_the_mining_is_not():
+    """Known #9: bank.py posted, rejected, page and migrate, a build's end, and the writers of _used_footage.json and
+    _used_media.json took no lock, so one could write over what another had just written (a build that read the statuses,
+    then bank.py posted, then the build's write). Each now holds the records from reading the statuses to its last write,
+    and frees them; a build asks the model and mines without them, so bank.py posted never waits for that; a heavy job's
+    own lock (GTA_HEAVY_JOB) is left as it is"""
+    import heavy
+    import picker
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(102, 300)}, used={"shorts": []})
+        posted = Path(tmp) / "posted_topics.json"
+        shutil.copyfile(launch.POSTED_FILE, posted)
+        held = lambda: (heavy.holder(record_lock(shorts)) or {}).get("what")
+        seen, now = {}, [None]
+        note = lambda name: seen.setdefault(now[0], []).append((name, held()))
+        ai = StandIn("Player's car crashes into a wall", only=CRASHES, crash=True)
+        look, swap, write_json, status = ai.look, getattr(index, "swap_in", None), index.write_json, bank.status_spans
+        ai.look = lambda *a, **k: (note("the model"), look(*a, **k))[1]
+        index.swap_in = lambda t, path: (note(Path(path).name), swap(t, path))[1]
+        bank.status_spans = lambda *a, **k: (note("the statuses"), status(*a, **k))[1]
+        before, os.environ[heavy.ENV] = os.environ.get(heavy.ENV), "a heavy job's own"
+        try:
+            now[0] = "build"
+            b = build(lib, shorts, bdir, ai)
+            ids = [m["id"] for m in b["moments"] if m["main"] == "crash"]
+            for name, run in (("posted", lambda: bank.mark_posted(ids[0], "car into a wall", shorts_dir=shorts, bank_dir=bdir,
+                                                                  posted_file=posted, log=quiet, on="2026-12-15")),
+                              ("rejected", lambda: bank.mark_rejected(ids[1], "dull", shorts, bdir, quiet)),
+                              ("page", lambda: bank.page_command(bdir, shorts, quiet)),
+                              ("migrate", lambda: bank.migrate(shorts, bdir, posted, quiet)),
+                              ("a render's footage", lambda: footage_short.save_used(shorts, "x", [["v", 1.0, 2.0]], "rendered")),
+                              ("a render's pictures", lambda: picker.save_used("x", ["a.jpg"], shorts / "_used_media.json"))):
+                now[0] = name
+                run()
+            same_env = os.environ.get(heavy.ENV) == "a heavy job's own"
+        finally:
+            index.swap_in, bank.status_spans = swap, status
+            os.environ.pop(heavy.ENV) if before is None else os.environ.update({heavy.ENV: before})
+        free = not record_lock(shorts).exists()
+    records = {bank.BANK_FILE, footage_short.USED_FOOTAGE, "_used_media.json", "posted_topics.json", "the statuses"}
+    wrong = [(k, n, w) for k, rows in seen.items() for n, w in rows if (w is None) == (n in records)]
+    wrote = {k: {n for n, _ in rows} & records for k, rows in seen.items()}
+    return (wrong == [] and free and same_env and ("the model", None) in seen["build"]
+            and wrote["posted"] == {bank.BANK_FILE, footage_short.USED_FOOTAGE, "posted_topics.json", "the statuses"}
+            and all(wrote[k] for k in ("build", "rejected", "page", "migrate", "a render's footage", "a render's pictures"))), (
+        wrong[:6], free, same_env, wrote)
+
+
+@check
+def dec15_a_command_waits_for_the_records_then_says_who_has_them_and_changes_nothing():
+    """Known #9: while another program writes the records, bank.py posted waits (and says for whom); when that one is done
+    it goes on; when it still isn't after RECORDS_WAIT_S it stops with the program's name and its process, and nothing is
+    changed. The lock of a program that is gone doesn't count"""
+    import heavy
+    import threading
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        folder = shorts / "2026-12-15-a-short"
+        folder.mkdir(parents=True)
+        (folder / "log.json").write_text(json.dumps({"title": "A Short", "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 8.0, "seconds": 2.0}]}), encoding="utf-8")
+        said, got, lock = [], {}, record_lock(shorts)
+        post = lambda name: bank.mark_posted(str(folder), name, kind="discovery", **dict(kw, log=said.append))
+        old, heavy.RECORDS_WAIT_S = getattr(heavy, "RECORDS_WAIT_S", None), 0.5
+        try:
+            another_program(lock)
+            topics = Path(kw["posted_file"]).read_bytes()
+            try:
+                post("first")
+                got["busy"] = "went on"
+            except heavy.Busy as e:
+                got["busy"] = str(e)
+            got["untouched"] = (not (shorts / footage_short.USED_FOOTAGE).exists()
+                                and Path(kw["posted_file"]).read_bytes() == topics and lock.exists())
+            heavy.RECORDS_WAIT_S = 20.0
+            timer = threading.Timer(0.6, lock.unlink)
+            timer.start()
+            post("second")
+            timer.join()
+            got["waited"] = any("Waiting for bank.py build" in s for s in said)
+            another_program(lock, pid=2 ** 31 - 8)            # no such process
+            heavy.RECORDS_WAIT_S = 0.5
+            post("third")
+            got["names"] = [t["name"] for t in launch.load_posted(Path(kw["posted_file"]), log=quiet)][-2:]
+        finally:
+            heavy.RECORDS_WAIT_S = old
+        got["free"] = not lock.exists()
+    return ("bank.py build" in got["busy"] and str(os.getppid()) in got["busy"] and "nothing was changed" in got["busy"]
+            and got["untouched"] and got["waited"] and got["names"] == ["second", "third"] and got["free"]), got
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

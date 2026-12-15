@@ -1398,11 +1398,17 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             log(f"FLAG: {f}")
     ready = not not_ready
     if ready and not review:             # a review render records nothing, READY or not (Nov 30)
-        picker.save_used(name, [p["file"] for p in result["picks"] if p.get("file") and p.get("shown") is not False],
-                         used_log)
-        if game_spans:
-            import footage_short         # imports this module: not at the top
-            footage_short.save_used(shorts_dir, name, game_spans, "rendered")
+        import heavy
+        try:                             # both records in one hold (Dec 15): bank.py posted may be writing them now
+            with heavy.records(shorts_dir, "make_short.py", log=log):
+                picker.save_used(name, [p["file"] for p in result["picks"] if p.get("file") and p.get("shown") is not False],
+                                 used_log)
+                if game_spans:
+                    import footage_short     # imports this module: not at the top
+                    footage_short.save_used(shorts_dir, name, game_spans, "rendered")
+        except heavy.Busy as e:
+            ready = False
+            not_ready.append(f"the pictures and the footage it used could not be written down: {e}")
     if review:
         numbers = opening_numbers(out / "short.mp4" if measure else out / "-", run_log,
                                   payoff.get("file"), payoff.get("at_s"), root)

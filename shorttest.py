@@ -13,6 +13,7 @@ Usage:  python shorttest.py
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -1220,6 +1221,43 @@ def the_next_short_avoids_the_last_ones_pictures():
         return (not first["error"] and not second["error"] and pick(first) == "rockstar/" + AIRBOAT
                 and pick(second) == "rockstar/" + GATOR and pick(again) == "rockstar/" + AIRBOAT
                 and len(picker.load_used(first["shorts"] / "_used_media.json")) == 2)
+
+
+@check
+def dec15_make_short_holds_the_records_once_and_is_not_ready_when_it_cant_write_them():
+    """Known #9 (Dec 15): a READY Short's pictures and footage are written down with the records held (heavy.records, one
+    hold for both, the lock bank.py posted takes). When another program keeps them for longer than the wait, the Short is NOT
+    READY and says why, and neither record is changed"""
+    import heavy
+    import index
+    import time
+    swaps, real_swap, old = [], index.swap_in, getattr(heavy, "RECORDS_WAIT_S", None)
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts = Path(tmp) / "good" / "shorts"
+
+        def swap(t, path):
+            if Path(path).parent.name == "shorts":
+                swaps.append((Path(path).name, (heavy.holder(shorts / "_records_lock.json") or {}).get("token")))
+            return real_swap(t, path)
+        index.swap_in = swap
+        try:
+            good = gameplay_run(Path(tmp) / "good")
+        finally:
+            index.swap_in = real_swap
+        late = Path(tmp) / "late" / "shorts"
+        late.mkdir(parents=True)
+        lock = late / "_records_lock.json"
+        lock.write_text(json.dumps({"pid": os.getppid(), "what": "bank.py posted", "token": "x", "created": time.time()}),
+                        encoding="utf-8")
+        heavy.RECORDS_WAIT_S = 0.3
+        try:
+            bad = gameplay_run(Path(tmp) / "late")
+        finally:
+            heavy.RECORDS_WAIT_S = old
+        left = sorted(p.name for p in late.iterdir() if p.is_file())
+    return (good["ready"] and [n for n, _ in swaps] == ["_used_media.json", "_used_footage.json"]
+            and swaps[0][1] and swaps[0][1] == swaps[1][1] and bad["ready"] is False and "bank.py posted" in bad["why"]
+            and "could not be written down" in bad["why"] and left == ["_records_lock.json"]), (swaps, bad["why"], left)
 
 
 # --- make_short.py on the owner's own gameplay (G#1b, Nov 29) ---

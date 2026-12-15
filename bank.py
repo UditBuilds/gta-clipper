@@ -59,7 +59,9 @@ Standard library only.
 """
 import argparse
 import concurrent.futures
+import functools
 import html
+import inspect
 import json
 import math
 import os
@@ -183,6 +185,25 @@ class BankError(Exception):
 
 def log_line(m):
     print(m, flush=True)
+
+
+BUILD_WAIT_S = 300.0     # a build at its end waits this long for another command to finish writing: hours were spent on it
+
+
+def holds_records(what):
+    """A command that reads, changes and writes the owner's records (Known #9, Dec 15): heavy.records is held from its first
+    read to its last write, so nothing another program writes meanwhile is lost. The files' lengths the lock checks need
+    (ffprobe, kept in memory) are read before that: the records are held for a few seconds only."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        def run(*args, **kw):
+            given = inspect.signature(fn).bind(*args, **kw).arguments
+            shorts_dir = given.get("shorts_dir") or launch.SHORTS_DIR
+            footage_short.locks(shorts_dir)
+            with heavy.records(shorts_dir, what, log=given.get("log", log_line)):
+                return fn(*args, **kw)
+        return run
+    return wrap
 
 
 def read_bank(bank_dir=None):
@@ -999,16 +1020,21 @@ def build(lib_dir=None, shorts_dir=None, bank_dir=None, checker=None, shotlist=N
                             "mode": r["mode"], "profile": r["profile"],
                             "usable_s": round(sum(b - a for a, b in r["spans"]), 1)} for r in recs.values()],
             "moments": moments, "never_used": dropped, "left_out": left, "vision_calls": calls}
-    refresh(bank, shorts_dir)
-    bank["moments"].sort(key=rank_key)
-    if old is not None:                            # (G37 #10) the bank it replaces is kept: bank\backups\<time>
-        backup([bank_dir / BANK_FILE, bank_dir / PAGE_FILE], bank_dir)
-    write(bank, bank_dir)
+    footage_short.locks(shorts_dir)                # (the files' lengths, read before the records are held)
+    # The statuses are read and the bank written with the records held (Dec 15), and only that: bank.py posted never waits
+    # for the mining above, and what it wrote meanwhile is in this bank
+    with heavy.records(shorts_dir, "bank.py build", BUILD_WAIT_S, log=log):
+        refresh(bank, shorts_dir)
+        bank["moments"].sort(key=rank_key)
+        if old is not None:                        # (G37 #10) the bank it replaces is kept: bank\backups\<time>
+            backup([bank_dir / BANK_FILE, bank_dir / PAGE_FILE], bank_dir)
+        write(bank, bank_dir)
     log(f"Bank: {bank['totals']['moments']} moments in {bank_dir / BANK_FILE}")
     footage_short.warn_long_locks(shorts_dir, log)
     return bank
 
 
+@holds_records("bank.py page")
 def page_command(bank_dir=None, shorts_dir=None, log=log_line):
     """bank.py page: bank.html again with today's statuses (and a WARNING for an entry that locks too much)."""
     bank = read_bank(bank_dir)
@@ -1543,6 +1569,7 @@ def own_entry(shorts_dir, folder):
     return next(((n, have[n]) for n in names if n in have), (names[0], None))
 
 
+@holds_records("bank.py posted")
 def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shorts_dir=None, bank_dir=None,
                 posted_file=None, log=log_line, root=None):
     """The owner posted a Short of this moment (a bank id, or a finished Short's folder): its footage is locked
@@ -1621,6 +1648,7 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
     return topic, spans
 
 
+@holds_records("bank.py rejected")
 def mark_rejected(what, why=None, shorts_dir=None, bank_dir=None, log=log_line):
     """The owner said no to this moment: never offered again (a "rejected" list in _used_footage.json, next to the
     Shorts)."""
@@ -1650,6 +1678,7 @@ POSTED_AS = (("my-last-ride-in-gta-5", "last ride in GTA 5"), ("how-gta-6-cops-k
              ("effigy-2026-11-20@manual", "tree effigy / passing out"))
 
 
+@holds_records("bank.py migrate")
 def migrate(shorts_dir=None, bank_dir=None, posted_file=None, log=log_line):
     """Once: every entry of _used_footage.json gets a "status". "posted" when the entry has a posted day or is one of
     POSTED_AS (its topic has a posted day in posted_topics.json: that day is added); else "rendered". No entry, span,

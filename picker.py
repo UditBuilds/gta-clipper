@@ -31,6 +31,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import heavy
 import index
 import tag_media
 
@@ -167,9 +168,10 @@ def load_used(path=USED_LOG):
 def save_used(name, files, path=USED_LOG):
     """Record a finished Short's pictures. Making the same Short again replaces its entry."""
     path = Path(path)
-    shorts = [s for s in load_used(path) if s.get("name") != name]
-    shorts.append({"name": name, "made": datetime.now().isoformat(timespec="seconds"), "files": sorted(set(files))})
-    index.write_json(path, {"shorts": shorts})
+    with heavy.records(path.parent, "the pictures a Short used"):
+        shorts = [s for s in load_used(path) if s.get("name") != name]
+        shorts.append({"name": name, "made": datetime.now().isoformat(timespec="seconds"), "files": sorted(set(files))})
+        index.write_json(path, {"shorts": shorts})
 
 
 def recent_files(used, name=None, last=RECENT_SHORTS):
