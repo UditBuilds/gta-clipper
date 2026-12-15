@@ -69,6 +69,7 @@ SUITES = [
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 11),
     suite("backuptest", ".venv", 7),
+    suite("cutpacktest", ".venv-tts", 17),                   # cut_pack.py (Dec 15)
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings
     suite("footagetest", ".venv-tts", 33),
     suite("launchtest", ".venv-tts", 47),
@@ -78,7 +79,7 @@ SUITES = [
     suite("explainertest", ".venv-tts", 112),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
-MINIMUM = {"quick": 738, "ci": 727}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
+MINIMUM = {"quick": 755, "ci": 744}      # fewer checks than this in all, and the run fails (the real counts: Dec 1, the
                                          # clean-up's 14 new checks in, storytest's 7 out of --quick, + 2 of Dec 1 b,
                                          # + 1 of Dec 6, + 5 of Dec 8 (top banner, line hits), + 6 of Dec 8 b (review
                                          # fixes: facts, banner size, sound spacing, banner text,
@@ -95,7 +96,8 @@ MINIMUM = {"quick": 738, "ci": 727}      # fewer checks than this in all, and th
                                          # Gemini #6 #10 #11 #14, the dry run's lock warnings:
                                          # shorttest, memetest, banktest), + 3 of Dec 14 b (a saved clip's own
                                          # index is no recording that left input, and the lock checks list
-                                         # it once however its path is spelled: banktest, shorttest);
+                                         # it once however its path is spelled: banktest, shorttest), + 17 of
+                                         # Dec 15 (cut packs: cutpacktest);
                                          # docs/archive.md lists every check retired on Nov 29)
 FROZEN_MINIMUM = {"quick": 7}            # what --frozen adds to --quick's minimum (storytest); --ci has it already
 
