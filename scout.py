@@ -60,7 +60,7 @@ LABEL_BANDS = {"cutscene": ("0xFF00FF", "CUTSCENE"), "phone": ("0x00E0E0", "PHON
 LOCK_BANDS = {"never_shown": ("0xA050FF", "NEVER SHOWN"), "rejected": ("0xFFFFFF", "REJECTED"), "locked": ("0xFF2020", "LOCKED")}
 TEMPLATE = ("m:ss-m:ss | what happens | format (info test / gag meme / dialogue meme / event meme) | the payoff | swearing or "
             "blood near it | confidence")
-# (Dec 16, _20261212151858: 3:08-3:24 has five subtitled lines, two of them swearing, and one was heard)
+# (Dec 16, _20261212151858: 3:08-3:24 has at least seven subtitled lines, most of them swearing, and one was heard)
 QUIET = ("By Whisper, which misses quiet and far-off voices: no line here doesn't mean nobody speaks or swears. Read the "
          "subtitles on the sheets too.")
 VERSION = 1                               # what a scout folder looks like: one made by another version is made again

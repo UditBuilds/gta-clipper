@@ -9,6 +9,10 @@
                                                            the same for every GTA 6 recording of that day on, read
                                                            with the HUD or not (Dec 11: after a change to how a
                                                            layout reads the minimap)
+  .venv\\Scripts\\python.exe bank.py build --only STEM [STEM ...] [--dry-run]
+                                                           index just these new files (Dec 16), then the bank as ever
+  .venv\\Scripts\\python.exe bank.py build --marked-only [--dry-run]
+                                                           index just the new saved clips, then the bank as ever
   .venv\\Scripts\\python.exe bank.py posted ID --name "what it was" [--words overpass jump] [--on 2026-11-24] [--url URL]
   .venv\\Scripts\\python.exe bank.py rejected ID [--why "dull"]
   .venv\\Scripts\\python.exe bank.py page                  write bank.html again (statuses read fresh)
@@ -1107,24 +1111,71 @@ def saved_clip_rows(input_dir=None, lib_dir=None, root=None):
                               launch.GAME_FILES[GAME])
 
 
+def plain_stem(name):
+    """A file's name without its video ending ("X.webm" is X)."""
+    return name[:-len(Path(name).suffix)] if Path(name).suffix.lower() in index.VIDEO_EXTS else name
+
+
+def to_index(input_dir=None, lib_dir=None, root=None, only=None, marked_only=False):
+    """What a build indexes: ([new recordings of 15 s or more], [rows of saved_clip_rows, the saved clips of the owner's own
+    footage], {stem: seconds}). only: just those files (Dec 16), by name; a BankError says why for each one that can't be
+    indexed, and then none is. marked_only: just the saved clips."""
+    lib_dir = Path(lib_dir or index.LIBRARY)
+    new = {v.stem: v for v in new_recordings(input_dir, lib_dir)}
+    wanted = None if only is None else {plain_stem(n) for n in only}
+    durations = {s: launch.probe_duration(v) for s, v in new.items() if not marked_only and (wanted is None or s in wanted)}
+    rows = {r["clip"]: r for r in saved_clip_rows(input_dir, lib_dir, root)}
+    recs = [new[s] for s in durations if durations[s] >= launch.MIN_RECORDING_S]
+    clips = [r for s, r in rows.items() if r["index"] and s not in durations and (wanted is None or s in wanted)]
+    if wanted is not None:
+        fine = {v.stem for v in recs} | {r["clip"] for r in clips}
+        bad = [f"{s}: {why_not(s, durations.get(s), rows.get(s), input_dir, lib_dir, root)}" for s in sorted(wanted - fine)]
+        if bad:
+            raise BankError("--only can't index " + "; ".join(bad))
+    durations.update({r["clip"]: r["duration_s"] for r in clips})
+    return recs, clips, durations
+
+
+def why_not(stem, seconds, row, input_dir, lib_dir, root):
+    """Why --only can't index the file called stem: its length as a new recording (seconds), or its row as a saved clip."""
+    if stem in (index.read_library(lib_dir).get("videos") or {}):
+        return "it is already indexed (--reindex-all-since DAY indexes a day's recordings again)"
+    if seconds is not None:
+        return f"it is {seconds:.1f} s long, under {launch.MIN_RECORDING_S:g} s"
+    folder = Path(input_dir or launch.INPUT)
+    found = [folder / f"{stem}{e}" for e in index.VIDEO_EXTS if (folder / f"{stem}{e}").is_file()]
+    if not found and row:
+        found = [Path(row["path"])]
+    if not found:
+        return f"no new recording of that name in {folder}, nor a saved clip in {gta_root(input_dir, root) / 'marked'}"
+    if index.off_limits(found[0]):
+        return "it is held out: never opened"
+    if not found[0].name.startswith(launch.GAME_FILES[GAME]):
+        return f"it is not a GTA 6 file (its name doesn't start with {launch.GAME_FILES[GAME]!r})"
+    if row and row["kind"] == "cut":
+        return f"it is a cut of {row['recording']} from {row['from_s']:g} s: that recording's index is used"
+    if row and row["kind"] == "none":
+        return f"it has no origin: {row['why']}"
+    if row and row["duration_s"] is not None and row["duration_s"] < launch.MIN_RECORDING_S:
+        return f"it is {row['duration_s']:.1f} s long, under {launch.MIN_RECORDING_S:g} s"
+    return "its length can't be read"
+
+
 def index_new(input_dir=None, lib_dir=None, bank_dir=None, log=log_line, index_video=None, clip_runner=None,
-              guided_run=None, check=True, root=None):
+              guided_run=None, check=True, root=None, only=None, marked_only=False):
     """Index the GTA 6 recordings that have no index, the way /launch prepare does (the HUD checked against the model,
     NO-HUD where it can't be trusted), but with every HUD layout of the game tried before NO-HUD (index_layouts), with
     clip.py alongside. One under 15 s is left out. Since Dec 13 the saved clips in the marked folder that are their own
     footage (part of no recording: saved_clips) are indexed with them, the same way, under their own names; a saved clip
-    that is a cut of a recording is not (its recording's index is read at the offset). Returns [{"recording",
-    "duration_s", "mode", "profile", "vision_calls", "seconds"}] ("saved_clip": true on a saved clip's)."""
+    that is a cut of a recording is not (its recording's index is read at the offset). only, marked_only: just those
+    files, or just the saved clips (to_index, Dec 16). Returns [{"recording", "duration_s", "mode", "profile",
+    "vision_calls", "seconds"}] ("saved_clip": true on a saved clip's)."""
     lib_dir, bank_dir = Path(lib_dir or index.LIBRARY), Path(bank_dir or BANK)
-    durations = {v.stem: launch.probe_duration(v) for v in new_recordings(input_dir, lib_dir)}
-    todo = [v for v in new_recordings(input_dir, lib_dir) if durations[v.stem] >= launch.MIN_RECORDING_S]
-    clips = [r for r in saved_clip_rows(input_dir, lib_dir, root) if r["index"] and r["clip"] not in durations]
-    for r in clips:
-        durations[r["clip"]] = r["duration_s"]
-        todo.append(Path(r["path"]))
+    recs, clips, durations = to_index(input_dir, lib_dir, root, only, marked_only)
+    todo = recs + [Path(r["path"]) for r in clips]
     saved = {r["clip"] for r in clips}
     if not todo:
-        log("No new recordings to index.")
+        log("No new saved clips to index." if marked_only else "No new recordings to index.")
         return []
     if check:
         launch.preflight(index.MODEL, log)
@@ -1954,17 +2005,29 @@ def page_text(bank, bank_dir):
 
 # --- The command ---
 
-def dry_run(since=None, no_index=False, input_dir=None, lib_dir=None, log=log_line, every_mode=False, root=None):
+def dry_run(since=None, no_index=False, input_dir=None, lib_dir=None, log=log_line, every_mode=False, root=None, only=None,
+            marked_only=False):
     """bank.py build --dry-run: what a build would index, and nothing else (no lock, no copy, no index, no Ollama, no bank).
     Since Dec 13 it also lists every saved clip in the marked folder: its length, its origin (a cut of which recording
     from which second, its own footage, or none and why) and whether the build would index it; since Dec 14, the files
-    the locks can't be matched on by time (saved_clips.known_files), each with a WARNING."""
+    the locks can't be matched on by time (saved_clips.known_files), each with a WARNING. only (Dec 16): just the files it
+    names, and how many others are new. marked_only: no new recording."""
     import saved_clips
+    if only is not None:
+        recs, clips, durations = to_index(input_dir, lib_dir, root, only)
+        left = sum(len(x) for x in to_index(input_dir, lib_dir, root)[:2]) - len(recs) - len(clips)
+        log(f"{len(recs) + len(clips)} file(s) would be indexed (--only)"
+            + "".join(f"\n  {v.name}  {durations[v.stem]:.1f} s  recording" for v in recs)
+            + "".join(f"\n  {r['clip']}  {r['duration_s']:.1f} s  saved clip of your own footage" for r in clips)
+            + f"\n{left} other new file(s) would be left for a later build")
+        log("Dry run: nothing was changed.")
+        return
     if since is not None:
         reindex_nohud(since, lib_dir=lib_dir, log=log, dry_run=True, every_mode=every_mode)
     if not no_index:
         new = [v for v in new_recordings(input_dir, lib_dir) if launch.probe_duration(v) >= launch.MIN_RECORDING_S]
-        log(f"{len(new)} new recording(s) would be indexed" + "".join(f"\n  {v.name}" for v in new))
+        log(f"0 new recording(s) would be indexed (--marked-only: {len(new)} left for a later build)" if marked_only else
+            f"{len(new)} new recording(s) would be indexed" + "".join(f"\n  {v.name}" for v in new))
     rows = saved_clip_rows(input_dir, lib_dir, root)
     count = {k: sum(1 for r in rows if r["kind"] == k) for k in saved_clips.KINDS}
     todo = 0 if no_index else sum(1 for r in rows if r["index"])
@@ -2003,6 +2066,9 @@ def main():
                         "each HUD layout (gta6, gta6_bigmap) tried first; the bank and their index files are copied first")
     b.add_argument("--reindex-all-since", metavar="YYYY-MM-DD",
                    help="the same for every GTA 6 recording made on that day or later, read with the HUD or not")
+    b.add_argument("--only", nargs="+", metavar="STEM",
+                   help="index just these new recordings or saved clips (their file names); the bank is made as ever")
+    b.add_argument("--marked-only", action="store_true", help="index just the new saved clips in marked, no recording")
     b.add_argument("--dry-run", action="store_true",
                    help="only say what would be indexed (new recordings, and again with --reindex-nohud-since) and list "
                         "every saved clip in marked with its origin; change nothing")
@@ -2033,15 +2099,21 @@ def main():
                     since = date.fromisoformat(args.reindex_all_since or args.reindex_nohud_since)
                 except ValueError:
                     raise BankError(f"{flag} is a day: YYYY-MM-DD") from None
+            some = args.only is not None or args.marked_only
+            if some and (args.only is not None and args.marked_only or args.no_index or since is not None):
+                raise BankError("--only and --marked-only say what is indexed: give one of them, and not with --no-index or a "
+                                "--reindex flag")
             if args.dry_run:
-                dry_run(since, args.no_index, every_mode=every_mode)
+                dry_run(since, args.no_index, every_mode=every_mode, only=args.only, marked_only=args.marked_only)
                 return
+            if args.only is not None:
+                to_index(only=args.only)              # a wrong name stops here, before the lock is asked for
             with heavy.job("bank.py build", log=log_line):
                 if since is not None:
                     for row in reindex_nohud(since, every_mode=every_mode):
                         log_line(f"  indexed again: {row}")
                 if not args.no_index:
-                    for row in index_new():
+                    for row in index_new(only=args.only, marked_only=args.marked_only):
                         log_line(f"  indexed: {row}")
                 checker = None if args.no_model else make_checker()
                 try:

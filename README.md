@@ -174,7 +174,8 @@ Live entry points:
 | `bank.py` | the content bank: `build`, and `posted` / `rejected`, which only I run |
 | `index.py`, `library.py` | the footage index (the vision model's look every 6 s) and its search |
 | `clip.py` | HUD pixel rules and the action score; on its own, the October GTA V clipper |
-| `day_scan.py` | a day's new recordings, scanned for candidates I judge on one page |
+| `day_scan.py` | a day's footage, prepared for finding ideas: `scout` (`scout.py`) makes sheets of frames, words, labels and locks for each file |
+| `cut_pack.py` | one cut in detail, for checking what a Short says against the frames |
 | `launch.py` | /launch, frozen: `prepare` and `render` with engine v4 |
 
 Shared parts: `explainer.py`, `assemble.py`, `cutplan.py`, `steady.py`, `proof.py` (rendering); `truth.py`, `facts.py`,

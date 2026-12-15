@@ -685,6 +685,172 @@ def the_build_indexes_saved_clips_of_their_own_footage_only():
             and again == []), (asked, clips, rows, again)
 
 
+# --- 4c b. Only some of what is new (Dec 16) ---
+
+NEW_RECS = ("Grand Theft Auto VI_20261207100000", "Grand Theft Auto VI_20261208100000")
+TOO_SHORT, GTA5_REC = "Grand Theft Auto VI_20261209100000", "Grand Theft Auto V_20261209110000"
+
+
+def what_is_new(tmp, do):
+    """do(root, lib, kw) on saved_clip_folders with two new recordings, a 10 s one and a GTA 5 one in input: kw for
+    bank.index_new. Returns (what do returned, the (stem, profile) indexed, clip.py's stems)."""
+    asked, clips = [], []
+    names = {f"{n}.webm": 600.0 for n in (*NEW_RECS, GTA5_REC)} | {f"{TOO_SHORT}.webm": 10.0}
+
+    def index_video(video, profile, every, library, cache_dir, log, register=True):
+        asked.append(Path(video).stem)
+        return dict(with_facts(lt.made_up_idx(Path(video).stem, video), profile), timing_s={"model_calls": 7})
+    with Lengths({**SAVED_LENGTHS, **names}):
+        root, lib = saved_clip_folders(tmp)
+        for n in (*NEW_RECS, TOO_SHORT, GTA5_REC):
+            (root / "input" / f"{n}.webm").write_bytes(b"x")
+        old, launch.probe_duration = launch.probe_duration, lambda v: {**SAVED_LENGTHS, **names}[Path(v).name]
+        choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: {"profile": "gta6_nohud", "mode": "nohud",
+                                                                                "why": "x"}
+        try:
+            got = do(root, lib, {"index_video": index_video, "clip_runner": lambda v, p: clips.append(v.stem), "check": False,
+                                 "log": quiet})
+        finally:
+            launch.probe_duration, launch.choose_profile = old, choose
+    return got, asked, clips
+
+
+@check
+def only_indexes_just_the_files_it_names():
+    """Dec 16: bank.py build --only indexes the new recording and the new saved clip it names (with or without the file
+    ending) and nothing else that is new; the library's other entries stay as they were; a later plain build indexes
+    the rest"""
+    def do(root, lib, kw):
+        before = json.loads((lib / "library.json").read_text(encoding="utf-8"))["videos"]
+        rows = bank.index_new(root / "input", lib, root / "bank", only=[NEW_RECS[1], f"{SAVED['own']}.webm"], **kw)
+        after = json.loads((lib / "library.json").read_text(encoding="utf-8"))["videos"]
+        rest = bank.index_new(root / "input", lib, root / "bank", **kw)
+        return before, after, [r["recording"] for r in rows], [r["recording"] for r in rest]
+    with tempfile.TemporaryDirectory() as tmp:
+        (before, after, rows, rest), asked, clips = what_is_new(tmp, do)
+    want, left = [NEW_RECS[1], SAVED["own"]], [NEW_RECS[0], SAVED["owner_self"]]
+    return (rows == want and rest == left and asked == clips == want + left and set(after) - set(before) == set(want)
+            and all(after[s] == e for s, e in before.items())), (rows, rest, asked, sorted(after))
+
+
+@check
+def marked_only_indexes_just_the_new_saved_clips():
+    """Dec 16: bank.py build --marked-only indexes the new saved clips of the owner's own footage and no new recording; with
+    none left it indexes nothing"""
+    def do(root, lib, kw):
+        return [[r["recording"] for r in bank.index_new(root / "input", lib, root / "bank", marked_only=True, **kw)]
+                for _ in range(2)]
+    with tempfile.TemporaryDirectory() as tmp:
+        (rows, again), asked, clips = what_is_new(tmp, do)
+    want = [SAVED["owner_self"], SAVED["own"]]
+    return rows == want and again == [] and asked == clips == want, (rows, again, asked)
+
+
+@check
+def only_says_why_a_file_cant_be_indexed():
+    """Dec 16: --only with a name that is nowhere, one already indexed (a recording, a saved clip), a saved clip that is a cut
+    or has no origin, one under 15 s, a GTA 5 recording or a held-out file: a plain error with the reason for each, in
+    a build and a dry run alike, and nothing is indexed, not even a good name beside it"""
+    held = "Grand Theft Auto VI_20261210100000"
+
+    def do(root, lib, kw):
+        (root / "input" / f"{held}.webm").write_bytes(b"x")
+        tries = [("nowhere", "no new"), (SAVED_REC, "already indexed"), (SAVED["done"], "already indexed"),
+                 (SAVED["cut"], f"cut of {SAVED_REC}"), (SAVED["part"], "no origin"), (SAVED["short"], "under 15 s"),
+                 (TOO_SHORT, "under 15 s"), (GTA5_REC, "not a GTA 6"), (held, "held out")]
+        off = index.off_limits
+        index.off_limits = lambda v: Path("heldout") if held in str(v) else off(v)
+        out = []
+        try:
+            for name, want in tries:
+                for call in (lambda n: bank.index_new(root / "input", lib, root / "bank", only=n, **kw),
+                             lambda n: bank.dry_run(input_dir=root / "input", lib_dir=lib, log=quiet, only=n)):
+                    try:
+                        call([NEW_RECS[0], name])
+                        out.append((name, want, None))
+                    except bank.BankError as e:
+                        out.append((name, want, str(e)))
+        finally:
+            index.off_limits = off
+        return out
+    with tempfile.TemporaryDirectory() as tmp:
+        said, asked, _ = what_is_new(tmp, do)
+    return (len(said) == 18 and all(got and want in got and name in got and NEW_RECS[0] not in got for name, want, got in said)
+            and not asked), (said, asked)
+
+
+@check
+def the_dry_run_says_what_only_and_marked_only_would_index():
+    """Dec 16: --dry-run with --only names the files it would index and counts the new ones it would leave alone; with
+    --marked-only no new recording, with how many are left; neither writes anything"""
+    def do(root, lib, kw):
+        before, out = files_under(tmp), []
+        for how in ({"only": [NEW_RECS[0]]}, {"marked_only": True}):
+            said = []
+            bank.dry_run(input_dir=root / "input", lib_dir=lib, log=said.append, **how)
+            out.append("\n".join(said))
+        return out, before == files_under(tmp)
+    with tempfile.TemporaryDirectory() as tmp:
+        ((only, marked), same), asked, _ = what_is_new(tmp, do)
+    return (same and not asked and f"1 file(s) would be indexed (--only)\n  {NEW_RECS[0]}" in only
+            and "3 other new file(s) would be left for a later build" in only and NEW_RECS[1] not in only
+            and "0 new recording(s) would be indexed (--marked-only: 2 left for a later build)" in marked
+            and "2 would be indexed" in marked and all(f"{SAVED[k]}  " in marked for k in SAVED)
+            and only.endswith("Dry run: nothing was changed.") and marked.endswith("Dry run: nothing was changed.")), (only, marked)
+
+
+@check
+def the_build_command_passes_them_on_and_mines_as_ever():
+    """Dec 16: bank.py build --only A B and --marked-only reach the indexing as given, and the bank pass after it is the plain
+    build's; a wrong --only name stops before the lock and before the bank pass (exit 2); together, or with --no-index or
+    a --reindex flag, they are refused"""
+    import contextlib
+    import heavy
+    import io
+    calls, keep = [], (bank.index_new, bank.build, bank.make_checker, bank.to_index, bank.fastff.use, heavy.job, sys.argv,
+                       bank.reindex_nohud, bank.dry_run)
+
+    @contextlib.contextmanager
+    def job(what, **k):
+        calls.append(("lock",))
+        yield
+    bank.index_new = lambda **k: calls.append(("index", k)) or []
+    bank.build = lambda **k: calls.append(("build", k))
+    # Stand-ins too for what a refused command must never reach: without them, a break in the refusal ran a real re-index of
+    # the owner's library from this check (Dec 15)
+    bank.reindex_nohud = lambda *a, **k: calls.append(("REINDEX",)) or []
+    bank.dry_run = lambda *a, **k: calls.append(("dry run",))
+    bank.make_checker, bank.fastff.use, heavy.job = lambda *a: None, lambda *a, **k: None, job
+
+    def to_index(**k):
+        if "wrong" in (k.get("only") or ()):
+            raise bank.BankError("wrong: no such file")
+        return [], [], {}
+    bank.to_index = to_index
+
+    def say(*flags):
+        calls.clear()
+        sys.argv, code = ["bank.py", "build", *flags], 0
+        said = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            try:
+                bank.main()
+            except SystemExit as e:
+                code = e.code
+        return code, list(calls)
+    try:
+        plain, only, marked, wrong = say(), say("--only", "A", "B"), say("--marked-only"), say("--only", "A", "wrong")
+        bad = [say("--only", "A", "--marked-only"), say("--only", "A", "--no-index"), say("--marked-only", "--no-index"),
+               say("--only", "A", "--reindex-all-since", "2026-12-01"), say("--marked-only", "--reindex-nohud-since", "2026-12-01")]
+    finally:
+        (bank.index_new, bank.build, bank.make_checker, bank.to_index, bank.fastff.use, heavy.job, sys.argv, bank.reindex_nohud,
+         bank.dry_run) = keep
+    mined = ("build", {"checker": None})
+    same = lambda got, only, marked_only: got == (0, [("lock",), ("index", {"only": only, "marked_only": marked_only}), mined])
+    return (same(plain, None, False) and same(only, ["A", "B"], False) and same(marked, None, True) and wrong == (2, [])
+            and bad == [(2, [])] * 5), (plain, only, marked, wrong, bad)
+
+
 # --- 4d. The HUD's layouts (Dec 10: the big minimap) ---
 
 def reader(pictures, asked):

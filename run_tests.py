@@ -61,7 +61,7 @@ SUITES = [
     suite("spreadtest", ".venv", 8),
     suite("vlmtest", ".venv", 39),
     suite("varietytest", ".venv", 14),
-    suite("banktest", ".venv", 101),
+    suite("banktest", ".venv", 106),
     suite("memetest", ".venv", 101),
     suite("indextest", ".venv", 64),
     suite("shorttest", ".venv", 99),
@@ -111,7 +111,8 @@ for _tier in MINIMUM:
                                          # the index's lines on a cut 1, the small ones 3,
                                          # footage_short.py retired 1)
     MINIMUM[_tier] += 13                  # + of Dec 15 c (the review of PR 64's 12 findings)
-    MINIMUM[_tier] += 19                 # + of Dec 16 (the scout: scouttest)
+    MINIMUM[_tier] += 24                 # + of Dec 16 (the scout: scouttest 19; bank.py build --only and --marked-only:
+                                         # banktest 5)
 
 
 def chosen(tier, only=None, frozen=False):
