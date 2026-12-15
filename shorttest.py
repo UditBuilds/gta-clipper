@@ -2090,6 +2090,35 @@ def gr11_a_cut_of_a_recording_is_checked_as_that_recording():
         mapped["why"], unmapped["why"], asked, flash)
 
 
+@check
+def dec15_the_index_s_lines_are_read_on_a_cut_of_a_recording_too():
+    """Gemini #6: for a saved clip that is a cut of a recording, gameplay_checks left the index's lines out, so its blood in
+    the Short's first 7 s and its child near a gun were caught only when the safety question saw them as well. They are
+    read now at the cut's own seconds: the cut starts at 5 s, its 1.0-2.6 s are the recording's 6.0-7.6 s. A line of other
+    seconds of the recording (0-6 s, which would cover 1.0-2.6 s unshifted) says nothing about it"""
+    cut = "shorts/_samples/heat/cut.mp4"
+    visuals = [{"line": 1, "source": f"{cut}@1.0", "source_start_s": 1.0, "seconds": 1.6, "start_s": 0.0},
+               {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 1.6},
+               {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+    script = short_script()
+    script["lines"][0]["beats"][0] = {"beat": "full", "file": cut, "at": "1.0"}
+    runs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        for case, sheets in (("blood", [(6.0, "A man covered in blood lies on the road")]),
+                             ("child", [(6.0, "A child stands next to a man with a gun")]),
+                             ("elsewhere", [(0.0, "A man covered in blood near a child with a gun"), (6.0, "Player walks")])):
+            (t / case / "gta" / cut).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(gameplay_video(t / "seed"), t / case / "gta" / cut)
+            (t / case / "gta" / cut).with_name("_sources.json").write_text(
+                json.dumps({"cut.mp4": {"recording": GAME_STEM, "from_s": 5.0}}), encoding="utf-8")
+            runs[case] = gameplay_run(t / case, script=script, visuals=visuals, sheets=sheets)
+    why = {k: r["why"] for k, r in runs.items()}
+    return (runs["blood"]["ready"] is False and "first 7 s" in why["blood"] and "the index saw" in why["blood"]
+            and "0:01" in why["blood"] and runs["child"]["ready"] is False and "never shown: a child is seen at 0:01" in why["child"]
+            and runs["elsewhere"]["ready"] is True), why
+
+
 COMPARE = {"line": 3, "kind": "compare", "source": f"compare: {Path(GATOR).name} / {Path(GAME).name}",
            "source_start_s": None, "seconds": 2.0, "start_s": 10.0,
            "halves": [{"source": f"rockstar/{GATOR}", "start_s": None}, {"source": f"{GAME}@0:15.0", "start_s": 15.0}]}

@@ -950,9 +950,10 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                          f"be checked in {path.name}; the safety question "
                          + ("looks at every second of it when it is rendered" if light else
                             "looked at every second of it instead"))
-        # The index's lines are in the recording's seconds and the safety looks in the file's: a cut's never-shown check
-        # reads its looks' notes alone, as for footage with no index
-        rec = {"sheets": ((idx or {}).get("sheets") or []) if not shift else [],
+        # The index's lines are in the recording's seconds and the safety looks in the file's: a cut's lines are moved back
+        # by its place in the recording, as meme_short.cut_view does (Gemini #6, Dec 15: they were left out, so blood or a
+        # child the index saw in a saved clip's first 7 s was only caught when the safety question saw it too)
+        rec = {"sheets": [dict(s, t=round(float(s["t"]) - (shift or 0.0), 3)) for s in (idx or {}).get("sheets") or []],
                "every": float((idx or {}).get("every") or ((idx or {}).get("settings") or {}).get("every_s") or 6.0)}
         # The owner's approvals of this file, in the recording's seconds (a cut's shifted like its spans)
         mine = [(x["from_s"] + shift, x["to_s"] + shift, x) for x in approved if x["path"] == footage_path(f, root)]
