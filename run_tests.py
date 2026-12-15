@@ -68,7 +68,7 @@ SUITES = [
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 11),
-    suite("backuptest", ".venv", 7),
+    suite("backuptest", ".venv", 8),
     suite("cutpacktest", ".venv-tts", 17),                   # cut_pack.py (Dec 15)
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings
     suite("footagetest", ".venv-tts", 33),
@@ -104,6 +104,7 @@ FROZEN_MINIMUM = {"quick": 7}            # what --frozen adds to --quick's minim
 
 for _tier in MINIMUM:
     MINIMUM[_tier] += 10                 # + 10 of Dec 15 (make_short.py --check: checktest)
+    MINIMUM[_tier] += 1                  # + of Dec 15 b (owner records: backups, backuptest)
 
 
 def chosen(tier, only=None, frozen=False):

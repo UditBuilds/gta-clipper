@@ -5,8 +5,9 @@
   .\\.venv\\Scripts\\python.exe backup.py --install    register the nightly task (23:45, this user) and print how to remove it
 
 The state files are the records nothing else can rebuild: the footage locks, what was posted, the bank, the marked and
-import records, marks.txt and the confirmed facts (SOURCES). A damaged one stops every program (index.read_record), and
-until now the only copies were on the same disk (C:\\AI\\gta\\bank\\backups).
+import records, marks.txt and the confirmed facts (SOURCES); since Dec 15 also the library's library.json (the only
+record of a recording that has left input) and marked\\_sources.json, which may not be there (OPTIONAL). A damaged one
+stops every program (index.read_record), and until now the only copies were on the same disk (C:\\AI\\gta\\bank\\backups).
 
 Read-only on the sources: each one is opened for reading, once, and never written, moved or deleted. Its bytes are hashed
 as read, written to the copy, and the copy is read back and must hash the same.
@@ -65,11 +66,16 @@ SOURCES = [
      "the content bank: every moment and its status (bank.BANK_FILE)"),
     ("gta/marked/marked_record.json", GTA / "marked" / "marked_record.json",
      "what marked mode made (meme_marked)"),
+    ("gta/marked/_sources.json", GTA / "marked" / "_sources.json",
+     "your lines on where a saved clip was cut from (make_short.CUT_SOURCES)"),
+    ("gta/library/library.json", GTA / "library" / "library.json",
+     "every indexed recording, also the ones that left input (index.update_library)"),
     ("gta/import_record.json", GTA / "import_record.json", "what import_ps5.py copied"),
     ("gta/marks.txt", GTA / "marks.txt", "your marks"),
     ("repo/posted_topics.json", HERE / "posted_topics.json", "the topics you posted (launch.POSTED_FILE)"),
     ("repo/facts.json", HERE / "facts.json", "the facts you confirmed (facts.FACTS_FILE)"),
 ]
+OPTIONAL = {"gta/marked/_sources.json"}                     # not there is no fault: no saved clip needs a line from you
 
 
 class BackupError(Exception):
@@ -212,6 +218,8 @@ def backup(root, sources=None, now=None, keep=KEEP, log=print, rename=os.replace
         part = Path(tmp) / name
         part.mkdir()
         for rel, src, what in sources:
+            if rel in OPTIONAL and not Path(src).exists():
+                continue
             if not Path(src).is_file():
                 missing.append({"file": rel, "from": str(src), "what": what})
                 continue
@@ -325,7 +333,8 @@ def main():
     if args.list:
         print(f"Where: {root}  ({how})")
         for rel, src, what in SOURCES:
-            print(f"  {'   ' if Path(src).is_file() else 'MISSING '}{src}  ({what})")
+            there = "   " if Path(src).is_file() else "not there, which is fine: " if rel in OPTIONAL else "MISSING "
+            print(f"  {there}{src}  ({what})")
         return
     try:
         s = backup(root)
