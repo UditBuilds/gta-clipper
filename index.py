@@ -784,9 +784,11 @@ def update_library(library, index):
 
 
 def index_video(video, profile=clip.DEFAULT_PROFILE, model=MODEL, every=EVERY_S, width=FRAME_W, library=LIBRARY,
-                limit_s=None, ask=ask_model, ollama=vlm, log=print, ram=free_ram_gb, cache_dir=None):
+                limit_s=None, ask=ask_model, ollama=vlm, log=print, ram=free_ram_gb, cache_dir=None, register=True):
     """Index one recording; returns the index (also written to <library>/<stem>/index.json). The model's answers are
-    cached in cache_dir (default <library>/_cache): a trial library can share the main library's cache."""
+    cached in cache_dir (default <library>/_cache): a trial library can share the main library's cache. register False
+    (bank.index_layouts, Dec 15): library.json doesn't get the recording: the caller does that (update_library) once it
+    knows this index is the one to keep."""
     video = Path(video)
     if not video.is_file():
         raise IndexError_(f"video not found: {video}")
@@ -880,7 +882,8 @@ def index_video(video, profile=clip.DEFAULT_PROFILE, model=MODEL, every=EVERY_S,
                     "hud_stars": max(tl["count"][int(t / clip.BUCKET):int((t + every) / clip.BUCKET)], default=0)}
                    for t, r in zip(times, records)]}
     write_json(out_dir / "index.json", index)
-    update_library(library, index)
+    if register:
+        update_library(library, index)
     write_review(index, out_dir / "review.html")
     usable = sum(s["duration_s"] for s in segments if not s["never_use"])
     log(f"{len(segments)} segments, {hms(usable)} usable, {hms(duration - usable)} never_use. "

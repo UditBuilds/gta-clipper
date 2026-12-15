@@ -968,6 +968,26 @@ def e2e_sheets_are_cut_at_the_right_times():
 
 
 @e2e
+def dec15_e2e_an_index_made_without_register_is_not_in_library_json():
+    """Known #8 (Dec 15): index_video(register=False), as bank.py indexes a layout it may not keep, writes the recording's
+    index.json and returns the same index, but leaves library.json alone; by default it registers it, as before"""
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Path(tmp) / "library"
+        shutil.copytree(STATE["lib"] / "synthetic_hud", lib / "synthetic_hud")        # its saved HUD pass and sheets
+        ollama = SimpleNamespace(check_ollama=lambda m: {"digest": "fake", "capabilities": [], "loaded": []},
+                                 unload=lambda m: None)
+        kw = {"library": lib, "ask": fake_ask, "ollama": ollama, "log": lambda m: None, "ram": lambda: 16.0,
+              "cache_dir": STATE["lib"] / "_cache"}
+        (lib / "synthetic_hud" / "index.json").unlink()
+        idx = index.index_video(STATE["video"], register=False, **kw)
+        without = (lib / "library.json").exists(), (lib / "synthetic_hud" / "index.json").is_file()
+        index.index_video(STATE["video"], **kw)
+        listed = sorted(index.read_library(lib)["videos"])
+    return without == (False, True) and idx["segments"] == STATE["index"]["segments"] and listed == ["synthetic_hud"], (
+        without, listed)
+
+
+@e2e
 def e2e_the_hud_is_read_from_the_picture():
     """the HUD rules are on; the drawn stars are read as 2 stars for about 12 s; the 12 s with no bars are found as
     a no-minimap stretch"""

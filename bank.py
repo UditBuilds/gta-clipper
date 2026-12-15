@@ -1159,15 +1159,22 @@ def index_layouts(v, choice, game, every, lib_dir, cache_dir, do_index, log=log_
     """One recording indexed as launch.index_recording does it (its HUD reading checked against the vision model,
     launch.hud_check; NO-HUD when it can't be trusted), but with each HUD layout of the game tried in turn (layout_order)
     before NO-HUD. Every try is a full index.py pass; the model's answers are cached by frame, not by profile, so a try
-    after the first costs one decode of the video. Returns (index, "hud" or "nohud", {layout: its HUD check}, the profile
+    after the first costs one decode of the video. library.json gets the recording once, with the index that is kept
+    (Known #8, Dec 15: each try registered it, so a build stopped after a layout that failed its HUD check left that index
+    registered, and no later build read the recording again). Returns (index, "hud" or "nohud", {layout: its HUD check}, the profile
     the index was made with). The log says which layout each recording used, or why it went NO-HUD."""
     def run(profile):
-        idx = do_index(v, profile=profile, every=every, library=lib_dir, cache_dir=cache_dir, log=lambda m: log("  " + m))
+        idx = do_index(v, profile=profile, every=every, library=lib_dir, cache_dir=cache_dir, log=lambda m: log("  " + m),
+                       register=False)
         idx["_dir"] = str(Path(lib_dir) / v.stem)
+        return idx
+
+    def keep(idx):
+        index.update_library(Path(lib_dir), idx)
         return idx
     if choice["mode"] != "hud":
         log(f"  {v.name}: NO-HUD MODE ({choice['why']})")
-        return run(choice["profile"]), "nohud", {}, choice["profile"]
+        return keep(run(choice["profile"])), "nohud", {}, choice["profile"]
     layouts = layout_order(game, lib_dir) if choice["profile"] in library.LAYOUTS.get(game, ()) else [choice["profile"]]
     checks = {}
     for profile in layouts:
@@ -1181,11 +1188,11 @@ def index_layouts(v, choice, game, every, lib_dir, cache_dir, do_index, log=log_
             + (f": {'; '.join(reasons)}" if reasons else ""))
         if ok:
             log(f"  {v.name}: indexed with the HUD, layout {profile}")
-            return idx, "hud", checks, profile
+            return keep(idx), "hud", checks, profile
     nohud = f"{game}_nohud"
     log(f"  {v.name}: NO-HUD MODE, no layout's HUD reading can be trusted ("
         + "; ".join(f"{p}: {'; '.join(c['reasons'])}" for p, c in checks.items()) + ")")
-    return run(nohud), "nohud", checks, nohud
+    return keep(run(nohud)), "nohud", checks, nohud
 
 
 def nohud_since(since, game=GAME, lib_dir=None, every_mode=False):
@@ -1199,7 +1206,9 @@ def nohud_since(since, game=GAME, lib_dir=None, every_mode=False):
     for stem in sorted(lib.get("videos") or {}, key=stamp):
         day = recorded_on(stem)
         idx = index.read_index(lib_dir / stem / "index.json") if day is not None and day >= since else None
-        if not idx or not (idx["profile"]["name"] == f"{game}_nohud"
+        # (library.json's word counts too, Dec 15: a re-index a power cut stopped left the index of a layout it was trying)
+        registered = (lib["videos"][stem] or {}).get("profile")
+        if not idx or not (f"{game}_nohud" in (idx["profile"]["name"], registered)
                            or every_mode and library.game_of(idx["profile"]["name"]) == game):
             continue
         path = Path(idx["video"]["path"])
@@ -1256,8 +1265,14 @@ def reindex_nohud(since, lib_dir=None, bank_dir=None, log=log_line, index_video=
     for k, r in enumerate(todo, 1):
         t = time.perf_counter()
         log(f"Indexing again ({k}/{len(todo)}): {r['stem']}")
-        _, mode, _, used = index_layouts(r["path"], choice, GAME, index.EVERY_S, lib_dir, None,
-                                         index_video or index.index_video, log)
+        try:
+            _, mode, _, used = index_layouts(r["path"], choice, GAME, index.EVERY_S, lib_dir, None,
+                                             index_video or index.index_video, log)
+        except BaseException:              # stopped half way (Ctrl+C, no memory): the index it had, not a half-tried one
+            for name in ("index.json", "hud.json"):
+                if (saved / "library" / r["stem"] / name).is_file():
+                    shutil.copy2(saved / "library" / r["stem"] / name, lib_dir / r["stem"] / name)
+            raise
         out.append({"recording": r["stem"], "recorded": r["recorded"], "duration_s": r["duration_s"], "mode": mode,
                     "profile": used, "seconds": round(time.perf_counter() - t, 1)})
     hud = [x for x in out if x["mode"] == "hud"]

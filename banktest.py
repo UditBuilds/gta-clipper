@@ -552,17 +552,14 @@ def only_recordings_without_an_index_are_indexed_prepares_way():
             (inp / f"{name}.webm").write_bytes(b"x")
         asked, clips = [], []
 
-        def index_video(video, profile, every, library, cache_dir, log):
+        def index_video(video, profile, every, library, cache_dir, log, register=True):
             asked.append((Path(video).stem[-6:], profile))
-            rec = lt.made_up_idx(Path(video).stem, video)
+            rec = with_facts(lt.made_up_idx(Path(video).stem, video), profile)
             if Path(video).stem.endswith("040000") and not profile.endswith("_nohud"):
                 blind = made_up_timeline(lt.made_up_counts(), no_minimap=((0, 1200),))
                 blind["on"] = True
                 rec["_timeline"] = blind
             rec["timing_s"] = {"model_calls": 100}
-            data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
-            data["videos"][Path(video).stem] = {}
-            (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
             return rec
         old, launch.probe_duration = launch.probe_duration, lambda v: 10.0 if "030000" in str(v) else 600.0
         choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: {"profile": "gta6", "mode": "hud", "why": "x"}
@@ -576,6 +573,12 @@ def only_recordings_without_an_index_are_indexed_prepares_way():
             and clips == ["020000", "040000"] and [r["mode"] for r in rows] == ["hud", "nohud"]
             and [r["profile"] for r in rows] == ["gta6", "gta6_nohud"] and [r["vision_calls"] for r in rows] == [100, 100]
             and again == [])
+
+
+def with_facts(idx, profile, game="GTA 6"):
+    """A made-up index with what index.update_library writes down about it (index_layouts registers it, Dec 15)."""
+    idx.update(profile={"name": profile, "game": game}, indexed="2026-12-10T10:00:00", model={"name": "made up"})
+    return idx
 
 
 # --- 4c. Saved clips (Dec 13): indexed when they are their own footage ---
@@ -662,12 +665,9 @@ def the_build_indexes_saved_clips_of_their_own_footage_only():
     with tempfile.TemporaryDirectory() as tmp, Lengths(SAVED_LENGTHS):
         root, lib = saved_clip_folders(tmp)
 
-        def index_video(video, profile, every, library, cache_dir, log):
+        def index_video(video, profile, every, library, cache_dir, log, register=True):
             asked.append((Path(video).parent.name, Path(video).stem, profile))
-            data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
-            data["videos"][Path(video).stem] = {"video": str(video)}
-            (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
-            return {"timing_s": {"model_calls": 7}}
+            return dict(with_facts(lt.made_up_idx(Path(video).stem, video), profile), timing_s={"model_calls": 7})
         old, launch.probe_duration = launch.probe_duration, lambda v: 600.0
         choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: {"profile": "gta6_nohud", "mode": "nohud",
                                                                                 "why": "x"}
@@ -690,14 +690,15 @@ def reader(pictures, asked):
     """A stand-in for index.index_video on made-up recordings ({stem: a picture, indextest.arrow_picture, or None: no
     minimap at all}): each is read with the profile asked for the way index.py reads it (index.minimap_seen on that
     profile's crop of the picture, index.hud_timeline, its samples kept), but for 160-200 s, a cutscene with no minimap.
-    The model's labels are launchtest's. Written to the library as index.py writes it (index.json, library.json)."""
+    The model's labels are launchtest's. Written to the library as index.py writes it (index.json; library.json unless
+    register is False)."""
     seen = {}
 
-    def index_video(video, profile, every, library, cache_dir, log):
+    def index_video(video, profile, every, library, cache_dir, log, register=True):
         stem = Path(video).stem
         asked.append((stem[-6:], profile))
         idx = lt.made_up_idx(stem, video)
-        idx.update(profile={"name": profile, "game": "GTA 6"}, indexed="2026-12-10T10:00:00", timing_s={"model_calls": 100})
+        with_facts(idx, profile)["timing_s"] = {"model_calls": 100}
         idx["video"]["name"] = Path(video).name
         idx.pop("_timeline")
         if not profile.endswith("_nohud"):
@@ -709,9 +710,10 @@ def reader(pictures, asked):
             idx["_timeline"] = dict(index.hud_timeline(samples, 600.0, prof), samples=samples)
         (Path(library) / stem).mkdir(parents=True, exist_ok=True)
         (Path(library) / stem / "index.json").write_text(json.dumps(idx), encoding="utf-8")
-        data = json.loads((Path(library) / "library.json").read_text(encoding="utf-8"))
-        data["videos"][stem] = {"video": str(video), "index": f"{stem}/index.json", "duration_s": 600.0, "profile": profile}
-        (Path(library) / "library.json").write_text(json.dumps(data), encoding="utf-8")
+        if register:
+            data = json.loads((Path(library) / "library.json").read_text(encoding="utf-8"))
+            data["videos"][stem] = {"video": str(video), "index": f"{stem}/index.json", "duration_s": 600.0, "profile": profile}
+            (Path(library) / "library.json").write_text(json.dumps(data), encoding="utf-8")
         return json.loads(json.dumps(idx))
     return index_video
 
@@ -1668,15 +1670,14 @@ def prepare_picks_from_the_bank_and_needs_no_new_recording():
         new.write_bytes(b"x")
         footage_short.set_status(shorts, "p", [["GTA_20261119120000", 95.0, 115.0]], "posted", posted="2026-11-20")
 
-        def index_video(video, profile, every, library, cache_dir, log):
+        def index_video(video, profile, every, library, cache_dir, log, register=True):
             rec = made_up(Path(video).stem, lines=crash_at(204))
-            idx = dict(rec["idx"], indexed="2026-11-24T11:00:00")
+            idx = dict(with_facts(rec["idx"], profile), indexed="2026-11-24T11:00:00")
             idx["video"] = dict(idx["video"], path=str(video), name=Path(video).name)
             (lib / Path(video).stem).mkdir(exist_ok=True)
             (lib / Path(video).stem / "index.json").write_text(json.dumps(idx), encoding="utf-8")
-            data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
-            data["videos"][Path(video).stem] = {}
-            (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
+            if register:                  # as index.py does unless bank.py says no (/launch never does)
+                index.update_library(lib, idx)
             return idx
 
         class Safe(StandIn):
@@ -2723,6 +2724,60 @@ def a_different_payoff_40_s_on_is_not_kept_out_of_the_pool():
 
 
 # --- Dec 15 b: the owner's records (Gemini's audit) ---
+
+@check
+def dec15_a_recording_is_registered_once_with_the_index_that_is_kept():
+    """Known #8: each layout's try put the recording in library.json before its HUD check, so a build stopped after one that
+    failed left that index registered and no later build read the recording again. Now it is registered once, with the
+    layout that passed, or with NO-HUD when none did. A build stopped between two layouts leaves it out of library.json, so
+    the next build finds it as new and finishes it; a re-index stopped there puts the index it had back, and the same
+    command lists it again, after a power cut too (nothing is put back then: library.json still says NO-HUD)"""
+    stem, other = "Grand Theft Auto VI_20261206010000", "Grand Theft Auto VI_20261206040000"
+    got, updates, real = {}, [], index.update_library
+    index.update_library = lambda lib_dir, idx: (updates.append((idx["video"]["stem"][-6:], idx["profile"]["name"])),
+                                                 real(lib_dir, idx))[1]
+    probe, launch.probe_duration = launch.probe_duration, lambda v: 600.0
+    choose, launch.choose_profile = launch.choose_profile, lambda *a, **k: HUD
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            inp, lib, bdir = tmp / "input", tmp / "library", tmp / "bank"
+            inp.mkdir()
+            lib.mkdir()
+            (lib / "library.json").write_text(json.dumps({"videos": {}}), encoding="utf-8")
+            for s in (stem, other):
+                (inp / f"{s}.webm").write_bytes(b"x")
+            asked = []
+            read = reader({stem: BIG, other: None}, asked)
+
+            def stopped(video, profile, **kw):
+                if profile == "gta6_bigmap":
+                    raise KeyboardInterrupt
+                return read(video, profile, **kw)
+            kw = {"clip_runner": lambda v, p: None, "check": False, "log": quiet}
+            names = lambda: sorted(s[-6:] for s in index.read_library(lib).get("videos") or {})
+            try:
+                bank.index_new(inp, lib, bdir, index_video=stopped, **kw)
+            except KeyboardInterrupt:
+                got["stopped"] = (names(), [v.stem[-6:] for v in bank.new_recordings(inp, lib)], list(updates))
+            rows = bank.index_new(inp, lib, bdir, index_video=read, **kw)
+            got["finished"] = ([(r["recording"][-6:], r["profile"]) for r in rows], names(), list(updates),
+                               {s[-6:]: v["profile"] for s, v in index.read_library(lib)["videos"].items()})
+            had = (lib / other / "index.json").read_bytes()
+            try:
+                bank.reindex_nohud(date(2026, 12, 1), lib, bdir, quiet, index_video=stopped, check=False)
+            except KeyboardInterrupt:
+                got["re-index stopped"] = ((lib / other / "index.json").read_bytes() == had,
+                                           [r["stem"][-6:] for r in bank.nohud_since(date(2026, 12, 1), lib_dir=lib)])
+            read(inp / f"{other}.webm", "gta6", 6.0, lib, None, quiet, register=False)     # a power cut: nothing put back
+            got["power cut"] = [r["stem"][-6:] for r in bank.nohud_since(date(2026, 12, 1), lib_dir=lib)]
+    finally:
+        index.update_library, launch.probe_duration, launch.choose_profile = real, probe, choose
+    once = [("010000", "gta6_bigmap"), ("040000", "gta6_nohud")]
+    return (got.get("stopped") == ([], ["010000", "040000"], []) and got.get("finished") == (
+        once, ["010000", "040000"], once, dict(once)) and got.get("re-index stopped") == (True, ["040000"])
+            and got.get("power cut") == ["040000"]), got
+
 
 def record_lock(shorts):
     """Where heavy.records keeps its lock for these records."""
