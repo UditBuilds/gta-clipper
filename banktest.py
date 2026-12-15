@@ -2779,6 +2779,36 @@ def dec15_a_recording_is_registered_once_with_the_index_that_is_kept():
             and got.get("power cut") == ["040000"]), got
 
 
+@check
+def dec15_the_never_shown_moments_of_a_recording_that_left_input_are_kept():
+    """Gemini #2: a build wrote "never_used" from the recordings it could mine alone, so once a recording's file left input
+    its never-shown moments (here a child near a gun) were gone from the bank, and a saved clip of it could show them. They
+    are kept, build after build, while the library still has the recording; mined afresh, not doubled, when its file is back;
+    and gone with its library entry"""
+    gone, here = "GTA_20261119120000", "GTA_20261120120000"
+    child = {420.0: ("Player aims gun near a child", "on_foot"), 426.0: ("A man falls in the street", "on_foot")}
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {gone: child, here: crash_at(300)})
+        video, away = Path(tmp) / f"{gone}.webm", Path(tmp) / "away.webm"
+        ai = StandIn("Player drives down a city street", cache_dir=lib / "_cache")
+        ids = lambda: sorted((n["id"], n["start_s"], n["end_s"]) for n in build(lib, shorts, bdir, ai)["never_used"]
+                             if n["video"] == gone)
+        first = ids()
+        video.rename(away)
+        got["left"], got["left, again"] = ids(), ids()
+        got["in the file"] = sorted(n["id"] for n in bank.read_bank(bdir)["never_used"]) == sorted(i for i, _, _ in first)
+        away.rename(video)
+        got["back"] = ids()
+        video.unlink()
+        data = json.loads((lib / "library.json").read_text(encoding="utf-8"))
+        del data["videos"][gone]
+        (lib / "library.json").write_text(json.dumps(data), encoding="utf-8")
+        got["not in the library"] = ids()
+    return (len(first) > 0 and got == {"left": first, "left, again": first, "in the file": True, "back": first,
+                                       "not in the library": []}), (first, got)
+
+
 def record_lock(shorts):
     """Where heavy.records keeps its lock for these records."""
     return Path(shorts) / "_records_lock.json"

@@ -1020,7 +1020,8 @@ def build(lib_dir=None, shorts_dir=None, bank_dir=None, checker=None, shotlist=N
             "recordings": [{"stem": r["stem"], "path": r["path"], "duration_s": round(r["duration_s"], 2),
                             "mode": r["mode"], "profile": r["profile"],
                             "usable_s": round(sum(b - a for a, b in r["spans"]), 1)} for r in recs.values()],
-            "moments": moments, "never_used": dropped, "left_out": left, "vision_calls": calls}
+            "moments": moments, "never_used": dropped + kept_never_used(old, recs, lib_dir, log), "left_out": left,
+            "vision_calls": calls}
     footage_short.locks(shorts_dir)                # (the files' lengths, read before the records are held)
     # The statuses are read and the bank written with the records held (Dec 15), and only that: bank.py posted never waits
     # for the mining above, and what it wrote meanwhile is in this bank
@@ -1033,6 +1034,26 @@ def build(lib_dir=None, shorts_dir=None, bank_dir=None, checker=None, shotlist=N
     log(f"Bank: {bank['totals']['moments']} moments in {bank_dir / BANK_FILE}")
     footage_short.warn_long_locks(shorts_dir, log)
     return bank
+
+
+def kept_never_used(old, recs, lib_dir, log=log_line):
+    """The last bank's never-shown moments (a child near guns, a body with blood ...) of the recordings that can't be mined
+    now but are still in the library: their file has left input (Gemini #2, Dec 15: every build dropped them, and a saved
+    clip of that recording, which the lock checks match to it by time, could then show them). Not those of a saved clip
+    that is a cut of a recording now: the recording's own cover them."""
+    videos = index.read_library(lib_dir).get("videos") or {}
+    out = []
+    for n in (old or {}).get("never_used") or []:
+        stem = n.get("video")
+        if stem in recs or stem not in videos:
+            continue
+        path = (videos[stem] or {}).get("video")
+        if not (path and Path(path).is_file() and saved_clips.stale_own_index(path)):
+            out.append(n)
+    if out:
+        log(f"  {len(out)} never-shown moment(s) kept of {len({n['video'] for n in out})} recording(s) no longer where they "
+            "were indexed")
+    return out
 
 
 @holds_records("bank.py page")
