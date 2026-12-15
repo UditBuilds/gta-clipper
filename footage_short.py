@@ -405,7 +405,7 @@ def locks(shorts_dir, root=None, library_dir=None):
     """_used_footage.json as every lock check reads it (Dec 14): each span also under every other file of the same
     gameplay, by the times in the file names (saved_clips.lock_view), so a lock written under a recording blocks its
     saved clips and the reverse. root: the folder whose input, marked, import-unsure and heldout folders hold the files
-    (default: the shorts folder's own, C:\AI\gta); library_dir: default root\library. Never written back."""
+    (default: the shorts folder's own, C:\\AI\\gta); library_dir: default root\\library. Never written back."""
     import saved_clips
     root = Path(root) if root is not None else Path(shorts_dir).parent
     return saved_clips.lock_view(load_used(shorts_dir), root, library_dir)
