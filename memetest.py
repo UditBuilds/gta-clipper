@@ -1495,7 +1495,8 @@ def gr10_picks_md_is_never_left_half_written():
     window closed) left half a list. It is written whole beside it and swapped in: a write that breaks off half way leaves
     the last whole picks.md. R2#10 (Nov 30): the break below matched only "picks.md", and the fix writes "picks.md.tmp"
     first, so it never happened and this check couldn't fail; it now breaks the write whatever name it goes to
-    (testkit.half_written), and the run must have stopped with it"""
+    (testkit.half_written), and the run must have stopped with it. Review of PR 64, #12: the same for a swap that is
+    refused, and neither leaves a temp file"""
     tmp = Path(mkdtemp())
     now = datetime(2026, 11, 30, 9, 0)
     a = gta("20261130010000")
@@ -1512,23 +1513,29 @@ def gr10_picks_md_is_never_left_half_written():
         except OSError as e:
             broke = str(e)
         after_half = picks_page(paths)
+    temps = lambda: sorted(p.name for p in tmp.rglob("*.tmp"))
+    left, refused = temps(), []
     try:
 
         def refuse(src, dst, *args, **kwargs):
             if Path(dst).name == "picks.md":
-                raise OSError("the disk is full")
+                refused.append(Path(src).name)
+                raise OSError("the swap is refused")
             return real_replace(src, dst, *args, **kwargs)
         os.replace = refuse
         try:
             quiet_run(paths, now + timedelta(minutes=10), tools)
-        except OSError:
-            pass
+            swap = "no error"
+        except OSError as e:
+            swap = str(e)
         after_refused = picks_page(paths)
     finally:
         os.replace = real_replace
+    left += temps()
     complete = (lambda page: page.rstrip().endswith("`).") and "## Made (1)" in page)
-    return (broke == "the disk is full" and complete(whole) and complete(after_half) and complete(after_refused)), (
-        broke, after_half[-200:], after_refused[-200:])
+    return (broke == "the disk is full" and swap == "the swap is refused" and len(refused) == 1 and left == []
+            and complete(whole) and complete(after_half) and complete(after_refused)), (
+        broke, swap, refused, left, after_half[-200:], after_refused[-200:])
 
 
 @check

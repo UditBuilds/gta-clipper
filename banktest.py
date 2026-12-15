@@ -620,7 +620,8 @@ def saved_clip_folders(tmp):
         (root / "marked" / f"{name}.webm").write_bytes(b"x")
     (root / "marked" / "_sources.json").write_text(json.dumps(
         {f"{SAVED['owner_self']}.webm": {"recording": SAVED["owner_self"], "from_s": 0}}), encoding="utf-8")
-    (lib / "library.json").write_text(json.dumps({"videos": {SAVED_REC: {}, SAVED["done"]: {}}}), encoding="utf-8")
+    (lib / "library.json").write_text(json.dumps({"videos": {s: {"index": f"{s}/index.json"} for s in (
+        SAVED_REC, SAVED["done"])}}), encoding="utf-8")      # (as index.update_library writes them: every entry names its index)
     return root, lib
 
 
@@ -2814,13 +2815,21 @@ def dec15_the_same_posted_command_again_adds_nothing_and_finishes_the_bank():
     """Gemini #14: bank.py posted stopped while it wrote the bank (both records were written by then), and the same command
     again was refused ("already has a topic called ..."), so the bank and its page kept the old status. Now it adds
     nothing, says so, and writes the bank and its page again; the first run's copies have content_bank.json too. Another
-    day, or other words, under the same name is still refused"""
+    day, or other words, under the same name is still refused. Review #12: the same for a moment /launch made two Shorts
+    of, where both entries must be posted before it counts as recorded"""
+    got = [same_posted_again(made) for made in (0, 2)]
+    return all(ok for ok, _ in got), [why for _, why in got]
+
+
+def same_posted_again(made):
+    """(passed, what it got) of the check above for a moment of which /launch made this many Shorts."""
     with tempfile.TemporaryDirectory() as tmp:
         lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(300)}, used={"shorts": []})
         posted = Path(tmp) / "posted_topics.json"
         shutil.copyfile(launch.POSTED_FILE, posted)
         b = build(lib, shorts, bdir, StandIn("Player's car crashes into a wall", crash=True))
         m = next(x for x in b["moments"] if x["main"] == "crash")
+        want = two_shorts_of(shorts, m) if made else [["GTA_20261119120000", m["start_s"], m["end_s"]]]
         said = []
         post = lambda **kw: bank.mark_posted(m["id"], "car into a wall", shorts_dir=shorts, bank_dir=bdir, posted_file=posted,
                                              log=said.append, **{"on": "2026-12-15", **kw})
@@ -2852,7 +2861,17 @@ def dec15_the_same_posted_command_again_adds_nothing_and_finishes_the_bank():
             except bank.BankError as e:
                 refused.append("already has a topic" in str(e))
         same = same and records() == once
-    return (left == "new" and copies == [True] and again == [["GTA_20261119120000", m["start_s"], m["end_s"]]] and same
+        entries = [(e["status"], e["spans"]) for e in footage_short.load_used(shorts)["shorts"]]
+        if made:                                         # one of the two not posted (a run stopped between them): not recorded
+            used = footage_short.load_used(shorts)
+            used["shorts"][1].update(status="rendered")
+            footage_short.write_used(shorts, used)
+            try:
+                post()
+                refused.append("went on")
+            except bank.BankError as e:
+                refused[1] = refused[1] and "already has a topic" in str(e)
+    return (left == "new" and copies == [True] and again == want and entries == [("posted", [s]) for s in want] and same
             and now == "posted" and n_copies == 1 and refused == [True, True] and any("Already recorded" in s for s in said)), (
         left, copies, again, same, now, n_copies, refused, said[-1:])
 
@@ -2998,7 +3017,10 @@ def dec15_a_library_that_cant_be_read_stops_every_reader_and_is_never_an_empty_o
     by bank.py's readers (every recording was new, no recording in the bank) and by saved_clips' (a clip of a recording
     that left input was its own footage, and the locks on that recording didn't count). Each reader now stops with
     index.StateError; so does one that meets a registered index.json it can't read. No library.json at all is still an
-    empty library, and a file with no PS5 time in its name (test1) is still only listed, never an error"""
+    empty library, and a file with no PS5 time in its name (test1) is still only listed, never an error. Review #12: the
+    meme finder (gta6_indexes), the library search's strict reading (library.load_library) and a build's never-shown
+    moments (kept_never_used) too"""
+    import meme_short
     import saved_clips
     gone, got = "Grand Theft Auto VI_20261201100000", {}
     real_read = Path.read_text
@@ -3019,7 +3041,10 @@ def dec15_a_library_that_cant_be_read_stops_every_reader_and_is_never_an_empty_o
                    "new_recordings": lambda: bank.new_recordings(root / "input", lib),
                    "load_recs": lambda: bank.load_recs(lib, root / "shorts", Path(tmp) / "bank", log=quiet),
                    "layout_order": lambda: bank.layout_order("gta6", lib),
-                   "nohud_since": lambda: bank.nohud_since(since, "gta6", lib)}
+                   "nohud_since": lambda: bank.nohud_since(since, "gta6", lib),
+                   "gta6_indexes": lambda: meme_short.gta6_indexes(lib),
+                   "load_library": lambda: library.load_library(lib, strict=True),
+                   "kept_never_used": lambda: bank.kept_never_used({"never_used": [{"id": "n", "video": gone}]}, {}, lib, quiet)}
 
         def run(case, names=tuple(readers)):
             for name in names:
@@ -3047,13 +3072,15 @@ def dec15_a_library_that_cant_be_read_stops_every_reader_and_is_never_an_empty_o
         (lib / "library.json").write_text(json.dumps({"videos": {gone: {
             "video": str(root / "input" / f"{gone}.webm"), "index": f"{gone}/index.json", "duration_s": 600.0}}}),
             encoding="utf-8")
-        with_index = ("left_input", "known_files", "locks", "load_recs", "nohud_since")
+        with_index = ("left_input", "known_files", "locks", "load_recs", "nohud_since", "gta6_indexes", "load_library")
         run("an index cut short", with_index)
         (lib / "library.json").unlink()
         run("none")
         unread = [u["file"] for u in saved_clips.known_files(root, lib, held_out=())[1]]
     stopped = [k for k, v in got.items() if k[0] in ("cut short", "not a library", "locked", "an index cut short")]
-    return (len(stopped) == 3 * len(readers) + len(with_index) and all(got[k] == "stopped" for k in stopped)
+    # (the search says in words that there is no library: a LibraryError, as it always has, and no StateError)
+    no_library = got.pop(("none", "load_library"))
+    return (no_library.startswith("LibraryError: no library at") and len(stopped) == 3 * len(readers) + len(with_index) and all(got[k] == "stopped" for k in stopped)
             and all(v == "read" for k, v in got.items() if k not in stopped) and unread == ["heldout\\test1.webm"]), (
         {k: v for k, v in got.items() if v != ("stopped" if k in stopped else "read")}, unread)
 
