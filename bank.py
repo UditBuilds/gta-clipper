@@ -1449,9 +1449,11 @@ def new_topics(topic, path=None):
     tmp = index.write_temp(path, new, newline="")
     try:
         launch.load_posted(tmp, log=lambda m: None)
-    except launch.LaunchError as e:
-        tmp.unlink()
-        raise BankError(f"the topic {topic['name']!r} can't be added, so nothing was written: {e}") from None
+    except BaseException as e:                             # whatever stops it (Ctrl+C too), the temp file doesn't stay
+        heavy.remove(tmp)
+        if isinstance(e, launch.LaunchError):
+            raise BankError(f"the topic {topic['name']!r} can't be added, so nothing was written: {e}") from None
+        raise
     return tmp, after["topics"]
 
 

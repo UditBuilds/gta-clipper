@@ -3305,6 +3305,42 @@ def dec15c_a_damaged_log_or_a_not_ready_note_is_never_passed_over():
                          "1-a-clip@launch-2026-11-20": "posted"}), (got, used)
 
 
+@check
+def dec15c_a_topic_that_cant_be_checked_leaves_no_temp_file():
+    """Review #9: new_topics wrote posted_topics.json's next version beside it and took it away again only when the picker
+    couldn't read a rule of it: a temp file that couldn't be opened (an index.StateError), any other error, or Ctrl+C left
+    it there, through add_topic and bank.py posted alike. It is gone after any of them, and the list is as it was"""
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        shorts, kw = posting_setup(tmp)
+        folder, posted = shorts / "2026-12-15-a-short", Path(kw["posted_file"])
+        folder.mkdir(parents=True)
+        (folder / "log.json").write_text(json.dumps({"title": "A Short", "visuals": [
+            {"kind": "video", "source": "input/rec_a.webm@x", "source_start_s": 8.0, "seconds": 2.0}]}), encoding="utf-8")
+        before, real = posted.read_bytes(), launch.load_posted
+        topic = {"name": "a", "type": "crash", "posted": "2026-12-15", "rules": [{"all_words": ["car"]}]}
+        for error in (launch.LaunchError("a bad rule"), index.StateError("it can't be read"), KeyboardInterrupt(), MemoryError()):
+            for how, act in (("add_topic", lambda: bank.add_topic(topic, posted)),
+                             ("posted", lambda: bank.mark_posted(str(folder), kind="discovery", **kw))):
+                def breaks(path, *a, **k):
+                    raise error
+                launch.load_posted = breaks
+                try:
+                    act()
+                    what = "no error"
+                except BaseException as e:
+                    what = type(e).__name__
+                finally:
+                    launch.load_posted = real
+                left = [p.name for p in Path(tmp).iterdir() if p.name.endswith(".tmp")]
+                got[type(error).__name__, how] = (what, left, posted.read_bytes() == before)
+                for name in left:
+                    (Path(tmp) / name).unlink()
+    want = {"LaunchError": "BankError"}
+    return (len(got) == 8 and all(v == (want.get(k[0], k[0]), [], True) for k, v in got.items())
+            and not (shorts / footage_short.USED_FOOTAGE).exists()), got
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
