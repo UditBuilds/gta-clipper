@@ -32,6 +32,8 @@ how to test, and what not to touch.
    script.json` (`--check` renders nothing). Only facts the owner confirmed may be stated. Seconds of a recording the
    owner watched whose index label "cutscene" or "phone" is wrong go in the script's `"approved"` list, with the owner's
    why (docs/cleanup-2026-12-01.md); never add one without the owner's word.
+   Check each line against the footage first: `.\.venv-tts\Scripts\python.exe cut_pack.py STEM FROM TO` or
+   `cut_pack.py --script script.json` puts a cut's frames, HUD, words and labels in one folder (docs/cut-pack.md).
 4. The owner watches every Short and uploads it, then locks its footage:
    `.\.venv\Scripts\python.exe bank.py posted ID --name "what it was"` (or `bank.py rejected ID`).
 

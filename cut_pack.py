@@ -208,7 +208,8 @@ def labels_of(stem, path, a, b, place, root=ROOT, lib=None):
             for x, y in found(e.get("spans") or []):
                 who = e.get("name") or e.get("id") or "?"
                 if key == "rejected":
-                    line = f"REJECTED by you: {span_text(x, y)}, {who}" + (f" ({e['note']})" if e.get("note") else "")
+                    line = (f"REJECTED by you{' on ' + e['on'] if e.get('on') else ''}: {span_text(x, y)}, {who}"
+                            + "".join(f", {e[k]}" for k in ("label", "why") if e.get(k)))
                 elif footage_short.locked(e):
                     line = (f"LOCKED: {span_text(x, y)} is in the {e.get('status') or 'finished'} Short {who}"
                             + (f", {e['posted']}" if e.get("posted") else ""))
@@ -489,7 +490,7 @@ def shots_of(script_path, root=ROOT, timing=None, log=print):
     script = make_short.read_script(script_path)
     try:
         used = picker.recent_files(picker.load_used(Path(root) / "shorts" / picker.USED_LOG.name), "")
-        result = make_short.check_script(script, facts_file.load_facts(), tag_media.load_tags(), used, allow_stale=True,
+        result = make_short.check_script(script, facts_file.load_facts(), tag_media.load_tags(Path(root) / "rockstar"), used, allow_stale=True,
                                          root=root)
     except (facts_file.FactsError, tag_media.TagError, picker.PickError) as e:
         raise PackError(str(e)) from None
@@ -515,7 +516,10 @@ def shots_of(script_path, root=ROOT, timing=None, log=print):
                 what = v.get("beat") or visual.get("beat") or v.get("layout") or kind
                 shot = {"shot": i + 1, "what": f"{what}{', ' + side if side else ''}", "source": v["source"], "path": None,
                         "seconds": round(seconds, 2)}
-                if v["kind"] == "video" and seconds > 0:
+                if side.startswith("behind"):          # a blurred backdrop shows nothing a line could be checked on
+                    shot["why"] = "only blurred behind a text card: no pack"
+                    before = (v["path"], v["start"] + seconds) if v["kind"] == "video" else None
+                elif v["kind"] == "video" and seconds > 0:
                     start = v["start"]
                     if visual.get("follows") and before and before[0] == v["path"]:    # as explainer.plan_videos
                         start = max(start, before[1])
@@ -567,7 +571,7 @@ def pack_script(script_path, out=None, root=ROOT, today=None, timing=None, log=p
     for x in lines:
         for s in x["shots"]:
             if s["path"] is None:
-                s["why"] = "never on screen: its line is too short" if s["seconds"] <= 0 else None
+                s.setdefault("why", "never on screen: its line is too short" if s["seconds"] <= 0 else None)
                 continue
             if not is_footage(s["path"], root):
                 s["why"] = "Rockstar's media: no pack"
