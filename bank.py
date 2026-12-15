@@ -1766,7 +1766,7 @@ def mark_rejected(what, why=None, shorts_dir=None, bank_dir=None, log=log_line):
     if m is None:
         raise BankError(f"no moment in the bank has the id {what!r}")
     used_file = shorts_dir / footage_short.USED_FOOTAGE
-    saved = backup([used_file], bank_dir)
+    saved = backup([used_file, bank_dir / BANK_FILE], bank_dir)
     used = footage_short.load_used(shorts_dir)
     spans = [[m["video"], m["start_s"], m["end_s"]]]
     used["rejected"] = [r for r in used.get("rejected", []) if r.get("spans") != spans] + [       # (PR 35: by its footage)
@@ -1774,7 +1774,7 @@ def mark_rejected(what, why=None, shorts_dir=None, bank_dir=None, log=log_line):
          "label": m["label"]["name"], **({"why": why} if why else {})}]
     footage_short.write_used(shorts_dir, used)
     write(refresh(bank, shorts_dir), bank_dir)
-    log(f"Rejected: {what} ({m['label']['name']}). Copy of the file as it was: {saved}")
+    log(f"Rejected: {what} ({m['label']['name']}). Copies of the files as they were: {saved}")
     return used["rejected"][-1]
 
 

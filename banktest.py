@@ -3341,6 +3341,22 @@ def dec15c_a_topic_that_cant_be_checked_leaves_no_temp_file():
             and not (shorts / footage_short.USED_FOOTAGE).exists()), got
 
 
+@check
+def dec15c_rejecting_a_moment_copies_the_bank_first_too():
+    """Review #10: bank.py rejected writes _used_footage.json and the bank (and its page) but copied only the first. Both are
+    in bank\\backups\\<time> now, byte for byte as they were, as bank.py posted does; and one that is refused copies nothing"""
+    with tempfile.TemporaryDirectory() as tmp:
+        lib, shorts, bdir = bank_of(tmp, {"GTA_20261119120000": crash_at(300)}, used={"shorts": []})
+        b = build(lib, shorts, bdir, StandIn("Player's car crashes into a wall", crash=True))
+        files = {footage_short.USED_FOOTAGE: shorts / footage_short.USED_FOOTAGE, bank.BANK_FILE: bdir / bank.BANK_FILE}
+        before = {n: p.read_bytes() for n, p in files.items()}
+        refused = stops(lambda: bank.mark_rejected("nope", "dull", shorts, bdir, quiet), "nope") and not (bdir / "backups").exists()
+        bank.mark_rejected(b["moments"][0]["id"], "dull", shorts, bdir, quiet)
+        changed = all(p.read_bytes() != before[n] for n, p in files.items())
+        copies = {p.name: p.read_bytes() for p in (bdir / "backups").glob("*/*")}
+    return refused and changed and copies == before, (refused, changed, sorted(copies))
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)
