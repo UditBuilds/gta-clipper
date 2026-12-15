@@ -3101,6 +3101,35 @@ def dec15_a_command_waits_for_the_records_then_says_who_has_them_and_changes_not
             and got["untouched"] and got["waited"] and got["names"] == ["second", "third"] and got["free"]), got
 
 
+# --- Dec 15 c: the review of PR 64 (Gemini) ---
+
+@check
+def dec15c_a_saved_clips_never_shown_moments_go_only_when_its_recordings_own_cover_them():
+    """Review #1: the last bank's never-shown moments of a saved clip were dropped whenever its own index wasn't used any
+    more: also for a clip with no place now (it overlaps a recording in part), and for a cut of a recording whose index
+    isn't in this build, so nothing in the bank said that footage may not be shown. They are dropped only for a cut of a
+    recording this build has mined: its own never-shown moments cover them"""
+    rec, cut, part = BY_TIME_REC, BY_TIME_CLIP, SAVED["part"]     # 12:50-13:00 in input; 12:52-12:55; 12:58-13:01
+    other, got = "Grand Theft Auto VI_20261204120000", {}
+    with tempfile.TemporaryDirectory() as tmp, Lengths(dict(SAVED_LENGTHS, **BY_TIME_LENGTHS, **{f"{other}.webm": 600.0})):
+        root = Path(tmp)
+        lib, shorts, bdir = bank_of(tmp, {s: crash_at(102) for s in (rec, cut, part, other)}, used={"shorts": []})
+        for stem, folder in ((rec, "input"), (other, "input"), (cut, "marked"), (part, "marked")):
+            (root / folder).mkdir(exist_ok=True)
+            moved = root / folder / f"{stem}.webm"
+            (root / f"{stem}.webm").replace(moved)
+            idx = json.loads((lib / stem / "index.json").read_text(encoding="utf-8"))
+            idx["video"]["path"] = str(moved)
+            index.write_json(lib / stem / "index.json", idx)
+            index.update_library(lib, dict(idx, profile=dict(idx["profile"], game="GTA 6"), model={"name": "made-up"}))
+        never = [{"id": f"n-{s[-6:]}", "video": s, "start_s": 10.0, "end_s": 14.0, "why": ["a child is seen"]} for s in (cut, part)]
+        for case, stems in (("the recording is mined", {rec, other}), ("the recording isn't mined", {other})):
+            index.write_json(bdir / bank.BANK_FILE, {"moments": [], "recordings": [], "never_used": never})
+            b = bank.build(lib, shorts, bdir, None, {"topics": []}, stems=stems, hud6=lambda *a, **k: [], log=quiet)
+            got[case] = (sorted(r["stem"] for r in b["recordings"]), [n for n in b["never_used"] if n in never])
+    return got == {"the recording is mined": ([other, rec], never[1:]), "the recording isn't mined": ([other], never)}, got
+
+
 def main():
     ok = testkit.run(CHECKS)
     sys.exit(0 if ok else 1)

@@ -369,16 +369,29 @@ def stale_own_index(video_path):
     bank, the meme finder and the library leave its own index out; so does one with no place now (it can't be made into
     a Short). A file elsewhere, or a clip still of its own footage: None."""
     p = Path(str(video_path))
-    if p.parent.name.lower() != "marked":
-        return None
-    import make_short
-    place = make_short.footage_place(p, p.parent.parent)
-    kind = kind_of(place, p.stem)
+    kind, place = own_index_now(p)
     if kind == "own":
         return None
     if kind == "cut":
         return f"{p.name} is a cut of {place['recording']} now (from {place['from_s']:g} s): its recording's index is used"
     return f"{p.name} has no place now: {place.get('reason') or place['why']}"
+
+
+def own_index_now(video_path):
+    """(kind_of, footage_place) of an indexed video now: a file that isn't in a marked folder is its own ("own", None)."""
+    p = Path(str(video_path))
+    if p.parent.name.lower() != "marked":
+        return "own", None
+    import make_short
+    place = make_short.footage_place(p, p.parent.parent)
+    return kind_of(place, p.stem), place
+
+
+def cut_of(video_path):
+    """The recording (its stem) a saved clip is a cut of now, or None: a clip of its own footage, one with no place, and any
+    file that isn't in a marked folder are a cut of nothing."""
+    kind, place = own_index_now(video_path)
+    return place["recording"] if kind == "cut" else None
 
 
 def kind_of(place, clip_stem):

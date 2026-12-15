@@ -1040,19 +1040,22 @@ def kept_never_used(old, recs, lib_dir, log=log_line):
     """The last bank's never-shown moments (a child near guns, a body with blood ...) of the recordings that can't be mined
     now but are still in the library: their file has left input (Gemini #2, Dec 15: every build dropped them, and a saved
     clip of that recording, which the lock checks match to it by time, could then show them). Not those of a saved clip
-    that is a cut of a recording now: the recording's own cover them."""
+    that is a cut now of a recording this build has mined (recs): the recording's own cover them. Those of a clip with no
+    place now, or a cut of a recording with no index in this build, are kept (review of PR 64, #1)."""
     videos = index.read_library(lib_dir).get("videos") or {}
-    out = []
+    out, covered = [], {}
     for n in (old or {}).get("never_used") or []:
         stem = n.get("video")
         if stem in recs or stem not in videos:
             continue
         path = (videos[stem] or {}).get("video")
-        if not (path and Path(path).is_file() and saved_clips.stale_own_index(path)):
+        if stem not in covered:
+            covered[stem] = bool(path and Path(path).is_file() and saved_clips.cut_of(path) in recs)
+        if not covered[stem]:
             out.append(n)
     if out:
-        log(f"  {len(out)} never-shown moment(s) kept of {len({n['video'] for n in out})} recording(s) no longer where they "
-            "were indexed")
+        log(f"  {len(out)} never-shown moment(s) kept of {len({n['video'] for n in out})} recording(s) or saved clip(s) this "
+            "build can't mine")
     return out
 
 
