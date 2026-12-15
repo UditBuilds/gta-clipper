@@ -29,7 +29,8 @@ how to test, and what not to touch.
    (docs/meme-shorts.md).
 3. **Info Shorts:** Claude (chat) writes `script.json`; the owner confirms each fact it states
    (`.\.venv\Scripts\python.exe facts.py confirm ID ...`) and runs `.\.venv-tts\Scripts\python.exe make_short.py
-   script.json` (`--check` renders nothing). Only facts the owner confirmed may be stated. Seconds of a recording the
+   script.json` (`--check` renders nothing, runs beside any other job, and says what would be NOT READY:
+   docs/light-check.md). Only facts the owner confirmed may be stated. Seconds of a recording the
    owner watched whose index label "cutscene" or "phone" is wrong go in the script's `"approved"` list, with the owner's
    why (docs/cleanup-2026-12-01.md); never add one without the owner's word.
 4. The owner watches every Short and uploads it, then locks its footage:
