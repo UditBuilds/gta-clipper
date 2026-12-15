@@ -44,7 +44,7 @@
       ],
       "beats": [
         {"beat": "card", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:19.5", "card_aspect": "16:9", "seconds": 1.4},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:20.9", "focus": 0.43}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:20.6", "focus": 0.43}
       ],
       "green": [],
       "red": []
@@ -55,7 +55,7 @@
         "own-mcclane-garage-shutter-opens"
       ],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:23.4", "focus": 0.49}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:23.05", "focus": 0.49}
       ],
       "green": [],
       "red": []
@@ -66,8 +66,8 @@
         "own-mcclane-garage-free"
       ],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:25.4", "focus": 0.48, "seconds": 1.6},
-        {"beat": "card", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:26.9", "focus": 0.9, "card_aspect": "4:5"}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:25.05", "focus": 0.48, "seconds": 1.6},
+        {"beat": "card", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:26.2", "focus": 0.9, "card_aspect": "4:5"}
       ],
       "green": [],
       "red": []
@@ -78,8 +78,8 @@
         "own-mcclane-garage-ganado-owned"
       ],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:29.0", "focus": 0.86, "seconds": 1.9},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:30.9", "focus": 0.34}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:29.0", "focus": 0.86, "seconds": 2.2},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:30.0", "focus": 0.36}
       ],
       "green": [],
       "red": []
@@ -90,7 +90,8 @@
         "own-mcclane-garage-brians-1922-pistol"
       ],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:35.7", "focus": 0.52}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:35.0", "focus": 0.52, "seconds": 2.0},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:37.25", "focus": 0.47}
       ],
       "green": [],
       "red": []
@@ -99,7 +100,7 @@
       "say": "Comment what I should test next.",
       "facts": [],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:38.1", "focus": 0.47}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212133648.webm", "at": "0:38.85", "focus": 0.42}
       ],
       "green": [],
       "red": []
