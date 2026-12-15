@@ -60,6 +60,10 @@ LABEL_BANDS = {"cutscene": ("0xFF00FF", "CUTSCENE"), "phone": ("0x00E0E0", "PHON
 LOCK_BANDS = {"never_shown": ("0xA050FF", "NEVER SHOWN"), "rejected": ("0xFFFFFF", "REJECTED"), "locked": ("0xFF2020", "LOCKED")}
 TEMPLATE = ("m:ss-m:ss | what happens | format (info test / gag meme / dialogue meme / event meme) | the payoff | swearing or "
             "blood near it | confidence")
+# (Dec 16, _20261212151858: 3:08-3:24 has five subtitled lines, two of them swearing, and one was heard)
+QUIET = ("By Whisper, which misses quiet and far-off voices: no line here doesn't mean nobody speaks or swears. Read the "
+         "subtitles on the sheets too.")
+VERSION = 1                               # what a scout folder looks like: one made by another version is made again
 # What can go wrong with one file: the run goes on with the next. A damaged record of the owner's (StateError) stops it
 FILE_ERRORS = (cut_pack.PackError, explainer.ScriptError, meme_short.MemeError, subprocess.CalledProcessError)
 
@@ -166,10 +170,26 @@ def shown(times, every):
     return [t for k, t in enumerate(times) if k == 0 or step(t) > step(times[k - 1])]
 
 
-def near(spans, every):
-    """ffmpeg's expression for "the `every` seconds from this frame on touch one of the spans" [(from, to)]. Added up in
-    pairs, not in a row: ffmpeg refuses a sum of some hundred terms (a long recording's cutscenes)."""
-    terms = [f"lt(t\\,{b:.3f})*gt(t+{every:g}\\,{a:.3f})" for a, b in meme_short.merged(spans)]
+def steps(spans, every):
+    """[(first, last)]: the steps (0 is the frame stamped 0:00, 1 the next) whose `every` seconds touch one of the spans
+    [(from, to)], joined where they meet. By the step, not by the frame's own time: that can be half a second later (the
+    first keyframe), and then a frame would be marked for what only starts at the next one (Dec 16, the first real run)."""
+    out = []
+    for a, b in meme_short.merged(spans):
+        first, last = math.floor(max(0.0, a) / every + 1e-6), math.ceil(b / every - 1e-6) - 1
+        if last < first:
+            continue
+        if out and first <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(last, out[-1][1]))
+        else:
+            out.append((first, last))
+    return out
+
+
+def on_steps(runs, every):
+    """ffmpeg's expression for a frame in one of steps()' runs. Added up in pairs, not in a row: ffmpeg refuses a sum of
+    some hundred terms (a long recording's cutscenes)."""
+    terms = [f"between(floor((t+0.0005)/{every:g})\\,{a}\\,{b})" for a, b in runs]
     while len(terms) > 1:
         terms = [f"({'+'.join(terms[k:k + 2])})" for k in range(0, len(terms), 2)]
     return terms[0]
@@ -191,9 +211,9 @@ def make_sheets(visual, out, every, spans):
              cut_pack.stamped(STAMP, tenths=False), f"pad={w}:{h + 2 * BAND_H + GAP_H}:0:0:black"]
     for n, kinds in enumerate((LABEL_BANDS, LOCK_BANDS)):
         for kind, (colour, word) in kinds.items():
-            mine = [(s["from_s"], s["to_s"]) for s in spans if s["kind"] == kind]
+            mine = steps([(s["from_s"], s["to_s"]) for s in spans if s["kind"] == kind], every)
             if mine:
-                on = f"enable='{near(mine, every)}'"
+                on = f"enable='{on_steps(mine, every)}'"
                 chain += [f"drawbox=x=0:y={h + n * BAND_H}:w={w}:h={BAND_H}:color={colour}:t=fill:{on}",
                           f"drawtext=fontfile='{cut_pack.FONT}':fontsize={BAND_H - 2}:fontcolor=black:x=(w-tw)/2:"
                           f"y={h + n * BAND_H + 2}:text='{word}':{on}"]
@@ -244,8 +264,8 @@ def transcript_of(path, folder, hear, log=print):
         data = {"stem": path.stem, "file": same, "sound": sound, "lines": lines, "took_s": round(time.perf_counter() - t, 1)}
         index.write_json(folder / "transcript.json", data)
         log(f"    words: {len(lines)} lines in {data['took_s']:.0f} s")
-    head = [f"WORDS heard in {path.name}, by Whisper small.en. Names, shouting and faint words are often misheard, and songs "
-            "and silence give made-up lines: the frames and their subtitles decide.", ""]
+    head = [f"WORDS heard in {path.name}, by Whisper small.en. Names and shouting are often misheard, and songs and silence "
+            "give made-up lines: the subtitles on the frames decide.", QUIET, ""]
     index.write_text(folder / "transcript.txt", "\n".join(head + ([words_line(x) for x in data["lines"]] or [nothing(data)])) + "\n")
     return data
 
@@ -288,7 +308,7 @@ def scout_text(path, length, place, marks, sheets, every, words):
             "## Sheets", "",
             f"A frame every {every:g} s, left to right, top to bottom, {COLS * ROWS} a sheet. The time on it is this file's own, "
             "cut to the second. Only what is between the yellow lines is in a Short cut from the middle.",
-            f"Under each frame two thin bands, for the {every:g} s from it on. The upper one is the index's label: "
+            f"Under each frame two thin bands, for the {every:g} s from its time on. The upper one is the index's label: "
             f"{band(LABEL_BANDS)}. The lower one is the owner's records: {band(LOCK_BANDS)}. No band: nothing known against it.", ""]
     rows += [f"- [{s['file']}](sheets/{s['file']}): {clock(s['from_s'])} to {clock(s['to_s'])}" for s in sheets]
     rows += ["", "## Locked, rejected and never shown", "",
@@ -299,7 +319,7 @@ def scout_text(path, length, place, marks, sheets, every, words):
              "screen." + pad, ""]
     rows += [f"- {x}" for x in marks["labels"]] or ["- NOT INDEXED"]
     rows += ["", "## What is said", "",
-             "By Whisper: names and shouting are often misheard, and songs and silence give made-up lines. The subtitles on the "
+             QUIET, "", "Names and shouting are often misheard, and songs and silence give made-up lines: the subtitles on the "
              "frames decide. Swear words are written the channel's way and marked.", ""]
     minute = None
     for x in words["lines"]:
@@ -326,7 +346,7 @@ def scout_file(f, out, every, inputs, root, lib, hear, log=print):
     place = cut_pack.place_of(path, root)
     marks = marks_of(stem, path, f["length"], place, inputs, root, lib)
     st = path.stat()
-    same = {"stem": stem, "file": {"path": str(path), "size": st.st_size, "mtime_ns": st.st_mtime_ns}, "every": every,
+    same = {"version": VERSION, "stem": stem, "file": {"path": str(path), "size": st.st_size, "mtime_ns": st.st_mtime_ns}, "every": every,
             "kind": place["kind"], "text": place["text"], "length_s": round(f["length"], 3), "marks": marks}
     done = index.read_json(folder / "done.json")
     if isinstance(done, dict) and all(done.get(k) == v for k, v in same.items()) and (folder / "scout.md").is_file():

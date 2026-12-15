@@ -241,6 +241,7 @@ def a_cut_gets_its_recordings_labels_at_the_offset():
     seen, text = bands(got["out"] / CUT / "sheets" / "01.jpg", 15), read(got, CUT)
     return (at(seen, "cutscene") == [10, 12, 14, 16] and at(seen, "locked") == [2, 4, 6] and not at(seen, "phone")
             and f"cut of {REC} at 35 s" in text and "LOCKED: 0:03.0-0:06.5" in text
+            and text.count("LOCKED: ") == 1
             and f"0:10.0-0:17.0 (10-17 s) = 0:45.0-0:52.0 of {REC}  cutscene  NEVER USE" in text
             and "gta6_bigmap" in text), (seen, text)
 
@@ -260,7 +261,7 @@ def a_file_with_no_index_says_so_and_has_no_label_band():
         seen = {s: bands(got["out"] / s / "sheets" / "01.jpg", 8) for s in (OWN, LOST)}
     finally:
         shutil.rmtree(root, ignore_errors=True)
-    return (all("NOT INDEXED" in t for t in text.values()) and "own saved clip" in text[OWN]
+    return (all("Index: NOT INDEXED" in t for t in text.values()) and "own saved clip" in text[OWN]
             and "no origin: my clip.mp4 has no PS5 time" in text[LOST] and "NO ORIGIN" in text[LOST]
             and not any(b[0] for s in seen.values() for b in s) and at(seen[OWN], "locked") == [4]
             and not at(seen[LOST], *scout.LOCK_BANDS)), (seen, text)
@@ -268,13 +269,14 @@ def a_file_with_no_index_says_so_and_has_no_label_band():
 
 @check
 def hundreds_of_spans_fit():
-    """a long recording's index can have hundreds of cutscene spans: 400 of them still give a sheet, each in its place"""
+    """a long recording's index can have hundreds of cutscene spans: 400 of them still give a sheet, each in its place; one
+    that starts at 10 s is under the frame stamped 0:10 and not the one before, whose keyframe comes late"""
     root = gta()
     visual = cut_pack.picture_of(root / "input" / f"{REC}.mp4")
-    spans = [{"kind": "cutscene", "from_s": 100.0 + 2 * k, "to_s": 101.0 + 2 * k} for k in range(399)]
+    spans = [{"kind": "cutscene", "from_s": 100.0 + 4 * k, "to_s": 101.0 + 4 * k} for k in range(399)]
     out = root / "review" / "many"
     out.mkdir(parents=True, exist_ok=True)
-    scout.make_sheets(visual, out, 2.0, [*spans, {"kind": "cutscene", "from_s": 10.6, "to_s": 11.0}])
+    scout.make_sheets(visual, out, 2.0, [*spans, {"kind": "cutscene", "from_s": 10.0, "to_s": 11.0}])
     seen = bands(out / "01.jpg", 30)
     return at(seen, "cutscene") == [10], seen
 
@@ -294,7 +296,7 @@ def the_words_are_lines_with_times():
     said = [x["text"] for x in data["lines"]]
     return (said == ["Get down.", "Oh sht.", "Run now."] and [bool(x["swear"]) for x in data["lines"]] == [False, True, False]
             and "0:01.0-0:01.8  Get down." in text and "0:08.0-0:08.9  Oh sht.   <- SWEARING" in text
-            and "shit" not in text + md + json.dumps(data)
+            and "shit" not in text + md + json.dumps(data) and scout.QUIET in text and scout.QUIET in md
             and md.index("### 0:00") < md.index("Oh sht.   <- SWEARING") < md.index("### 1:00") < md.index("Run now.")
             and sum(len(x["text"].split()) for x in lines) == 60 and all(x["to_s"] - x["from_s"] <= 12.0 for x in lines)
             and lines[0]["to_s"] == 4.9), (data, lines)
@@ -315,15 +317,14 @@ def transcribe_reads_saved_clips_too():
     old = day_scan.ROOT, day_scan.INPUT, speech.load
     day_scan.ROOT, day_scan.INPUT, speech.load = root, root / "input", lambda: Model()
     try:
-        day_scan.transcribe_cmd([OWN, REC], "words", quiet)
-        day_scan.transcribe_cmd([OWN, REC], "words", quiet)
+        stopped = [raises(SystemExit, day_scan.transcribe_cmd, [OWN, REC], "words", quiet) for _ in range(2)]
         refused = raises(SystemExit, day_scan.video_of, OWN)
     finally:
         day_scan.ROOT, day_scan.INPUT, speech.load = old
-    out = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (root / "review" / "words" / "transcripts").iterdir()}
+    out = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (root / "review" / "words" / "transcripts").glob("*")}
     how = {"language": "en", "word_timestamps": True, "vad_filter": True, "beam_size": 1, "condition_on_previous_text": False}
-    return (calls == [(16, how), (75, how)] and set(out) == {OWN, REC} and bool(refused)
-            and out[OWN]["lines"] == [{"from_s": 1.0, "to_s": 1.5, "text": "Hello"}]), (calls, out, refused)
+    return (stopped == [None, None] and calls == [(16, how), (75, how)] and set(out) == {OWN, REC} and bool(refused)
+            and out[OWN]["lines"] == [{"from_s": 1.0, "to_s": 1.5, "text": "Hello"}]), (stopped, calls, out, refused)
 
 
 # --- A second run ---
