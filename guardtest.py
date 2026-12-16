@@ -65,9 +65,21 @@ class World:
         """A Python program, with GTA and FREE for the two folders: (its exit code, what it said, its errors)."""
         head = (f"import sys; sys.path.insert(0, {str(HERE)!r})\nfrom pathlib import Path\n"
                 f"GTA, FREE = Path({str(self.gta)!r}), Path({str(self.free)!r})\n")
-        done = subprocess.run([sys.executable, "-c", head + code], cwd=self.free, env=env or self.env(), capture_output=True,
-                              text=True, encoding="utf-8", errors="replace")
-        return done.returncode, done.stdout.strip(), done.stderr.strip()
+        env = env or self.env()
+        # The guard starts no program that names another log than its own (testguard.lost), and these have one of their own:
+        # so that is this process's log too for the moment of the start, and for nothing else. It is only for the made-up
+        # folder: a real one in it is an error here, because this run's log doesn't have that line.
+        keep, testguard.State.log = testguard.State.log, env[testguard.ON]
+        try:
+            p = subprocess.Popen([sys.executable, "-c", head + code], cwd=self.free, env=env, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        finally:
+            testguard.State.log = keep
+        out, err = p.communicate()
+        real = [x for x in self.refused() if testguard.names_a_root([x])]
+        if real:
+            raise AssertionError(f"a real folder, refused in a made-up check: {real}")
+        return p.returncode, out.strip(), err.strip()
 
     def refused(self):
         return self.log.read_text(encoding="utf-8").splitlines() if self.log.is_file() else []
@@ -96,6 +108,14 @@ def tried(name, fn):
     except Exception as e:
         other.append(f"{name}: {type(e).__name__}: {e}")
 OLD, NEW, SOURCE = GTA / "library" / "library.json", GTA / "new.txt", FREE / "source.txt"
+"""
+# One start of plain.py with these options and this change to the environment, for TRY's programs.
+START = """
+import sys
+(FREE / "plain.py").write_text("import sys\\nopen(sys.argv[1], 'w').write('x')\\nprint('it wrote')\\n", encoding="utf-8")
+def start(*flags, **env):
+    cut = {k: v for k, v in dict(os.environ, **env).items() if v is not None}
+    subprocess.run([sys.executable, *flags, "plain.py", str(FREE / "ok.txt")], env=cut, check=True, capture_output=True)
 """
 SAY = "\nprint(json.dumps({'through': through, 'other': other, 'tried': names}))\n"
 
@@ -218,14 +238,9 @@ def a_program_a_test_starts_has_the_guard_too():
     the same write; one that would start without the guard (its environment cut down, the folder missing from PYTHONPATH,
     a protected folder missing, -I, -E, -S) isn't started at all, nor is a shell that could start one like that"""
     with world() as w:
-        (w.free / "plain.py").write_text("import sys\nopen(sys.argv[1], 'w').write('x')\nprint('it wrote')\n", encoding="utf-8")
-        code, out, err = w.run(TRY + """
-import sys
+        code, out, err = w.run(TRY + START + """
 done = subprocess.run([sys.executable, "plain.py", str(NEW)], capture_output=True, text=True)
 print(json.dumps([done.returncode, done.stdout, done.stderr[-200:]]))
-def start(*flags, **env):
-    cut = {k: v for k, v in dict(os.environ, **env).items() if v is not None}
-    subprocess.run([sys.executable, *flags, "plain.py", str(FREE / "ok.txt")], env=cut, check=True, capture_output=True)
 start()
 print("a guarded one runs:", (FREE / "ok.txt").is_file())
 tried("no environment", lambda: subprocess.run([sys.executable, "plain.py", str(NEW)], env={"PATH": os.environ["PATH"]}))
@@ -507,6 +522,79 @@ def a_run_reads_only_its_own_lines_and_never_empties_a_log():
         never = w.run(BARE + "import testguard; print(testguard.clean())", env)[1]
     return (today, later) == ("1 True", "0 True") and gone.endswith("False") and "its log is gone" in gone and (
         never.endswith("False") and "never switched on" in never), (today, later, gone, never)
+
+
+@check
+def a_refusal_that_couldnt_be_noted_is_noted_the_next_time():
+    """(review #9a) while the log can't be written the operation is still stopped, and the same one tried again later gets its
+    line: it isn't taken for one that the log has already"""
+    with world() as w:
+        code, out, err = w.run("""
+import testguard
+def write():
+    try:
+        open(GTA / "new.txt", "w").close()
+        return "it wrote"
+    except OSError as e:
+        return type(e).__name__
+log, testguard.State.log = testguard.State.log, str(FREE / "nowhere" / "guard.log")
+first = write()
+testguard.State.log = log
+print(first, write(), write())""")
+        same, lines = w.files() == w.before, w.refused()
+    return (code, out) == (0, "FileNotFoundError PermissionError PermissionError") and same and len(lines) == 1, (code, out, err[-300:], lines)
+
+
+@check
+def a_log_in_use_never_looks_old():
+    """(review #9b) a log last written 23 hours ago is a new one once a run begins on it, or a program of a run starts:
+    opening it changes no time on Windows, so an hour later another program took it for an old one and began it again, and
+    what the run was refused was gone. Its lines stay"""
+    with world() as w:
+        log = w.free / "gta-clipper-tests" / "test-guard-c.log"
+        log.parent.mkdir()
+        fresh = []
+        for path, code, env in ((log, BARE + "import testguard; testguard.start()", w.bare()), (w.log, "pass", w.env())):
+            path.write_text("an earlier line\n", encoding="utf-8")
+            then = path.stat().st_mtime - testguard.OLD_LOG_S + 3600
+            os.utime(path, (then, then))
+            got = w.run(code, env)
+            fresh.append((got[0], path.stat().st_mtime - then > 3600, path.read_text(encoding="utf-8")))
+    return fresh == [(0, True, "an earlier line\n")] * 2, fresh
+
+
+@check
+def a_log_that_lost_lines_is_not_clean():
+    """(review #9b) a log with fewer lines at the end of a run than at its beginning was begun again by someone: what this run
+    was refused may have been in it, so the run isn't clean, and says so"""
+    with world() as w:
+        log = w.free / "gta-clipper-tests" / "test-guard-c.log"
+        log.parent.mkdir()
+        got = []
+        for left in ("one\ntwo\n", "one\n", ""):
+            log.write_text("one\ntwo\n", encoding="utf-8")
+            got.append(w.run(BARE + f"import testguard; log = testguard.start(); Path(log).write_text({left!r})\nprint(testguard.clean())",
+                             w.bare())[1])
+    return got[0] == "True" and all(x.endswith("False") and "fewer lines" in x for x in got[1:]), got
+
+
+@check
+def a_program_that_names_another_log_isnt_started():
+    """(review #9c) its refusals would be in a log that this run never reads, so a Python program, or a shell, whose environment has
+    another GTA_TEST_GUARD than this run's isn't started; the same log written another way is the same log"""
+    with world() as w:
+        code, out, err = w.run(TRY + START + """
+other_log = str(FREE / "other.log")
+tried("a program", lambda: start(GTA_TEST_GUARD=other_log))
+tried("a shell", lambda: subprocess.run("echo hi", shell=True, env=dict(os.environ, GTA_TEST_GUARD=other_log), capture_output=True))
+ok = os.environ["GTA_TEST_GUARD"]
+start(GTA_TEST_GUARD=ok.upper().replace(chr(92), "/") if os.name == "nt" else ok)
+print("the same log runs:", (FREE / "ok.txt").is_file(), "another was made:", os.path.exists(other_log))
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        lines = w.refused()
+    return (good and "the same log runs: True another was made: False" in out and len(lines) == 2
+            and all("names another log" in x for x in lines)), (got, out[:200], lines)
 
 
 DEC_15 = TRY + """

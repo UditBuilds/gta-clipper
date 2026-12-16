@@ -163,6 +163,8 @@ def lost(env):
     env = {str(k).upper(): v for k, v in (os.environ if env is None else env).items()}
     if not env.get(ON):
         return f"{ON} isn't in its environment"
+    if plain(env[ON]) != plain(State.log):
+        return f"{ON} names another log in its environment"        # (one that this run never reads)
     if plain(SITE) not in [plain(p) for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]:
         return f"{SITE} isn't on its PYTHONPATH"
     if not {plain(given) for given, _ in State.roots} <= {plain(r) for r in (*PROTECTED, *extra_roots(env))}:
@@ -315,7 +317,6 @@ def note(what, path):
     key = (os.environ.get(WHERE, "outside the checks"), what, path)
     if key in State.told:
         return
-    State.told.add(key)
     program_ = os.path.basename((getattr(sys, "argv", None) or ["?"])[0]) or "?"
     line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} | {key[0]} | {program_} ({os.getpid()}) | refused {what} {path}"
     fd = os.open(State.log, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0))
@@ -323,6 +324,7 @@ def note(what, path):
         os.write(fd, (" ".join(line.split()) + "\n").encode("utf-8", "replace"))
     finally:
         os.close(fd)
+    State.told.add(key)                                        # (not before: a line that couldn't be written isn't told)
 
 
 # --- On, and what it saw ---
@@ -374,6 +376,7 @@ def start(log=None):
     State.roots = tuple((r, tuple(dict.fromkeys(spellings(r)))) for r in dict.fromkeys(roots))
     State.locks = lock_files(os.environ.get("GTA_HEAVY_LOCK") or LOCK)      # as heavy.py reads it
     open(os.environ[ON], "a").close()                          # a refusal that can't be noted could be missed: stop here
+    os.utime(os.environ[ON])                                   # in use, so not old (on Windows, opening it changes no time)
     State.log = os.environ[ON]
     State.mark = len(lines())
     sys.addaudithook(hook)
@@ -399,11 +402,15 @@ def at(check):
 
 def clean(say=print):
     """Whether nothing was refused since this process began; if something was, its lines are said. A suite's last word. A
-    guard that isn't on, or whose log is gone, is never clean."""
+    guard that isn't on, or whose log is gone or lost lines, is never clean."""
     if not State.log or not os.path.isfile(State.log):
         say(f"TEST GUARD: {'its log is gone: ' + State.log if State.log else 'it was never switched on'}")
         return False
-    new = lines()[State.mark:]
+    now = lines()
+    if len(now) < State.mark:
+        say(f"TEST GUARD: its log has fewer lines ({len(now)}) than when this began ({State.mark}), so a refusal may be gone: {State.log}")
+        return False
+    new = now[State.mark:]
     if new:
         say(f"TEST GUARD: {len(new)} change(s) to the owner's real folders refused (log: {State.log}):")
         for line in new:

@@ -164,3 +164,7 @@ before and after the breaks.
 |---|---|---|---|---|
 | #8 | a file that C code opens (`ssl`'s `keylog_filename`) was taken for a read: Python reports `("open", path, "ab", 0)`. The review had the flags as None; they are the number 0, so `hook()` let it through before `judge()` saw it | `a_file_that_c_code_opens_is_judged_by_its_mode` | the old code: all 10 ways went through, ssl's log was written | passed |
 | #11 | any file called `_heavy_job.json` was let through when `GTA_HEAVY_LOCK` named it, in `library` or `shorts` too | `in_the_real_folders_only_heavy_py_s_own_lock_is_let_through` | the old code: the guard let 4 wrong locks through (library, shorts, both backup folders), and the made-up one in `library` was written | passed |
+| #9a | a refusal whose line couldn't be written counted as told, so it never got a line | `a_refusal_that_couldnt_be_noted_is_noted_the_next_time` | the old code: 3 refusals, no line | passed |
+| #9b | a run that began on a log 23 hours old left it looking old: an hour later another program began it again | `a_log_in_use_never_looks_old` | the old code: the log's time stayed 23 hours back, for a run and for a program of a run | passed |
+| #9b | a log that was begun again in the middle of a run counted as clean | `a_log_that_lost_lines_is_not_clean` | the old code: 2 lines at the start, 1 or 0 at the end, "clean" | passed |
+| #9c | a program could be started with another log, which the run never reads | `a_program_that_names_another_log_isnt_started` | the old code: a Python program and a shell both ran | passed |
