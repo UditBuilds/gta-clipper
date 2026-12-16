@@ -50,7 +50,8 @@ EVENTS = {
     # (shutil.copy2 and Path.copy on Windows raise only this one)
     "_winapi.CopyFile2": ("copy to", (1,), False), "_winapi.CreateJunction": ("symlink", (1,), False),
 }
-PROGRAMS = ("subprocess.Popen", "os.system", "os.startfile", "os.startfile/2", "os.spawn", "os.exec", "os.posix_spawn")
+PROGRAMS = ("subprocess.Popen", "os.system", "os.spawn", "os.exec", "os.posix_spawn")
+STARTFILE = ("os.startfile", "os.startfile/2")
 PYTHON = re.compile(r"^(python[\d.]*w?|pyw?)$")
 DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 WRITE_OPTIONS = ("passlogfile", "progress", "vstats_file", "sdp_file")     # ffmpeg's options that are given a file to write
@@ -299,6 +300,8 @@ def judge(event, args):
         what, targets, entry = "write", (re.sub(r"^file:/*(?=[A-Za-z]:)", "", text),), False
     elif event in PROGRAMS:
         return program(event, args)
+    elif event in STARTFILE:                                   # Windows picks the program: nothing here to judge it by
+        return "os.startfile", os.fsdecode(args[0])
     else:
         what, which, entry = EVENTS[event]
         targets = [args[k] for k in which]
@@ -317,7 +320,7 @@ def judge(event, args):
     return None
 
 
-WATCHED = frozenset(EVENTS) | frozenset(PROGRAMS) | {"open", "_winapi.CreateFile", "sqlite3.connect"}
+WATCHED = frozenset(EVENTS) | frozenset(PROGRAMS) | frozenset(STARTFILE) | {"open", "_winapi.CreateFile", "sqlite3.connect"}
 
 
 def hook(event, args, watched=WATCHED, writes=writes):

@@ -175,3 +175,4 @@ before and after the breaks.
 | #14 | on a disk that makes no short names (`GTA-BA~1`) that part of a check passed without a word | `what_this_pc_cant_check_is_a_skip_line` | a break: the SKIP line taken out | passed |
 | #13 | (the same scan, on the repo itself) | `without_the_switch_nothing_is_refused` | a break: the word testkit in a comment of `eval/indexeval.py` | passed |
 | #1 | ffmpeg's files named from the folder it runs in: after `file:`, `-passlogfile`, `-progress`, `-vstats_file`, `-sdp_file`; and the report of `-report` or `FFREPORT`, ffprobe's too | `every_file_that_ffmpeg_and_ffprobe_write_is_judged` | the old code: all 14 ways went through and wrote in the made-up folder | passed |
+| #3 | `os.startfile` opens a file in whatever program Windows has for it; it was refused only with a protected path | `os_startfile_is_refused` | the old code: two files in temp were passed on to Windows (they don't exist, so nothing opened) | passed |

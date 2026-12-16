@@ -410,6 +410,23 @@ print("a harmless one runs:", subprocess.run("echo hi", shell=True, capture_outp
     return good and same and "a harmless one runs: True" in out, (got, out[:200])
 
 
+@check
+def os_startfile_is_refused():
+    """(review #3) os.startfile opens a file in whatever program Windows has for it, with no command line to judge, and nothing here
+    uses it: refused for any file (these don't exist, so a broken guard opens nothing either)"""
+    if not WINDOWS:
+        skipped("os.startfile", "only Windows has it")
+        return True
+    with world() as w:
+        code, out, err = w.run(TRY + """
+tried("a file in temp", lambda: os.startfile(FREE / "nothing.gtaguard"))
+tried("with an operation and words", lambda: os.startfile(str(FREE / "nothing.gtaguard"), "open", "a b", str(FREE), 1))
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        lines = w.refused()
+    return good and len(lines) == 2 and all("refused os.startfile" in x for x in lines), (got, lines)
+
+
 SUITE = """
 import sys
 sys.path.insert(0, {here!r})
