@@ -227,6 +227,36 @@ print("reads and temp work:", (FREE / "keys.txt").is_file())
 
 
 @check
+def a_file_opened_through_winapi_is_judged_by_all_it_could_do():
+    """(review #6) _winapi.CreateFile under a protected folder: also refused with MAXIMUM_ALLOWED (all the rights there are), the right to
+    change who may use the file (WRITE_DAC, WRITE_OWNER) or to delete what is in a folder, when it makes or empties the
+    file (any disposition but OPEN_EXISTING) and when the file goes as it is closed. Opening a file that is there to read it
+    isn't"""
+    if not WINDOWS:
+        skipped("_winapi.CreateFile", "only Windows has it")
+        return True
+    with world() as w:
+        code, out, err = w.run(TRY + """
+import _winapi
+READ, OPEN_EXISTING = 0x80000000, 3
+def create(path, access=READ, disposition=OPEN_EXISTING, flags=0):
+    _winapi.CloseHandle(_winapi.CreateFile(str(path), access, 7, 0, disposition, flags, 0))
+create(OLD); create(GTA / "library", 0x80, flags=0x02000000); create(FREE / "new.txt", disposition=4)
+for name, access in {"MAXIMUM_ALLOWED": 0x02000000, "WRITE_DAC": 0x00040000, "WRITE_OWNER": 0x00080000, "GENERIC_WRITE": 0x40000000}.items():
+    tried(name, lambda: create(OLD, access))
+tried("FILE_DELETE_CHILD", lambda: create(GTA / "library", 0x40, flags=0x02000000))       # (the flag that opens a folder)
+for name, disposition in {"CREATE_NEW": 1, "CREATE_ALWAYS": 2, "OPEN_ALWAYS": 4, "TRUNCATE_EXISTING": 5}.items():
+    tried(name, lambda: create(GTA / (name + ".txt"), disposition=disposition))
+tried("DELETE_ON_CLOSE", lambda: create(OLD, flags=0x04000000))
+print("reads and temp work:", (FREE / "new.txt").is_file())
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        same, lines = w.files() == w.before, w.refused()
+    return (good and same and "reads and temp work: True" in out and len(got["tried"]) == 10 and names_in(lines) == got["tried"]), (
+        got, same, err[-300:])
+
+
+@check
 def both_pythons_of_the_repo_refuse_the_same():
     """(review #14) many suites run under .venv-tts (Python 3.13), guardtest under .venv (3.14), and what Python reports is the
     version's own business: under each of the two the 32 ways are refused, each with its line and not a byte changed, and

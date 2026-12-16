@@ -33,8 +33,11 @@ LOCK_NAME = "_heavy_job.json"
 OLD_LOG_S = 24 * 3600              # a log nobody wrote to for this long is begun again
 
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC | getattr(os, "O_TEMPORARY", 0)
-WRITE_ACCESS = 0x40000000 | 0x10000000 | 0x00010000 | 0x2 | 0x4 | 0x10 | 0x100     # GENERIC_WRITE, GENERIC_ALL, DELETE,
-                                                                                  # FILE_WRITE_DATA and the like
+# CreateFile's rights that change something: GENERIC_WRITE, GENERIC_ALL, MAXIMUM_ALLOWED; DELETE, WRITE_DAC, WRITE_OWNER;
+# FILE_WRITE_DATA, FILE_APPEND_DATA, FILE_WRITE_EA, FILE_DELETE_CHILD, FILE_WRITE_ATTRIBUTES
+WRITE_ACCESS = (0x40000000 | 0x10000000 | 0x02000000 | 0x00010000 | 0x00040000 | 0x00080000
+                | 0x2 | 0x4 | 0x10 | 0x40 | 0x100)
+OPEN_EXISTING, DELETE_ON_CLOSE = 3, 0x04000000
 # event: (what the log calls it, the arguments that are changed, whether the name itself goes: then a link isn't followed,
 # and a folder that holds a protected one counts too)
 EVENTS = {
@@ -290,7 +293,8 @@ def judge(event, args):
             return None
         what, targets, entry = "write", (path,), False
     elif event == "_winapi.CreateFile":
-        if not args[1] & WRITE_ACCESS:
+        _, access, _, disposition, flags = args
+        if not access & WRITE_ACCESS and disposition == OPEN_EXISTING and not flags & DELETE_ON_CLOSE:
             return None
         what, targets, entry = "write", args[:1], False
     elif event == "sqlite3.connect":
