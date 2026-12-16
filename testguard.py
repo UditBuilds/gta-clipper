@@ -351,7 +351,7 @@ def lock_files(lock):
 def default_log():
     """%TEMP%\\gta-clipper-tests\\test-guard.log for a run of run_tests.py, test-guard-<suite>.log for a suite on its own."""
     import tempfile
-    name = os.path.splitext(os.path.basename(sys.argv[0] or "python"))[0]
+    name = os.path.splitext(os.path.basename((getattr(sys, "argv", None) or [""])[0] or "python"))[0]
     return os.path.join(tempfile.gettempdir(), "gta-clipper-tests",
                         "test-guard.log" if name == "run_tests" else f"test-guard-{name.strip('-') or 'python'}.log")
 

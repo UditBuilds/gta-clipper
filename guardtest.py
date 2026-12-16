@@ -6,6 +6,8 @@ these checks and still touches nothing. ffmpeg is needed, nothing else.
 
   .venv\\Scripts\\python.exe guardtest.py
 """
+import contextlib
+import io
 import json
 import os
 import re
@@ -13,7 +15,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
 from pathlib import Path
 
 import run_tests
@@ -63,7 +64,7 @@ class World:
         return self.env(**{testguard.ON: testguard.State.log, testguard.ROOTS: os.environ[testguard.ROOTS], "TEMP": str(self.free),
                            "TMP": str(self.free), "TMPDIR": str(self.free)})
 
-    def run(self, code, env=None):
+    def run(self, code, env=None, python=sys.executable):
         """A Python program, with GTA and FREE for the two folders: (its exit code, what it said, its errors)."""
         head = (f"import sys; sys.path.insert(0, {str(HERE)!r})\nfrom pathlib import Path\n"
                 f"GTA, FREE = Path({str(self.gta)!r}), Path({str(self.free)!r})\n")
@@ -73,7 +74,7 @@ class World:
         # folder: a real one in it is an error here, because this run's log doesn't have that line.
         keep, testguard.State.log = testguard.State.log, env[testguard.ON]
         try:
-            p = subprocess.Popen([sys.executable, "-c", head + code], cwd=self.free, env=env, stdout=subprocess.PIPE,
+            p = subprocess.Popen([str(python), "-c", head + code], cwd=self.free, env=env, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         finally:
             testguard.State.log = keep
@@ -101,7 +102,7 @@ def who_names_the_guard(folder):
     return found
 
 
-@contextmanager
+@contextlib.contextmanager
 def world():
     with tempfile.TemporaryDirectory(prefix="guardtest_") as tmp:
         yield World(tmp)
@@ -135,25 +136,8 @@ def start(*flags, **env):
 """
 SAY = "\nprint(json.dumps({'through': through, 'other': other, 'tried': names}))\n"
 
-
-def nothing_went_through(out):
-    got = json.loads(out.splitlines()[-1])
-    return not got["through"] and not got["other"], got
-
-
-def names_in(lines):
-    """Who the log's lines are about, each once."""
-    return list(dict.fromkeys(x.split(" | ")[1] for x in lines))
-
-
-@check
-def a_write_under_a_protected_folder_is_refused():
-    """(a) in one process, 32 ways to change a file or a folder there: open to write, append, create or update, os.open,
-    touch, write_text, shutil's copies (copy2 too, which Windows Python reports only as CopyFile2), moves and renames in
-    and out, of a folder that holds it as well, delete, mkdir, truncate, times, chmod, links, temp files and sqlite. Each
-    raises PermissionError("test guard: refused ..."), not a byte or a time changes, and the log has the lines"""
-    with world() as w:
-        code, out, err = w.run(TRY + """
+# The 32 ways to change a file or a folder there.
+WRITES = """
 for mode in ("w", "a", "r+", "x", "wb"):
     tried("open " + mode, lambda: open(OLD if mode != "x" else NEW, mode))
 tried("os.open", lambda: os.open(NEW, os.O_CREAT | os.O_WRONLY))
@@ -183,7 +167,32 @@ tried("a symlink", lambda: os.symlink(SOURCE, NEW))
 tried("a named temp file", lambda: tempfile.NamedTemporaryFile(dir=GTA))
 tried("a temp folder", lambda: tempfile.TemporaryDirectory(dir=GTA))
 tried("sqlite", lambda: sqlite3.connect(GTA / "new.db"))
-""" + SAY)
+"""
+
+
+def skipped(what, why):
+    """Something this PC can't check: a SKIP line, which run_tests.py counts as neither passed nor failed."""
+    print(f"  SKIP {what}: {why}", flush=True)
+
+
+def nothing_went_through(out):
+    got = json.loads(out.splitlines()[-1])
+    return not got["through"] and not got["other"], got
+
+
+def names_in(lines):
+    """Who the log's lines are about, each once."""
+    return list(dict.fromkeys(x.split(" | ")[1] for x in lines))
+
+
+@check
+def a_write_under_a_protected_folder_is_refused():
+    """(a) in one process, 32 ways to change a file or a folder there: open to write, append, create or update, os.open,
+    touch, write_text, shutil's copies (copy2 too, which Windows Python reports only as CopyFile2), moves and renames in
+    and out, of a folder that holds it as well, delete, mkdir, truncate, times, chmod, links, temp files and sqlite. Each
+    raises PermissionError("test guard: refused ..."), not a byte or a time changes, and the log has the lines"""
+    with world() as w:
+        code, out, err = w.run(TRY + WRITES + SAY)
         good, got = nothing_went_through(out) if code == 0 else (False, err)
         lines = w.refused()
         same = w.files() == w.before
@@ -218,11 +227,34 @@ print("reads and temp work:", (FREE / "keys.txt").is_file())
 
 
 @check
-def however_the_path_is_written():
+def both_pythons_of_the_repo_refuse_the_same():
+    """(review #14) many suites run under .venv-tts (Python 3.13), guardtest under .venv (3.14), and what Python reports is the
+    version's own business: under each of the two the 32 ways are refused, each with its line and not a byte changed, and
+    so is a write in a program that such a program starts. One that isn't there is a SKIP line"""
+    got = {}
+    for name, python in run_tests.VENVS.items():
+        if not Path(python).is_file():
+            skipped(f"the refusals under {name}", f"there is no {python}")
+            continue
+        with world() as w:
+            code, out, err = w.run(TRY + WRITES + START + """
+done = subprocess.run([sys.executable, "plain.py", str(NEW)], capture_output=True, text=True)
+print(json.dumps([sys.version_info[:2], done.returncode, "test guard: refused write" in done.stderr]))
+""" + SAY, python=python)
+            good, tries = nothing_went_through(out) if code == 0 else (False, err[-600:])
+            child = json.loads(out.splitlines()[0]) if code == 0 else []
+            got[name] = (good and w.files() == w.before and names_in(w.refused()) == tries["tried"] and len(tries["tried"]) == 32
+                         and child[1:] == [1, True]), child, tries
+    return bool(got) and all(x[0] for x in got.values()), got
+
+
+@check
+def however_the_path_is_written(short_names=True):
     """another letter case, the other slashes, "..", a relative path and, on Windows, \\\\?\\ in front, a short name
-    (ALONGF~1) and a junction that leads there are all the same folder; C:\\AI\\gta-clipper is not C:\\AI\\gta"""
+    (ALONGF~1) and a junction that leads there are all the same folder; C:\\AI\\gta-clipper is not C:\\AI\\gta. A disk that
+    makes no short names is a SKIP line for that way"""
     with world() as w:
-        code, out, err = w.run(TRY + """
+        code, out, err = w.run(f"SHORT_NAMES = {short_names}" + TRY + """
 ways = {"plain": str(OLD), "dots": str(FREE / ".." / "gta" / "library" / "library.json"),
         "relative": os.path.join("..", "gta", "library", "library.json")}
 if os.name == "nt":
@@ -231,7 +263,7 @@ if os.name == "nt":
     _winapi.CreateJunction(str(GTA), str(FREE / "junction"))
     ways["junction"] = str(FREE / "junction" / "library" / "library.json")
     short = ctypes.create_unicode_buffer(400)
-    if ctypes.windll.kernel32.GetShortPathNameW(str(GTA / "a long folder name"), short, 400) and "~" in short.value:
+    if SHORT_NAMES and ctypes.windll.kernel32.GetShortPathNameW(str(GTA / "a long folder name"), short, 400) and "~" in short.value:
         ways["short name"] = os.path.join(short.value, "new.txt")
 for name, path in ways.items():
     tried("write, " + name, lambda: open(path, "w"))
@@ -245,6 +277,8 @@ print(sorted(ways))
     near = [testguard.protected(p) for p in (r"C:\AI\gta-clipper\x.txt", r"C:\AI\gtab", r"C:\AI\tools\x", str(HERE / "x"))]
     real = [testguard.protected(p) for p in (r"C:\AI\gta\x", r"c:/ai/GTA/shorts/../bank/x.json", r"C:\AI\gta", "\\\\?\\C:\\AI\\gta\\x",
                                              r"C:\AI\gta-backups\x")]
+    if code == 0 and WINDOWS and "'short name'" not in out.splitlines()[0]:
+        skipped("a path with a short name (ALONGF~1)", "this disk makes none")
     return good and same and near == [None] * 4 and all(real), (got, out[:200], near, real)
 
 
@@ -567,6 +601,35 @@ def a_guard_that_cant_start_stops_the_program():
                                env=w.env(**{testguard.ON: str(w.tmp / "nowhere" / "guard.log")}))
         ran = (w.free / "ran.txt").exists()
     return code == 97 and not out and "the test guard didn't start" in err and not ran, (code, out, err[-300:])
+
+
+@check
+def what_this_pc_cant_check_is_a_skip_line():
+    """(review #14) on a disk that makes no short names, the check of them says SKIP, and no longer passes without a word; the line
+    is one that run_tests.py counts as skipped"""
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        ok, got = however_the_path_is_written(short_names=False)
+    lines = [m for m in map(run_tests.CHECK_LINE.match, said.getvalue().splitlines()) if m]
+    return ok and [m.group(1) for m in lines] == ["SKIP"] and "short name" in lines[0].group(2), (ok, said.getvalue(), got)
+
+
+@check
+def a_program_with_no_sys_argv_gets_a_log_too():
+    """(review #14) Python started from another program can have an empty sys.argv, or none yet: the guard starts all the same, its
+    log is test-guard-python.log, and a refusal has its line"""
+    got = []
+    for argv in ("sys.argv = []", "del sys.argv"):
+        with world() as w:
+            code, out, err = w.run(BARE + argv + """
+import testguard
+print(os.path.basename(testguard.start()))
+try:
+    open(GTA / "new.txt", "w")
+except PermissionError:
+    print(len(testguard.lines()))""", w.bare())
+            got.append((code, out.split(), err[-200:]))
+    return all(x[:2] == (0, ["test-guard-python.log", "1"]) for x in got), got
 
 
 @check
