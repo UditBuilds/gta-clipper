@@ -66,23 +66,24 @@
         "own-cop-car-tap-blinking-star"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261212151310.webm", "at": "1:05.8", "focus": 0.5, "seconds": 1.7},
-        {"beat": "card", "file": "input/Grand Theft Auto VI_20261212151310.webm", "at": "1:08.2", "focus": 1.0, "card_aspect": "1:1"}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261212151310.webm", "at": "1:05.2", "focus": 0.48, "seconds": 1.75},
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261212151310.webm", "at": "1:07.3", "focus": 1.0, "card_aspect": "4:5", "marks": [{"icon": "circle", "x": 0.9753, "y": 0.0407, "at": 0.3}]}
       ],
       "green": ["BLINKING"],
       "red": []
     },
     {
-      "say": "And the bomb on the pump? I got in my car, hit detonate… and boom. But the gas station? Still standing. Comment what I should test for Part 4.",
+      "say": "Now, back to that bomb on the pump… I got in my car, hit detonate… and boom. But the gas station? Still standing. Comment what I should test for Part 4.",
       "facts": [
         "own-four-tests-part-3",
         "own-gas-pump-bomb-station-stands"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "2:04.4", "focus": 0.5, "seconds": 1.9},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "2:14.0", "focus": 0.66, "seconds": 2.5, "payoff": true, "payoff_at": "2:15.2"},
-        {"beat": "card", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "2:17.3", "card_aspect": "16:9", "seconds": 1.6},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "2:19.9", "focus": 0.52}
+        {"beat": "lockon", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "2:00.4", "box": [845, 498, 170, 150], "label": "BOMB"},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "2:06.8", "focus": 0.45, "seconds": 1.0},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "2:14.35", "focus": 0.66, "seconds": 2.65, "payoff": true, "payoff_at": "2:15.2"},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "2:17.4", "focus": 0.5, "seconds": 1.25},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261211161242.webm", "at": "2:19.9", "focus": 0.52, "seconds": 2.1}
       ],
       "green": ["STILL STANDING"],
       "red": ["BOOM"]
