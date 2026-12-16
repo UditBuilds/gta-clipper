@@ -53,6 +53,7 @@ EVENTS = {
 PROGRAMS = ("subprocess.Popen", "os.system", "os.startfile", "os.startfile/2", "os.spawn", "os.exec", "os.posix_spawn")
 PYTHON = re.compile(r"^(python[\d.]*w?|pyw?)$")
 DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+WRITE_OPTIONS = ("passlogfile", "progress", "vstats_file", "sdp_file")     # ffmpeg's options that are given a file to write
 NO_FILE = ("-", "nul", "/dev/null", "pipe:")
 FILTER_FILE = re.compile(r"(?:^|[:=,;\]])(?:file|result|stats_file|log_path|destfile)='?"
                          r"((?:[A-Za-z]:(?=[\\/]))?[^:,;\[\]']+)")
@@ -139,28 +140,48 @@ def words_of(command):
         kernel.LocalFree(ctypes.cast(got, ctypes.c_void_p))
 
 
+def address(word):
+    """A word of ffmpeg's as a path: without the protocol in front (file:C:/x, file:///C:/x, file:..\\x)."""
+    word = re.sub(r"^(?:[A-Za-z][A-Za-z0-9+]+:)+(?://(?=/))?/?(?=[A-Za-z]:[\\/])", "", word)
+    return re.sub(r"^(?:file:)+", "", word, flags=re.I)
+
+
 def ffmpeg_writes(words):
-    """The files an ffmpeg command line may write: its last word, any other whole path that isn't an input (a second output,
-    -progress, -passlogfile), each output of a tee, and the files its filters write (metadata=print:file=, vidstab's
-    result=, stats_file=). An output in the middle that is named without its folder isn't seen: where ffmpeg runs is
-    checked for that."""
+    """The files an ffmpeg command line may write: its last word, the file of an option that writes one (WRITE_OPTIONS), any
+    other whole path or file: address that isn't an input (a second output), each output of a tee, and the files its filters
+    write (metadata=print:file=, vidstab's result=, stats_file=). An output in the middle that is named without its folder
+    isn't seen: where ffmpeg runs is checked for that."""
     out = []
     for k, word in enumerate(words[1:], 1):
         before = words[k - 1]
         if before in ("-i", "-attach") or before.startswith(("-/", "-filter_complex_script", "-filter_script")):
             continue
+        named = before.startswith("-") and before[1:].split(":")[0] in WRITE_OPTIONS         # (-passlogfile:v as well)
         parts = [re.sub(r"^\[[^\]]*\]", "", p) for p in word.split("|")] if word.startswith("[") and "|" in word else [word]
         for part in parts:
-            part = re.sub(r"^(?:[A-Za-z][A-Za-z0-9+]+:)+(?://(?=/))?/?(?=[A-Za-z]:[\\/])", "", part)       # file:C:/..., file:///C:/...
-            if (k == len(words) - 1 or os.path.isabs(part) or DRIVE.match(part)) and not part.lower().startswith(NO_FILE):
-                out.append(part)
+            path = address(part)
+            if (named or path != part or k == len(words) - 1 or os.path.isabs(path) or DRIVE.match(path)) and (
+                    not path.lower().startswith(NO_FILE)):
+                out.append(path)
         out += FILTER_FILE.findall(re.sub(r"\\+:", ":", word))
     return out
 
 
+def environment(env):
+    """The environment a program is started with, its names in capitals (to Windows they are the same)."""
+    return {str(k).upper(): v for k, v in (os.environ if env is None else env).items()}
+
+
+def report(words, env):
+    """Where ffmpeg or ffprobe writes a report, if it is asked for one: -report and FFREPORT do, in the folder it runs in, or in
+    the file that FFREPORT names ("file=C\\:/x.log:level=32"). Both are given back."""
+    asked = os.fsdecode(environment(env).get("FFREPORT") or "")
+    return [".", *FILTER_FILE.findall(re.sub(r"\\+:", ":", asked))] if asked or "-report" in words else []
+
+
 def lost(env):
     """Why a Python program with this environment would run without the guard, or None."""
-    env = {str(k).upper(): v for k, v in (os.environ if env is None else env).items()}
+    env = environment(env)
     if not env.get(ON):
         return f"{ON} isn't in its environment"
     if plain(env[ON]) != plain(State.log):
@@ -229,9 +250,13 @@ def program(event, args):
         return f"{name} without the guard ({why}):", " ".join(words)[:200]
     if python:
         return None
+    if name in ("ffmpeg", "ffprobe"):
+        for path in report(words, env):
+            if protected(path, cwd):
+                return f"{name} report", os.path.normpath(os.path.join(os.fsdecode(cwd or os.getcwd()), path))
     if name == "ffprobe":
         for k, word in enumerate(words[1:], 1):
-            if words[k - 1] == "-o" and protected(word, cwd):
+            if words[k - 1] == "-o" and protected(address(word), cwd):
                 return "ffprobe output", word
         return None
     here = os.getcwd() if cwd is None else os.fsdecode(cwd)

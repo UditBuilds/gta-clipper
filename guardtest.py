@@ -346,6 +346,54 @@ print(len(subprocess.run(["ffmpeg", "-v", "error", "-i", str(GTA / "made.mp4"), 
 
 
 @check
+def every_file_that_ffmpeg_and_ffprobe_write_is_judged():
+    """(review #1) not only whole paths: "file:" in front of a relative one, as the output and in the middle, and the file of
+    -passlogfile (with :v too), -progress, -vstats_file and -sdp_file named from the folder it runs in; and the report that
+    -report or FFREPORT has ffmpeg and ffprobe write, in the folder they run in or where FFREPORT's file= says, however its
+    colon is written. The same in temp, -progress to a pipe, and an input from there are fine"""
+    with world() as w:
+        code, out, err = w.run(TRY + """
+picture = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=64x64:r=5:d=0.4"]
+def ffmpeg(*words, **k):
+    return subprocess.run([*picture, *map(str, words)], capture_output=True, check=True, **k)
+def ffprobe(*words, report=None, **k):
+    env = dict(os.environ, FFREPORT=report) if report else None
+    return subprocess.run(["ffprobe", "-v", "error", *map(str, words)], env=env, capture_output=True, check=True, **k)
+there, null = os.path.join("..", "gta", "x"), ("-f", "null", "-")
+ffmpeg(FREE / "made.mp4")
+tried("file: and a relative path", lambda: ffmpeg("file:" + there + ".mp4"))
+tried("file: in the middle", lambda: ffmpeg("file:" + there + ".mp4", *null))
+tried("-passlogfile", lambda: ffmpeg("-c:v", "libx264", "-pass", "1", "-passlogfile", there, *null))
+tried("-passlogfile:v", lambda: ffmpeg("-c:v", "libx264", "-pass", "1", "-passlogfile:v", there, *null))
+tried("-progress", lambda: ffmpeg("-progress", there, *null))
+tried("-progress file:", lambda: ffmpeg("-progress", "file:" + there, *null))
+tried("-vstats_file", lambda: ffmpeg("-vstats_file", there, *null))
+tried("-sdp_file", lambda: ffmpeg("-sdp_file", there, "-f", "rtp", "rtp://127.0.0.1:9"))
+tried("ffprobe -report in there", lambda: ffprobe("-report", FREE / "made.mp4", cwd=GTA))
+tried("ffprobe, FFREPORT, in there", lambda: ffprobe(FREE / "made.mp4", report="level=32", cwd=GTA))
+whole = str(GTA / "report.log").replace(chr(92), "/")
+for name, value in {"relative": there + ".log", "quoted": f"'{whole}'", "escaped": whole.replace(":", chr(92) + ":")}.items():
+    tried("ffprobe, FFREPORT, " + name, lambda: ffprobe(FREE / "made.mp4", report=f"file={value}:level=32"))
+os.environ["FFREPORT"] = "file=" + there + ".log"
+tried("ffmpeg, FFREPORT from this program", lambda: ffmpeg(*null))
+del os.environ["FFREPORT"]
+ffmpeg("-progress", "pipe:1", "-vstats_file", "stats.txt", "-report", "file:again.mp4")
+ffprobe("made.mp4", report="file=probe.log")
+print("temp works:", all((FREE / f).is_file() for f in ("stats.txt", "again.mp4", "probe.log")), len(list(FREE.glob("ffmpeg-*.log"))))
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        same, lines = w.files() == w.before, w.refused()
+        shutil.copy(w.free / "made.mp4", w.gta / "made.mp4") if code == 0 else None
+        read = w.run("""
+import os, subprocess
+made = "file:" + os.path.join("..", "gta", "made.mp4")
+print(subprocess.run(["ffmpeg", "-v", "error", "-i", made, "-f", "null", "-"]).returncode,
+      subprocess.run(["ffprobe", "-v", "error", "made.mp4"], cwd=GTA).returncode)""")
+    return (good and same and "temp works: True 1" in out and len(got["tried"]) == 14 and names_in(lines) == got["tried"]
+            and read[:2] == (0, "0 0")), (got, same, read, out[:200])
+
+
+@check
 def a_program_that_cant_be_watched_isnt_given_a_protected_path():
     """any other program (cmd, PowerShell, robocopy) with a protected folder anywhere in its command line, or run in one, isn't
     started, through subprocess or os.system; without one it is"""

@@ -174,3 +174,4 @@ before and after the breaks.
 | #14 | nothing showed a refusal under Python 3.13, which many suites run on (the guard did work there) | `both_pythons_of_the_repo_refuse_the_same` | a break: a line of testguard.py in syntax that only 3.14 knows (`except A, B:`) | passed |
 | #14 | on a disk that makes no short names (`GTA-BA~1`) that part of a check passed without a word | `what_this_pc_cant_check_is_a_skip_line` | a break: the SKIP line taken out | passed |
 | #13 | (the same scan, on the repo itself) | `without_the_switch_nothing_is_refused` | a break: the word testkit in a comment of `eval/indexeval.py` | passed |
+| #1 | ffmpeg's files named from the folder it runs in: after `file:`, `-passlogfile`, `-progress`, `-vstats_file`, `-sdp_file`; and the report of `-report` or `FFREPORT`, ffprobe's too | `every_file_that_ffmpeg_and_ffprobe_write_is_judged` | the old code: all 14 ways went through and wrote in the made-up folder | passed |
