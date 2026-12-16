@@ -98,3 +98,19 @@ Python's own start: it imports `sitecustomize` from `PYTHONPATH` before the prog
 | `subprocess.run([...])` | `subprocess.Popen` with one command line, not a list |
 
 Every copy `bank.py` makes before a re-index is a `copy2`, so a guard without the first row would have missed them.
+
+## 4. The log-only run (Dec 16, before anything was refused)
+
+`run_tests.py --full --frozen` once with a guard that only took notes: 24 suites, 890 checks, all passed, 12.2 min. Names,
+sizes and times of all 75,483 files and folders under the protected folders were compared before and after.
+
+| file | check | what it wrote | how it was fixed |
+|---|---|---|---|
+| `clip.py`, started by selftest.py | the end-to-end run on a made-up 3-minute video | 6 hits: `C:\AI\gta\output\synthetic_test_3min\<time>\`: the folder, 3 clips, timeline.csv, scores.json | `--out` is a temp folder |
+| `selftest.py` | the same | 4 hits: `frames` in that folder, 3 pictures | it reads and writes in the same temp folder |
+
+10 hits in the log, 10 new files and folders on the disk, the same ones: the guard missed nothing there. (The time of
+`C:\AI\gta` itself changed too: the heavy lock was made and deleted.) selftest also kept its made-up video in
+`C:\AI\gta\test`; it was there already, so nothing was written this time. Both are now in
+`%TEMP%\gta-clipper-tests\selftest`, and the checks on them are the same ones. No other suite, and no model that was loaded
+(Whisper, Kokoro), wrote anything there.
