@@ -112,14 +112,16 @@ it never changes READY.
 ```
   Opening report, 0.0-1.5 s (it stops nothing):
     0.0-1.5 s: Grand Theft Auto VI_20261211153839.webm at 0:19.0-0:20.5; the index says: driving
-    Movement: its busiest 0.2 s changes 4.23 of 255, at 0.1 s (a frozen picture is 0; ...)
+    Movement: its busiest 0.2 s changes 4.23 of 255, at 0.1 s (a frozen picture is 0; the info Shorts of Dec 7 to 15 opened on 5.8-10.1)
     Words on screen at 0.0 s: the top banner 'GTA 6 NPC REACTIONS'
     First spoken word: 'What' at about 0.03-0.11 s (where it starts in every finished Short)
 ```
 
 - **Movement** is meme mode's rule 2 measure (`meme_short.start_series`: how much a small gray copy changes from frame to frame).
   Only the number, not rule 2's verdict: that compares the first second with the rest of the finished cut, and `--check` has not made
-  one. A `--review` render has the verdict (`opening.json`). It measures the whole frame, not our crop. It warns under 0.5.
+  one. A `--review` render has the verdict (`opening.json`). It measures the recording's whole frame, not our crop, so its number
+  can't be held against those in payoff-first.md, which are of finished Shorts. The scale it prints is measured the same way: 8.1,
+  5.8, 10.1 and 10.1 for the info Shorts posted on Dec 7, 10, 11 and 15. It warns under 0.5.
 - **Words** are our own (banner, open card, text card, label, a game-audio shot's caption), not the game's HUD.
 - **The first word** is an estimate: 0.03-0.11 s in the 16 finished info Shorts.
 

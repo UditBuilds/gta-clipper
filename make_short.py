@@ -1254,6 +1254,9 @@ OPENING_S = 1.5
 FIRST_WORD_S = (0.03, 0.11)               # when the voice's first word starts in the 16 finished info Shorts to Dec 15 (log.json)
 
 
+OPENED_ON = (5.8, 10.1)                   # opening_report's own movement number for the info Shorts posted Dec 7, 10, 11 and 15
+
+
 def index_says(name, at, seconds, root, library_dir):
     """What the index calls those seconds of a footage file, in a few words."""
     place = footage_place(name, root)
@@ -1317,8 +1320,8 @@ def opening_report(run_log, resolved, root, library_dir=None):
                 pair = ((moves[i] + moves[i + 1]) / 2, start + (i + 1) * meme_short.STEP_S)
                 busiest = pair if busiest is None or pair[0] > busiest[0] else busiest
     if busiest:
-        out.append(f"    Movement: its busiest 0.2 s changes {busiest[0]:.2f} of 255, at {busiest[1]:.1f} s (a frozen picture is 0; the gym, "
-                   "robbery and cops Shorts opened on 2.27, 5.19 and 5.83)")
+        out.append(f"    Movement: its busiest 0.2 s changes {busiest[0]:.2f} of 255, at {busiest[1]:.1f} s (a frozen picture is 0; "
+                   f"the info Shorts of Dec 7 to 15 opened on {OPENED_ON[0]:g}-{OPENED_ON[1]:g})")
         if busiest[0] < meme_short.START_PIC_FLOOR:
             out.append(f"    WARNING: the opening hardly moves (under {meme_short.START_PIC_FLOOR:g}, meme rule 2's floor)")
     if unmeasured:
