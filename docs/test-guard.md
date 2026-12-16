@@ -1,0 +1,100 @@
+# The test guard: tests can't change the owner's real data (Dec 16, 2026)
+
+On Dec 15 a deliberately broken check ran `bank.py build` with its default folders, and a real re-index changed the owner's
+library: 5 files, review pages and 180 frame pictures. That check got stand-ins. Nothing stopped the next one. This is what
+does.
+
+Protected: `C:\AI\gta`, `C:\AI\gta-backups`, and the folder `backup.py` copies to (`backup.destination()`). Reading them
+stays allowed. One exception: heavy.py's lock, `C:\AI\gta\_heavy_job.json`, and its `.stale` marker.
+
+## 1. How a test could reach them (inventory, read only)
+
+### Default folders: what a program writes there when a check leaves its folder out
+
+| # | default | where | what is written |
+|---:|---|---|---|
+| 1 | `index.LIBRARY` | `library` | index.json, hud.json, review.html, frames, library.json, `_cache` (the safety answers too) |
+| 2 | `bank.BANK` (or `GTA_BANK`) | `bank` | content_bank.json, bank.html, `backups`, `clip_runs`, `logs` |
+| 3 | `make_short.GTA_ROOT`: `SHORTS_DIR`, `LIBRARY`, `BANK_FILE`, `REVIEW_ROOT` | `shorts`, `review` | a Short's folder, a review render |
+| 4 | `footage_short.SHORTS_DIR`, `launch.SHORTS_DIR`, `launch.GTA_ROOT` (copies of 3) | `shorts` | `_used_footage.json`, launch folders, `_launch_runs.json` |
+| 5 | `picker.GTA_ROOT`, `picker.USED_LOG` | `shorts` | `_used_media.json` |
+| 6 | `explainer.ROOT` (`--out`'s default) | `explainers` | a render's folder |
+| 7 | `meme_short.ROOT`, `SHORTS` | `shorts` | a meme's folder |
+| 8 | `meme_marked.ROOT`, `MARKED_DIR` (copies of 7) | `marked` | the folder itself, `marked_record.json` |
+| 9 | `import_ps5.ROOT`, `RECORD` | `marked`, `input`, `import-unsure` | copied recordings, `import_record.json` |
+| 10 | `day_scan.ROOT`, `BANK_RUNS`, `BANK_LOGS` | `review`, `bank` | a day's scan, transcripts, pictures, the page |
+| 11 | `cut_pack.ROOT` | `review` | a cut pack |
+| 12 | `scout.ROOT` (a copy of 11) | `review` | the scout's folders |
+| 13 | `clip.DEFAULT_OUT` | `output` | a clip run |
+| 14 | `vlm.DEFAULT_CACHE` | `vlm_cache` | the model's answers |
+| 15 | `calibrate.CALIB_ROOT` | `calib` | a calibration session, its frames |
+| 16 | `facts.BACKUPS` | `bank\backups` | a copy of facts.json |
+| 17 | `speech.MODEL_DIR` | `models\whisper` | the folder; the model when it has to be downloaded |
+| 18 | `tag_media.MEDIA_ROOT` | `rockstar` | `_tags.json`, the check sheet and its thumbnails |
+| 19 | `star_check.py --library` (default: 1) | `library` | star_check.html and its pictures |
+| 20 | `backup.destination()`, `backup.LOCAL` | OneDrive, `C:\AI\gta-backups` | a dated copy, the log; old copies are deleted |
+| 21 | `heavy.LOCK` (or `GTA_HEAVY_LOCK`) | `C:\AI\gta` | the one-job lock: **the one exception** |
+| 22 | `heavy.records(shorts_dir)` | `shorts` | `_records_lock.json`: not an exception |
+| 23 | `selftest.TEST_DIR`, `selftest.OUT_ROOT` | `test`, `output` | its 3-minute video; a clip run each time (clip.py's default) |
+
+Only read: `launch.INPUT`, `day_scan.INPUT`, `meme_marked.INPUT_DIR`, `explainer.MODEL_DIR`, `meme_short.MUSIC_DIR`,
+`hudtest.DEFAULT_VIDEOS`, `index.OFF_LIMITS`.
+
+### Why swapping one default isn't enough
+
+- **Copies made at import.** `scout.ROOT` is cut_pack's, `meme_marked.ROOT` is meme_short's, `launch.SHORTS_DIR` is
+  footage_short's, which is make_short's. `make_short.LIBRARY` and `index.LIBRARY` are two names for one folder. A check that
+  swaps one leaves the others on the real folder.
+- **Defaults bound when the function is made.** `cut_pack` (12 functions, `root=ROOT`), `make_short` (7), `import_ps5` (2),
+  `launch` (5), `picker` (2), `tag_media` (3), `index.index_video`, `library.load_library`, `footage_short.footage_short`.
+  Swapping the module's name does nothing to them.
+
+### Checks that swap a default and put it back
+
+24. `index.LIBRARY`: banktest (2 places), memetest (4).
+25. `calibrate.CALIB_ROOT` and `clip.PROFILE_DIR`: calibtest (3), footagetest (2), launchtest (1).
+26. `vlm.DEFAULT_CACHE`: vlmtest.
+27. `day_scan.ROOT` and `scout.ROOT`: scouttest. `cut_pack.ROOT`: saved and put back in cutpacktest, which passes its folder.
+28. `heavy.LOCK`: cutpacktest, scouttest.
+29. `backup.destination`: backuptest.
+30. `sys.argv` and a program's own `main()` with its functions swapped for stand-ins: banktest (the Dec 15 one), scouttest,
+    cutpacktest, backuptest. A check like that is only safe while every function behind the refusal it tests has a stand-in.
+
+### Programs the checks start
+
+31. **Python:** `explainer.py` (explainertest), `clip.py` (hooktest, vlmtest, selftest; launch.py's clip step), `library.py`
+    and `footage_short.py` (footagetest), `make_short.py` and `meme_short.py` (checktest, shorttest), `star_check.py`
+    (calibrate_guided.py), and code given with `-c` (banktest runs launch.py that way, shorttest runs itself).
+32. **ffmpeg:** about 60 places in the suites and 40 in the programs. Three kinds need care: an output that isn't the last
+    word (`index.py` and `clip.py` give ffmpeg two outputs), an output named without its folder (index.py runs ffmpeg
+    *inside* `library\<recording>\frames`), and a filter that writes a file while the output is `-` (clip.py's
+    `metadata=print:file=`, steady.py's vidstab `result=`).
+
+`hudtest.py` (only reads) and `selftest.py` (number 23) don't use testkit.
+
+### Not under a protected folder
+
+`posted_topics.json` and `facts.json` are the owner's records too, but they are in the repo. The guard doesn't cover them;
+git does.
+
+## 2. The way in: not `fastff.use()`
+
+The plan was to switch the guard on in `fastff.use()`, which "runs first in every main()". It doesn't: `clip.py` (a check even
+demands that it doesn't name fastff), `library.py`, `star_check.py`, `footage_short.py`, `facts.py`, `picker.py`,
+`backup.py`, `calibrate.py` and every `-c` program start without it. The one thing every Python program passes through is
+Python's own start: it imports `sitecustomize` from `PYTHONPATH` before the program's first line. Neither `.venv` nor
+`.venv-tts` has one, and `PYTHONPATH` isn't set on the laptop or in the GitHub job.
+
+## 3. What Windows Python really reports (measured on 3.14.7 and 3.13.15, the same on both)
+
+| done | audit events |
+|---|---|
+| `shutil.copy2`, `Path.copy` | only `_winapi.CopyFile2`: no `shutil.*`, no `open` |
+| `shutil.copy`, `copyfile` | `shutil.copyfile`, then `open` |
+| `os.replace`, `Path.rename`, `Path.replace` | `os.rename` |
+| `Path.mkdir(exist_ok=True)` on a folder that is there | `os.mkdir` all the same (nothing changes) |
+| `tempfile.NamedTemporaryFile(dir=...)` | `open` on the *folder* with `w+`, then `tempfile.mkstemp` |
+| `os.open` | `open` with no mode: only the flags say that it writes |
+| `subprocess.run([...])` | `subprocess.Popen` with one command line, not a list |
+
+Every copy `bank.py` makes before a re-index is a `copy2`, so a guard without the first row would have missed them.
