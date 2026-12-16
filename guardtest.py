@@ -16,13 +16,15 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+import run_tests
 import testguard
 import testkit
 
 HERE = Path(__file__).resolve().parent
 CHECKS = []
 WINDOWS = os.name == "nt"
-STARTS_IT = {"testkit.py", "run_tests.py", "hudtest.py", "selftest.py", "guardtest.py", "testguard.py"}   # no program does
+STARTS_IT = {"testkit.py", "run_tests.py", "hudtest.py", "selftest.py", "guardtest.py", "testguard.py",
+             "testguard_site/sitecustomize.py"}             # no program does
 
 
 def check(fn):
@@ -83,6 +85,20 @@ class World:
 
     def refused(self):
         return self.log.read_text(encoding="utf-8").splitlines() if self.log.is_file() else []
+
+
+def who_names_the_guard(folder):
+    """The Python files under folder, in whatever folder of it, that could switch the guard on and may not: a program that
+    names testguard or testkit, and a suite (run_tests.py's, and the retired ones in archive/tests) that names testguard."""
+    suites, found = {f"{s.name}.py" for s in run_tests.SUITES}, set()
+    for top, folders, files in os.walk(folder):
+        folders[:] = [f for f in folders if not f.startswith(".") and f != "__pycache__"]
+        for path in (Path(top, f) for f in files if f.endswith(".py")):
+            name, text = path.relative_to(folder).as_posix(), path.read_text(encoding="utf-8")
+            tests = name in suites or name.startswith("archive/tests/")
+            if name not in STARTS_IT and ("testguard" in text or "testkit" in text and not tests):
+                found.add(name)
+    return found
 
 
 @contextmanager
@@ -474,7 +490,7 @@ tried("its marker", lambda: open(lock + ".stale", "w"))
 def without_the_switch_nothing_is_refused():
     """(h) with GTA_TEST_GUARD not set and the folder still named in GTA_TEST_GUARD_ROOTS: what Python imports at its start
     (testguard_site) neither loads the guard nor adds a hook, every write goes through and no log has a line. No program of
-    the repo names the guard, only the tests' own files do"""
+    the repo, in whatever folder, names the guard or testkit (who_names_the_guard), only the tests' own files do"""
     before = len(testguard.lines())
     with world() as w:
         code, out, err = w.run(BARE + f"SITE = {testguard.SITE!r}" + """
@@ -484,13 +500,29 @@ runpy.run_path(os.path.join(SITE, "sitecustomize.py"))
 print("hooks", len(hooks))
 (GTA / "new.txt").write_text("x"); (GTA / "new").mkdir(); shutil.copy2(FREE / "source.txt", GTA / "copy.txt")
 os.replace(GTA / "new.txt", GTA / "renamed.txt"); (GTA / "library" / "library.json").unlink()
-print("GTA_TEST_GUARD" in os.environ, "testguard" in sys.modules, sorted(p.name for p in GTA.iterdir()))""",
+print("testguard" in sys.modules, sorted(p.name for p in GTA.iterdir()))""",
                                env=w.bare())
         lines = w.refused() + testguard.lines()[before:]
-    want = "hooks 0\nFalse False ['a long folder name', 'bank', 'copy.txt', 'library', 'new', 'renamed.txt']"
-    texts = {p.name: p.read_text(encoding="utf-8") for p in HERE.glob("*.py")}
-    names = {n for n, t in texts.items() if "testguard" in t} - STARTS_IT
+    want = "hooks 0\nFalse ['a long folder name', 'bank', 'copy.txt', 'library', 'new', 'renamed.txt']"
+    names = who_names_the_guard(HERE)
     return (code, out) == (0, want) and not lines and not names, (code, out, err[-400:], lines, names)
+
+
+@check
+def no_program_in_any_folder_can_switch_the_guard_on_unseen():
+    """(review #13) who_names_the_guard, which the check above asks about the repo, on a made-up one: it finds a program that names
+    testguard or testkit (importing testkit is enough to switch the guard on) at the top, in eval and deeper, and a
+    suite that names testguard; not a suite that imports testkit, the files of STARTS_IT or what is in .venv"""
+    files = {"clip.py": "import os", "new.py": "import testguard", "other.py": "import testkit", "eval/deep/score.py": "import testkit",
+             "eval/plain.py": "x = 1", "archive/old.py": "from testkit import check", "guardtest.py": "import testguard, testkit",
+             "testguard_site/sitecustomize.py": "import testguard", "banktest.py": "import testkit", "memetest.py": "import testguard",
+             "archive/tests/oldtest.py": "import testkit", ".venv/Lib/x.py": "import testkit", "eval/__pycache__/y.py": "import testkit"}
+    with tempfile.TemporaryDirectory(prefix="guardtest_") as tmp:
+        for name, text in files.items():
+            (Path(tmp) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(tmp) / name).write_text(text, encoding="utf-8")
+        got = who_names_the_guard(Path(tmp))
+    return got == {"new.py", "other.py", "eval/deep/score.py", "archive/old.py", "memetest.py"}, sorted(got)
 
 
 @check
