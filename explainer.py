@@ -106,6 +106,17 @@ GAME_LUFS, GAME_LIFT_DB, GAME_FADE_S = -27.0, 7.0, 0.04
 # A game-audio shot (Dec 16, "audio": "game"): the footage's own sound is what you hear, with the voice silent over it.
 # The script's "game_music" says what the music does meanwhile: "duck" (far down) or "cut" (gone); a shot may say its own.
 GAME_MUSIC = ("duck", "cut")
+# Such a shot says its "seconds" and stands first or last in its line: the voice is cut open there for exactly that long
+# (make_room), so no word is said over it. Its sound is brought to GAME_SHOT_LUFS, a little under the voice's -14, by
+# GAME_SHOT_MAX_GAIN_DB at most, so near silence isn't turned into noise; under GAME_SILENT_DB for GAME_SILENT_S the file
+# has no sound there (a PS5 clip's last seconds can be dead: -90 dB). Under it the music is GAME_DUCK_DB below where it
+# sits under the voice, or gone, and fades over GAME_MUSIC_FADE_S each side.
+GAME_SHOT_S, GAME_SHOT_LUFS, GAME_SHOT_MAX_GAIN_DB = (1.0, 5.0), -16.0, 20.0
+GAME_SILENT_DB, GAME_SILENT_S = -60.0, 0.5
+GAME_DUCK_DB, GAME_MUSIC_FADE_S = -8.0, 0.15
+# No caption shows over a game-audio shot (nobody speaks) unless it brings its own "caption": one or two lines ("|"), drawn
+# like a small text card centred on WORD_Y, as large as fits GAME_CAPTION_ROOM, and refused when that is too small to read.
+GAME_CAPTION_SIZE, GAME_CAPTION_MIN, GAME_CAPTION_ROOM, GAME_CAPTION_LINES = 120, 56, 260, 2
 # Sound effects, made here from noise and sine waves. A whoosh peaks on the cut when a line starts or a pan begins; a
 # hit lands on a card. Not on every cut. All are cut above 8 kHz: they don't need it, and it keeps them off the voice's
 # "s" sounds. The levels are measured as loudness under the voice (explainertest.py checks them).
@@ -207,10 +218,10 @@ MARK_SIZE, MARK_EARLIEST_S = 92, 0.3
 # text card). "count": a text card whose number counts up. The four below have their own settings.
 BEATS = ("full", "lockon", "card", "compare", "snippet", "count", "banner")
 BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds", "follows",
-                      "min_seconds"},
+                      "min_seconds", "audio", "game_music", "caption"},
              "lockon": {"file", "at", "weight", "box", "label"},
              "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound",
-                      "seconds", "follows", "min_seconds"},
+                      "seconds", "follows", "min_seconds", "audio", "game_music", "caption"},
              "compare": {"top", "bottom", "weight"},
              "snippet": {"text", "highlight", "weight", "bg", "label"},
              "count": {"card", "weight", "bg", "label"},
@@ -279,7 +290,7 @@ FOCUS_NAMES = {"left": 1 / 6, "center": 0.5, "centre": 0.5, "right": 5 / 6}
 FOCUS_Y_NAMES = {"top": 1 / 6, "middle": 0.5, "center": 0.5, "centre": 0.5, "bottom": 5 / 6}
 PAN_DIRECTIONS = {"right": (0.0, 1.0), "left": (1.0, 0.0)}   # right: from the left edge to the right edge
 SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_aspect", "label", "marks", "bg", "beat",
-             "sound", "seconds", "follows", "min_seconds"}
+             "sound", "seconds", "follows", "min_seconds", "audio", "game_music", "caption"}
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
                "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner", "game_music",
@@ -671,6 +682,72 @@ def parse_snippet(raw, root):
             **({"weight": weight} if weight != 1.0 else {}), **parse_behind(raw, where, root)}
 
 
+def parse_game_audio(raw, name):
+    """A game-audio shot's own settings (Dec 16): "audio": "game", its "game_music" (None: the script's) and "caption".
+    ScriptError says what is wrong. Its "seconds" are checked here too: the voice is silent for exactly that long."""
+    if raw.get("audio") != "game":
+        raise ScriptError(f"{name}: " + ("audio is \"game\" (the footage's own sound, with the voice silent over it) or left "
+                                         "out" if "audio" in raw else "game_music and caption go with \"audio\": \"game\""))
+    if Path(name).suffix.lower() not in VIDEO_EXTS:
+        raise ScriptError(f"{name}: audio \"game\" plays a video's own sound, and this is not a video")
+    if "sound" in raw:
+        raise ScriptError(f"{name}: sound plays the footage under the voice and audio \"game\" instead of it; use one of the two")
+    low, high = GAME_SHOT_S
+    seconds = raw.get("seconds")
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not low <= seconds <= high:
+        raise ScriptError(f"{name}: a game-audio shot needs its \"seconds\", {low:g}-{high:g}: the voice is silent for that long")
+    if "min_seconds" in raw:
+        raise ScriptError(f"{name}: a game-audio shot keeps its whole \"seconds\", so it takes no min_seconds")
+    music, caption = raw.get("game_music"), raw.get("caption")
+    if "game_music" in raw and music not in GAME_MUSIC:
+        raise ScriptError(f"{name}: game_music is {' or '.join(GAME_MUSIC)}")
+    if "caption" in raw:
+        if not isinstance(caption, str) or not caption.strip():
+            raise ScriptError(f"{name}: caption is the words to show over the game's sound")
+        if len(card_lines(caption)) > GAME_CAPTION_LINES:
+            raise ScriptError(f"{name}: a game-audio shot's caption is {GAME_CAPTION_LINES} lines at most")
+        caption = " ".join(caption.split()).upper()
+        if fit_title(caption, GAME_CAPTION_SIZE, GAME_CAPTION_ROOM, POP_PEAK)[2] < GAME_CAPTION_MIN:
+            raise ScriptError(f"{name}: the caption {caption!r} is too long to read; use fewer words, or | to break it in two")
+        label = raw.get("label")
+        if isinstance(label, dict) and label.get("pos") == "bottom":
+            raise ScriptError(f"{name}: a bottom label and a caption would cover each other; put the label at the top")
+    return {"audio": "game", "game_music": music, "caption": caption}
+
+
+def is_game_audio(visual):
+    return visual.get("audio") == "game"
+
+
+def split_game(visuals):
+    """A line's shots as (game-audio shots before its words, the words' own shots, game-audio shots after them)."""
+    first = next((i for i, v in enumerate(visuals) if not is_game_audio(v)), len(visuals))
+    last = next((i for i in range(len(visuals), first, -1) if not is_game_audio(visuals[i - 1])), first)
+    return visuals[:first], visuals[first:last], visuals[last:]
+
+
+def game_seconds(visuals):
+    """How long game-audio shots are up, in whole frames."""
+    return sum(round(v["seconds"] * FPS) for v in visuals) / FPS
+
+
+def game_line_problems(lines, loop_ending):
+    """Where a game-audio shot can't be: in the middle of its line's words, in a line with no other shot (the words would
+    have no picture), or last in the Short when the loop ending would cover it."""
+    problems = []
+    for n, line in enumerate(lines, 1):
+        _, body, _ = split_game(line["visuals"])
+        if any(map(is_game_audio, line["visuals"])) and not body:
+            problems.append(f"line {n}: its words need a shot of their own: a game-audio shot is up while nobody speaks")
+        elif any(map(is_game_audio, body)):
+            problems.append(f"line {n}: a game-audio shot goes before or after all the line's other shots (the voice can't "
+                            "stop in the middle of its words); or split the line in two")
+    if loop_ending and lines and lines[-1]["visuals"] and is_game_audio(lines[-1]["visuals"][-1]):
+        problems.append(f"line {len(lines)}: the loop ending would cover its last game-audio shot: set \"loop_ending\": false, or "
+                        "end on another shot")
+    return problems
+
+
 def parse_shot_object(raw, root):
     if "beat" in raw:
         return parse_beat(raw, root)
@@ -716,6 +793,8 @@ def parse_shot_object(raw, root):
             raise ScriptError(f"{name}: sound is a video's own sound, and this is an image")
         if raw["sound"]:
             extra["sound"] = True
+    if any(key in raw for key in ("audio", "game_music", "caption")):
+        extra.update(parse_game_audio(raw, name))
     if "seconds" in raw:
         fixed = raw["seconds"]
         if isinstance(fixed, bool) or not isinstance(fixed, (int, float)) or not 0 < fixed <= MAX_FIXED_S:
@@ -754,7 +833,14 @@ def parse_shot_object(raw, root):
     elif focus is not None:
         shown = raw["focus"] if not isinstance(raw["focus"], list) else ",".join(map(str, raw["focus"]))
         source = f"{source}, focus {shown}" if at is not None else f"{name}@{shown}"
-    return parse_file(name, at, focus, pan, weight, root, source, extra)
+    visual = parse_file(name, at, focus, pan, weight, root, source, extra)
+    if is_game_audio(visual):
+        if stream_of(probe(visual["path"]), "audio") is None:
+            raise ScriptError(f"{source}: a game-audio shot plays the video's own sound, and this file has none")
+        if visual["start"] + visual["seconds"] > visual["length"] + 1 / FPS:
+            raise ScriptError(f"{source}: the video ends at {visual['length']:.1f} s, before this game-audio shot's "
+                              f"{visual['seconds']:g} s are over")
+    return visual
 
 
 def resolve_layout(visual, default):
@@ -932,6 +1018,10 @@ def load_script(path, root):
             problems += [f"line {n}: {colour} tag {t!r} isn't in what this line says" for t in tags[colour]
                          if say and not find_phrase(keys, t)]
         parsed.append({"say": say, "visuals": visuals, "tags": tags})
+    problems += game_line_problems(parsed, loop_ending)
+    for line in parsed:
+        for visual in filter(is_game_audio, line["visuals"]):
+            visual["game_music"] = visual["game_music"] or game_music
     notes, pill = [], None
     if not problems:
         placed, notes = place_visuals(parsed, caption_style)
@@ -1554,6 +1644,34 @@ def synthesize(kokoro, lines, voice, speed):
     return np.concatenate(parts), rate, words, line_starts, splits
 
 
+def make_room(audio, rate, words, line_starts, lines):
+    """The voice opened up for the script's game-audio shots (Dec 16): silence before a line's first word, or after its
+    last, as long as the shots standing there, and every word and line start after it that much later. A line with such
+    shots first starts with them. Returns (audio, words, line starts), the very ones given when there is no such shot."""
+    import numpy as np
+    rooms = [(game_seconds(lead), game_seconds(tail)) for lead, _, tail in (split_game(line["visuals"]) for line in lines)]
+    if not any(lead or tail for lead, tail in rooms):
+        return audio, words, line_starts
+    parts, cut, added, first, out_words, out_starts = [], 0, 0.0, 0, [], []
+
+    def open_at(second, seconds):
+        nonlocal cut, added
+        at = min(round(second * rate), len(audio))
+        parts.extend([audio[cut:at], np.zeros(round(seconds * rate), dtype=audio.dtype)])
+        cut, added = at, added + seconds
+    for n, (line, (lead, tail)) in enumerate(zip(lines, rooms)):
+        mine = words[first:first + len(spoken_tokens(line["say"]))]
+        begins = words[first - 1]["end"] + GAP_S if first else 0.0           # where its first sentence's sound starts
+        out_starts.append((begins if lead else line_starts[n]) + added)
+        if lead:
+            open_at(begins, lead)
+        out_words += [{**w, "start": w["start"] + added, "end": w["end"] + added} for w in mine]
+        if tail:                          # after the Short's last word, the gap a sentence has before the next too
+            open_at(mine[-1]["end"], tail + (GAP_S if n + 1 == len(lines) else 0.0))
+        first += len(mine)
+    return np.concatenate([*parts, audio[cut:]]), out_words, out_starts
+
+
 def save_wav(path, audio, rate):
     import numpy as np
     with wave.open(str(path), "wb") as w:
@@ -1641,9 +1759,32 @@ def fade(n, seconds, rate=RATE):
     return ramp
 
 
-def music_bed(music, voice, volume, work):
+def game_spans(slots):
+    """[(start_s, end_s, "duck" or "cut")] of the Short's game-audio shots."""
+    return [(s["start"] / FPS, s["end"] / FPS, s["visual"]["game_music"]) for s in slots
+            if is_game_audio(s["visual"]) and not s.get("loop_tail")]
+
+
+def game_envelope(n, spans, rate=RATE):
+    """What the music is multiplied by, one value a sample, around game-audio shots: 1 outside them, GAME_DUCK_DB down or 0
+    inside, moving there over the GAME_MUSIC_FADE_S before a shot and back over the same after it."""
+    import numpy as np
+    out, ramp = np.ones(n, dtype=np.float32), int(GAME_MUSIC_FADE_S * rate)
+    for start, end, how in spans:
+        low = 0.0 if how == "cut" else 10 ** (GAME_DUCK_DB / 20)
+        a, b = round(start * rate), min(round(end * rate), n)
+        shape = np.full(b - a + 2 * ramp, low, dtype=np.float32)
+        shape[:ramp] = np.linspace(1, low, ramp)
+        shape[len(shape) - ramp:] = np.linspace(low, 1, ramp)
+        x, y = max(a - ramp, 0), min(b + ramp, n)
+        out[x:y] = np.minimum(out[x:y], shape[x - (a - ramp):][:y - x])
+    return out
+
+
+def music_bed(music, voice, volume, work, spans=()):
     """The music under this voice: looped or cut to its length, a small dip where consonants sit, 16 LU under the
-    voice while it speaks, up a little in its pauses, faded in and out. Returns the samples and what was done."""
+    voice while it speaks, up a little in its pauses, faded in and out. Returns the samples and what was done.
+    spans (game_spans, Dec 16): under these it doesn't rise as in a pause; it goes down or stops (game_envelope)."""
     import numpy as np
     raw = work / "music.f32"
     seconds = len(voice) / RATE
@@ -1655,8 +1796,12 @@ def music_bed(music, voice, volume, work):
     track[:len(decoded)] = decoded
     gain_db = (MUSIC_LUFS - level if math.isfinite(level) else 0.0) + 20 * math.log10(volume)
     curve = duck_curve(voice[:, 0])
+    for start, end, _ in spans:
+        curve[int(start / 0.01):math.ceil(end / 0.01)] = 0.0
     lift = np.interp(np.arange(len(voice)) / RATE, (np.arange(len(curve)) + 0.5) * 0.01, curve)
     gain = 10 ** ((gain_db + lift) / 20) * fade(len(voice), MUSIC_FADE_IN_S) * fade(len(voice), MUSIC_FADE_OUT_S)[::-1]
+    if spans:
+        gain = gain * game_envelope(len(voice), spans)
     lifted = float((curve > GAP_LIFT_DB / 2).sum() * 0.01)
     return track * gain[:, None].astype(np.float32), {"music_lufs": round(level, 1), "gain_db": round(gain_db, 2),
                                                       "lifted_s": round(lifted, 2)}
@@ -1700,6 +1845,75 @@ def game_bed(slots, voice, volume, work):
     gain = 10 ** ((gain_db + lift) / 20)
     return track * gain[:, None].astype(np.float32), {"game_lufs": round(level, 1), "game_gain_db": round(gain_db, 2),
                                                       "game_pieces": pieces}
+
+
+def sound_levels(path, start, seconds, step=0.1):
+    """How loud a stretch of a file's own sound is: its RMS level in dB, one value every step seconds. first_pts=0: the first
+    packet after the seek may start some ms late, and what comes after it would be read that much too early."""
+    import numpy as np
+    raw = subprocess.run([FFMPEG, "-v", "error", "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", "-i", str(path), "-vn", "-ac", "1",
+                          "-af", f"aresample={RATE}:first_pts=0", "-f", "f32le", "-"], capture_output=True).stdout
+    x, k = np.frombuffer(raw[:len(raw) // 4 * 4], np.float32), round(RATE * step)
+    count = round(seconds / step)
+    x = np.pad(x, (0, max(0, count * k - len(x))))[:count * k].reshape(count, k)     # past the sound's end is silence
+    return [round(float(v), 1) for v in 20 * np.log10(np.maximum(np.sqrt((x ** 2).mean(1)), 1e-6))]
+
+
+def silent_stretch(levels, step=0.1):
+    """The longest stretch of sound_levels under GAME_SILENT_DB, as (from_s, to_s) after its start, or None when none is
+    GAME_SILENT_S long: no sound there at all."""
+    best, run = (0, 0), 0
+    for i, level in enumerate([*levels, 0.0]):
+        if level < GAME_SILENT_DB:
+            run += 1
+            continue
+        best = max(best, (run, i - run))
+        run = 0
+    long, at = best
+    return (round(at * step, 2), round((at + long) * step, 2)) if long * step >= GAME_SILENT_S - 1e-9 else None
+
+
+def game_runs(slots):
+    """The Short's game-audio shots, those that play straight on from one another (the same file, the next second) together:
+    their sound is one piece, with no fade at the cut between them."""
+    runs = []
+    for slot in slots:
+        if not is_game_audio(slot["visual"]) or slot.get("loop_tail"):
+            continue
+        last = runs[-1][-1] if runs else None
+        if (last and last["end"] == slot["start"] and last["visual"]["path"] == slot["visual"]["path"]
+                and abs(last["start_s"] + last["frames"] / FPS - slot["start_s"]) < 0.5 / FPS):
+            runs[-1].append(slot)
+        else:
+            runs.append([slot])
+    return runs
+
+
+def game_shots_bed(slots, n, volume, work):
+    """The game-audio shots' own sound (Dec 16), n samples long: each run of them cut from its recording, brought to
+    GAME_SHOT_LUFS by GAME_SHOT_MAX_GAIN_DB at most, times volume, with a short fade at both ends. Returns (the samples,
+    what was done). ScriptError when there is no sound there."""
+    import numpy as np
+    track, pieces = np.zeros((n, 2), dtype=np.float32), []
+    for k, run in enumerate(game_runs(slots)):
+        first, seconds = run[0], sum(s["frames"] for s in run) / FPS
+        visual, raw = first["visual"], work / f"game_shot_{k:04d}.f32"
+        quiet = silent_stretch(sound_levels(visual["path"], first["start_s"], seconds))
+        if quiet:
+            raise ScriptError(f"line {first['line'] + 1}: {visual['source']}: a game-audio shot with no sound: "
+                              f"{first['start_s'] + quiet[0]:.1f}-{first['start_s'] + quiet[1]:.1f} s of the video is silent")
+        ffmpeg(["-ss", f"{first['start_s']:.3f}", "-t", f"{seconds:.3f}", "-i", visual["path"], "-vn", "-af",
+                f"aresample={RATE}:first_pts=0", *F32, raw])
+        piece = np.fromfile(raw, np.float32)
+        level = measure_loudness(raw, F32)[0]
+        gain_db = (min(GAME_SHOT_LUFS - level, GAME_SHOT_MAX_GAIN_DB) if math.isfinite(level) else 0.0) + 20 * math.log10(volume)
+        at = round(first["start"] / FPS * RATE)
+        piece = piece[:len(piece) // 2 * 2].reshape(-1, 2)[:max(0, min(round(seconds * RATE), n - at))]
+        ramp = fade(len(piece), GAME_FADE_S)
+        track[at:at + len(piece)] += piece * (10 ** (gain_db / 20) * ramp * ramp[::-1])[:, None].astype(np.float32)
+        pieces.append({"line": first["line"] + 1, "source": visual["source"], "shots": len(run), "at_s": round(at / RATE, 3),
+                       "seconds": round(len(piece) / RATE, 3), "lufs": round(level, 1), "gain_db": round(gain_db, 2)})
+    return track, pieces
 
 
 def lowpass(x, hz, rate=RATE):
@@ -1802,6 +2016,9 @@ def plan_sfx(slots, pill_click_s=None, line_hits=False):
     for slot in slots:
         if slot.get("loop_tail"):
             continue
+        if slot["visual"].get("audio") == "game":
+            started.add(slot["line"])    # no effect of ours on a cut to the game's own sound (Dec 16)
+            continue
         at, end, visual, line = slot["start"] / FPS, slot["end"] / FPS, slot["visual"], slot["line"] + 1
         line_hit = {"kind": "hit", "at_s": at, "why": f"line {line} starts: a hit with its whoosh", "layered": True}
         new_line = line_hits and slot["line"] > 0 and slot["line"] not in started
@@ -1869,15 +2086,19 @@ def sfx_track(events, n):
     return track[:n]
 
 
-def mix_audio(voice_wav, music, volume, events, work, game_slots=None, game_volume=1.0):
+def mix_audio(voice_wav, music, volume, events, work, game_slots=None, game_volume=1.0, shot_slots=None, shot_volume=1.0):
     """The voice, the music bed, the footage's own sound (game_slots: the Short's slots, when any shot asks for it)
-    and the sound effects in one WAV at -14 LUFS. Returns its path and what went in."""
+    and the sound effects in one WAV at -14 LUFS. Returns its path and what went in. shot_slots (Dec 16): the Short's
+    slots when it has game-audio shots, whose sound plays in the voice's place, at shot_volume."""
     import numpy as np
     voice = read_wav(voice_wav)
     mix, info = voice.copy(), {}
     if music:
-        bed, info = music_bed(music, voice, volume, work)
+        bed, info = music_bed(music, voice, volume, work, **({"spans": game_spans(shot_slots)} if shot_slots else {}))
         mix += bed
+    if shot_slots:
+        track, info["game_shots"] = game_shots_bed(shot_slots, len(voice), shot_volume, work)
+        mix += track
     if game_slots:
         game, game_info = game_bed(game_slots, voice, game_volume, work)
         if game is not None:
@@ -2354,6 +2575,23 @@ def card_spans(slots, caption_style="word"):
             if s["visual"]["kind"] == "card" or (caption_style in ("phrase", "v4") and s["visual"]["kind"] == "compare")]
 
 
+def game_caption_events(slots):
+    """The captions game-audio shots bring themselves ("caption"), up for the whole shot where the spoken ones would be.
+    Two such shots in a row with the same words keep them up across the cut, without popping in again."""
+    events, up = [], []
+    for slot in slots:
+        text = slot["visual"].get("caption")
+        if not text or slot.get("loop_tail"):
+            continue
+        if up and up[-1][0] == text and up[-1][2] == slot["start"]:
+            up[-1][2] = slot["end"]
+        else:
+            up.append([text, slot["start"], slot["end"]])
+    for text, start, end in up:
+        events += title_events(2, frame_time(start), frame_time(end), text, WORD_Y, POP, GAME_CAPTION_SIZE, GAME_CAPTION_ROOM)
+    return events
+
+
 def caption_places(slots):
     """Where the word captions move to and when: the seam between a compare beat's two cards, while both are up."""
     return [(s["start"] / FPS, s["end"] / FPS, s["visual"]["seam_y"]) for s in slots
@@ -2658,6 +2896,47 @@ def end_pill_events(pill, total_frames):
 
 # --- The timeline ---
 
+def words_slots(n, visuals, a, b):
+    """The shots of line n that share its words' time, frames a to b: plan_slots' rules for one line, kept as they were."""
+    slots = []
+    weights = [v.get("weight", 1.0) for v in visuals]
+    if any(v.get("seconds") for v in visuals):
+        fixed = [min(round(v["seconds"] * FPS), b - a) if v.get("seconds") else None for v in visuals]
+        # A fixed shot with "min_seconds" gives frames back, down to that, until the line's other shots have
+        # MIN_SHOWN_FRAMES each (R2#3); without it nothing changes
+        short = (sum(MIN_SHOWN_FRAMES for f in fixed if f is None)
+                 - ((b - a) - sum(f for f in fixed if f is not None)))
+        for k, v in enumerate(visuals):
+            if short > 0 and fixed[k] is not None and v.get("min_seconds"):
+                give = max(0, min(short, fixed[k] - round(v["min_seconds"] * FPS)))
+                fixed[k] -= give
+                short -= give
+        room = max(0, (b - a) - sum(f for f in fixed if f is not None))
+        free = sum(w for w, f in zip(weights, fixed) if f is None)
+        edge, share, used = a, 0.0, 0
+        for visual, w, f in zip(visuals, weights, fixed):
+            if f is None:
+                share += w
+                upto = math.floor(room * share / free + 1e-9)
+                f, used = upto - used, upto
+            start, end = edge, min(edge + f, b)
+            edge = end
+            if end > start:
+                slots.append({"line": n, "start": start, "end": end, "visual": visual})
+        if edge < b and slots:                        # only fixed shots, shorter than their line
+            slots[-1]["end"] = b
+        return slots
+    edges = [0.0]
+    for w in weights:
+        edges.append(edges[-1] + w)
+    cut = lambda share: a + math.floor((b - a) * share / edges[-1] + 1e-9)
+    for i, visual in enumerate(visuals):
+        start, end = cut(edges[i]), cut(edges[i + 1])
+        if end > start:
+            slots.append({"line": n, "start": start, "end": end, "visual": visual})
+    return slots
+
+
 def plan_slots(lines, line_starts, total_frames, loop=True):
     """Every visual's frames, in order. A line's time is shared by its visuals' weights (1 each unless set). Cuts come
     from absolute times, so rounding never adds up to a drift. The loop ending takes the last frames of the voice's own
@@ -2665,6 +2944,12 @@ def plan_slots(lines, line_starts, total_frames, loop=True):
     Nov 30) leaves it out. A visual with "seconds" (Nov 30) gets exactly that many frames, never more than its line has;
     the line's other visuals share what is left by their weights. One with "min_seconds" too (R2#3) gives back frames,
     down to that, until the others have MIN_SHOWN_FRAMES each.
+
+    A line's game-audio shots (Dec 16) stand before and after its words' time, each exactly its "seconds" long, on the
+    silence make_room() opened for them; the line's other shots share the time between.
+
+    A line's game-audio shots (Dec 16) stand before and after its words' time, each exactly its "seconds" long, on the
+    silence make_room() opened for them; the line's other shots share the time between.
 
     No visual is dropped for it. A shot the loop ending would cover, or leave with under MIN_SHOWN_FRAMES, starts
     earlier instead, so it gets that much; the shot before it ends there, and if that one is left too short it moves
@@ -2675,41 +2960,15 @@ def plan_slots(lines, line_starts, total_frames, loop=True):
     for n, line in enumerate(lines):
         a = round(line_starts[n] * FPS)
         b = round(line_starts[n + 1] * FPS) if n + 1 < len(lines) else total_frames
-        weights = [v.get("weight", 1.0) for v in line["visuals"]]
-        if any(v.get("seconds") for v in line["visuals"]):
-            fixed = [min(round(v["seconds"] * FPS), b - a) if v.get("seconds") else None for v in line["visuals"]]
-            # A fixed shot with "min_seconds" gives frames back, down to that, until the line's other shots have
-            # MIN_SHOWN_FRAMES each (R2#3); without it nothing changes
-            short = (sum(MIN_SHOWN_FRAMES for f in fixed if f is None)
-                     - ((b - a) - sum(f for f in fixed if f is not None)))
-            for k, v in enumerate(line["visuals"]):
-                if short > 0 and fixed[k] is not None and v.get("min_seconds"):
-                    give = max(0, min(short, fixed[k] - round(v["min_seconds"] * FPS)))
-                    fixed[k] -= give
-                    short -= give
-            room = max(0, (b - a) - sum(f for f in fixed if f is not None))
-            free = sum(w for w, f in zip(weights, fixed) if f is None)
-            edge, share, used = a, 0.0, 0
-            for visual, w, f in zip(line["visuals"], weights, fixed):
-                if f is None:
-                    share += w
-                    upto = math.floor(room * share / free + 1e-9)
-                    f, used = upto - used, upto
-                start, end = edge, min(edge + f, b)
-                edge = end
-                if end > start:
-                    slots.append({"line": n, "start": start, "end": end, "visual": visual})
-            if edge < b and slots and slots[-1]["line"] == n:      # only fixed shots, shorter than their line
-                slots[-1]["end"] = b
-            continue
-        edges = [0.0]
-        for w in weights:
-            edges.append(edges[-1] + w)
-        cut = lambda share: a + math.floor((b - a) * share / edges[-1] + 1e-9)
-        for i, visual in enumerate(line["visuals"]):
-            start, end = cut(edges[i]), cut(edges[i + 1])
-            if end > start:
-                slots.append({"line": n, "start": start, "end": end, "visual": visual})
+        lead, visuals, after = split_game(line["visuals"])
+        for visual in lead:
+            a, start = a + round(visual["seconds"] * FPS), a
+            slots.append({"line": n, "start": start, "end": a, "visual": visual})
+        b -= sum(round(v["seconds"] * FPS) for v in after)
+        slots += words_slots(n, visuals, a, b)
+        for visual in after:
+            b, start = b + round(visual["seconds"] * FPS), b
+            slots.append({"line": n, "start": start, "end": b, "visual": visual})
     tail = total_frames - LOOP_FRAMES
     if loop and slots and tail > slots[0]["start"]:
         first = slots[0]["visual"]
@@ -2975,6 +3234,34 @@ def source_graph(slot, source="[0:v]"):
     if len(runs) == 1:
         return graph + "[r0]null[src];", "[src]"
     return graph + "".join(f"[r{i}]" for i in range(len(runs))) + f"concat=n={len(runs)}:v=1:a=0[src];", "[src]"
+
+
+def game_shot_keys(slot):
+    """What a log entry says about a game-audio shot beyond any other's (Dec 16), or {}: its settings, its marks, and the
+    part of the picture it shows (crop, in the video's own pixels, of its size), which make_short.game_audio_checks reads."""
+    visual = slot["visual"]
+    if not is_game_audio(visual) or slot.get("loop_tail"):
+        return {}
+    return {"audio": "game", "game_music": visual["game_music"], "caption": visual["caption"],
+            "marks": len(visual.get("marks", [])), "crop": list(crop_box(visual)[:4]), "size": list(visual["size"])}
+
+
+def game_shot_faults(slots):
+    """Game-audio shots that didn't get their place (Dec 16): cut short by the loop ending, or past the end of their video
+    (one that "follows" starts where the shot before it stopped, which is only known once the voice is timed)."""
+    faults = []
+    for slot in slots:
+        visual = slot["visual"]
+        if not is_game_audio(visual) or slot.get("loop_tail"):
+            continue
+        where = f"line {slot['line'] + 1}: {visual['source']}"
+        if slot["frames"] != round(visual["seconds"] * FPS):
+            faults.append(f"{where}: the loop ending cuts this game-audio shot to {slot['frames'] / FPS:.1f} s: set "
+                          "\"loop_ending\": false, or give the last line more words")
+        elif slot.get("fill") != "play":
+            faults.append(f"{where}: the video ends at {visual['length']:.1f} s, before this game-audio shot's "
+                          f"{visual['seconds']:g} s are over")
+    return faults
 
 
 def slot_warnings(slots, lines, last_line_frames):
@@ -3390,6 +3677,7 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
     audio, rate, words, line_starts, splits = synthesize(kokoro, script["lines"], script["voice"], script["speed"])
     timing["voice"] = round(time.perf_counter() - t, 1)
     quiet = longest_quiet(audio, rate)
+    audio, words, line_starts = make_room(audio, rate, words, line_starts, script["lines"])     # for game-audio shots
     method = "model phoneme durations"
     if splits:
         method += f"; {splits} sentence(s) fell back to splitting by word length"
@@ -3407,13 +3695,17 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         assign_motions(slots, script["slug"])
         assign_backgrounds(slots)
         plan_videos(slots)
+        faults = game_shot_faults(slots)
+        if faults:
+            raise ScriptError("the script needs fixing:\n  " + "\n  ".join(faults))
+        game_shots = game_spans(slots)
         for slot in slots:
             slot["grade"] = script["grade"]
         last_line = sum(s["frames"] for s in slots if s["line"] == len(script["lines"]) - 1 and not s.get("loop_tail"))
         warnings += slot_warnings(slots, script["lines"], last_line)
         warnings += runtime_warnings(voice_s)
 
-        hidden = card_spans(slots, script["caption_style"])
+        hidden = card_spans(slots, script["caption_style"]) + [(a, b) for a, b, _ in game_shots]
         if script["caption_style"] == "v4":
             import assemble                          # here, not at the top: assemble imports explainer
             captions = assemble.caption_events(words, total_s, keys=assemble.cutplan.words_of(script["open_card"] or ""),
@@ -3423,6 +3715,7 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         else:
             captions = caption_events(words, total_s, hidden)
         events = card_events(slots, script["open_card"]) + captions + overlay_events(slots, script["open_card"])
+        events += game_caption_events(slots)
         pill, pill_click = script.get("end_pill"), None
         if pill:
             covered = place_end_pill(pill, slots, total_frames)
@@ -3452,7 +3745,8 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         sfx = script_sfx(script, slots, pill_click)
         wants_game = any(s["visual"].get("sound") for s in slots)
         mix, sound = mix_audio(run_dir / "voice.wav", music, script["music_volume"], sfx, work,
-                               slots if wants_game else None, script["game_volume"])
+                               slots if wants_game else None, script["game_volume"],
+                               slots if game_shots else None, script["game_shot_volume"])
         timing["sound"] = round(time.perf_counter() - t, 1)
 
         encoder, piece_args, final_args = pick_encoder()
@@ -3557,6 +3851,11 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
             log["top_banner"] = {"text": top_banner["text"], "from_s": 0.0, "until_s": top_banner["until_s"],
                                  "y": top_banner["y"], "font": top_banner["font"],
                                  "bottom_y_at_peak": round(top_banner["bottom"], 1)}
+        if game_shots:                         # Dec 16; other logs stay as they were
+            log["game_shots"] = {"pieces": sound["game_shots"], "volume": script["game_shot_volume"], "seconds":
+                                 round(sum(b - a for a, b, _ in game_shots), 3), "music": [how for _, _, how in game_shots]}
+            for shown, slot in zip(log["visuals"], slots):
+                shown.update(game_shot_keys(slot))
         if amend_log is not None:              # make_short.py's own note (payoff_first), in the one log.json
             log = amend_log(log)
         # Dec 1 (the owner): short.mp4 and log.json are one pair. The old short.mp4 goes first, log.json is written whole,
@@ -3576,6 +3875,9 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
               f"up {GAP_LIFT_DB:g} dB in pauses of {LIFT_GAP_S:g} s or more")
     else:
         print("  Music: none")
+    if game_shots:
+        print(f"  Game-audio shots: {len(game_shots)}, {log['game_shots']['seconds']:g} s with the footage's own sound and no "
+              "voice; the music: " + ", ".join(how for _, _, how in game_shots))
     kinds = [e["kind"] for e in sfx]
     clicks = "".join(f", {kinds.count(kind)} {name}" for kind, name in (("lock", "lock-on clicks"), ("click", "pill clicks"))
                      if kind in kinds)
@@ -3614,6 +3916,7 @@ def timing(script_path, root, kokoro=None):
     script = load_script(script_path, root)
     audio, rate, words, line_starts, _ = synthesize(kokoro or load_kokoro(), script["lines"], script["voice"],
                                                     script["speed"])
+    audio, words, line_starts = make_room(audio, rate, words, line_starts, script["lines"])
     with tempfile.TemporaryDirectory(prefix="timing_") as work:
         work = Path(work)
         save_wav(work / "raw.wav", audio, rate)

@@ -154,6 +154,13 @@ def spoken_words(script):
                for token in line["say"].split() if any(c.isalnum() for c in token))
 
 
+def game_audio_s(script):
+    """How many seconds of the Short are game-audio shots ("audio": "game", Dec 16): its voice is silent for that long."""
+    lines = script.get("lines") if isinstance(script.get("lines"), list) else []
+    return float(sum(b["seconds"] for line in lines for b in beats_of(line) if isinstance(b, dict) and b.get("audio") == "game"
+                     and isinstance(b.get("seconds"), (int, float)) and not isinstance(b["seconds"], bool)))
+
+
 def beats_of(line):
     raws = line.get("beats", line.get("visuals")) if isinstance(line, dict) else None
     return raws if isinstance(raws, list) else []
@@ -217,7 +224,7 @@ def payoff_plan(script):
         flash = {"beat": "full", "file": file, "at": str(at), "seconds": float(flash_s)}
     if focus is not None:
         flash["focus"] = focus
-    if beat.get("sound") is True:
+    if beat.get("sound") is True or beat.get("audio") == "game":     # under the hook line, as any flash's own sound is
         flash["sound"] = True
     return {"used": True, "why": f"{where} shows the result: {Path(file).name} at {at}", "problems": [],
             "line": n + 1, "shot": i + 1, "file": file, "at": str(at), "at_s": at_s, "flash_s": float(flash_s),
@@ -249,6 +256,9 @@ def closing_shot(script, plan, root=None):
     for key in ("focus", "card_aspect"):
         if key in last and (key != "card_aspect" or shot["beat"] == "card"):
             shot[key] = last[key]
+    if last.get("audio") == "game":       # after a game-audio shot it runs on with its sound, and no voice (Dec 16)
+        shot.pop("min_seconds")
+        shot.update(audio="game", **({"game_music": last["game_music"]} if "game_music" in last else {}))
     return shot
 
 
@@ -1086,16 +1096,17 @@ def word_rate(speed):
     return (*(r * speed / near for r in WORD_RATES[near]), near)
 
 
-def length_check(words, speed, limits):
+def length_check(words, speed, limits, game_s=0.0):
     """(problems, warnings, what to print) on how long a script of so many spoken words is, estimated. NOT READY only when
     even the measured rate that suits it best puts it outside the limits (a render of it can't be READY); a warning when
-    only some do."""
+    only some do. game_s: the seconds of its game-audio shots, with no voice over them (Dec 16)."""
     slow, usual, fast, near = word_rate(speed)
-    lo, hi = words / fast, words / slow
+    lo, hi = words / fast + game_s, words / slow + game_s
     how = (f"{words} spoken words at speed {speed:g}, measured at {slow:.2f}-{fast:.2f} words a second" if speed == near else
            f"{words} spoken words at speed {speed:g}: {slow:.2f}-{fast:.2f} words a second, scaled from speed {near:g}, not "
            "measured")
-    text = f"about {words / usual:.0f} s ({lo:.0f}-{hi:.0f} s; {how}); the limits are {limits[0]}-{limits[1]} s"
+    how += f"; and {game_s:g} s of game audio with no voice" if game_s else ""
+    text = f"about {words / usual + game_s:.0f} s ({lo:.0f}-{hi:.0f} s; {how}); the limits are {limits[0]}-{limits[1]} s"
     if lo > limits[1] or hi < limits[0]:
         return [f"the Short is too {'long' if lo > limits[1] else 'short'} by its word count: {text}"], [], text
     over, under = hi > limits[1], lo < limits[0]
@@ -1112,7 +1123,8 @@ def planned_log(resolved, root, rate):
     """What a render's log.json would say is on screen, estimated without the voice: {"visuals": [...]} with the keys
     gameplay_checks reads. Each line is as long as its words at `rate` words a second; the rest is explainer.py's own plan
     (plan_slots, plan_videos), so a shot's start in the footage is exact, and so is the length of one with "seconds"; only
-    where the others stop is estimated."""
+    where the others stop is estimated. Game-audio shots (Dec 16) stand where the render puts them, with what
+    game_audio_checks reads (game_shot_keys)."""
     import explainer
     with tempfile.TemporaryDirectory(prefix="check_") as tmp:
         path = Path(tmp) / "script.json"
@@ -1122,6 +1134,7 @@ def planned_log(resolved, root, rate):
     for line in script["lines"]:
         starts.append(at)
         at += spoken_words({"lines": [line]}) / rate
+        at += sum(map(explainer.game_seconds, explainer.split_game(line["visuals"])[::2]))       # the voice waits for them
     slots = explainer.plan_slots(script["lines"], starts, round(at * explainer.FPS), script["loop_ending"])
     explainer.plan_videos(slots)
     return {"visuals": [{"line": s["line"] + 1, "source": s["visual"]["source"], "start_s": round(s["start"] / explainer.FPS, 3),
@@ -1130,7 +1143,47 @@ def planned_log(resolved, root, rate):
                          "behind": s["visual"]["bg"]["source"] if "bg" in s["visual"] else None,
                          "halves": explainer.halves_of(s["visual"]),
                          "estimated": not s.get("loop_tail")
-                         and s["frames"] != round((s["visual"].get("seconds") or 0) * explainer.FPS)} for s in slots]}
+                         and s["frames"] != round((s["visual"].get("seconds") or 0) * explainer.FPS),
+                         **explainer.game_shot_keys(s)} for s in slots],
+            "faults": explainer.game_shot_faults(slots)}
+
+
+GAME_QUIET_DB = -36.0         # a game-audio shot whose loudest 0.1 s is under this stays faint at the most it is raised
+
+
+def game_audio_checks(run_log, root):
+    """(problems, warnings) of a Short's game-audio shots (Dec 16), from the estimated log (--check, and before a render) or
+    the render's own: one with no sound, or none for half a second of it, stops the Short (explainer.silent_stretch); so
+    does one whose crop cuts the game's own subtitles (subtitle_crop.py). It reads only those shots' few seconds."""
+    import explainer
+    import subtitle_crop
+    problems, warnings = [], []
+    for v in run_log.get("visuals") or []:
+        if v.get("audio") != "game" or v.get("loop_tail"):
+            continue
+        name, at, seconds = footage_name(v), float(v["source_start_s"]), float(v["seconds"])
+        where = f"line {v['line']}: {Path(name).name} {clock(at)}-{clock(at + seconds)}"
+        levels = explainer.sound_levels(Path(root) / name, at, seconds)
+        quiet = explainer.silent_stretch(levels)
+        if quiet:
+            problems.append(f"{where}: a game-audio shot with no sound: {clock(at + quiet[0])}-{clock(at + quiet[1])} of the "
+                            "recording is silent")
+        elif max(levels) < GAME_QUIET_DB:
+            warnings.append(f"{where}: its sound is faint (its loudest moment is {max(levels):.0f} dB); it is raised by "
+                            f"{explainer.GAME_SHOT_MAX_GAIN_DB:g} dB at most, so listen to it")
+        if seconds > explainer.MAX_GAP_S and not v.get("marks"):
+            warnings.append(f"{where}: nothing changes on screen for {seconds:g} s, and the pacing check stops a Short at "
+                            f"{explainer.MAX_GAP_S:g} s: split it in two framings, the second with \"follows\": true")
+        cut = subtitle_crop.cut_by(Path(root) / name, at, seconds, v["crop"], v["size"])
+        if cut:
+            problems.append(f"{where}: the game's subtitles reach from {cut[0]:.0%} to {cut[1]:.0%} of the frame's width, and "
+                            f"this shot shows {cut[2]:.0%} to {cut[3]:.0%}: use a card with \"card_aspect\": \"16:9\"")
+    return problems, warnings
+
+
+def footage_name(visual):
+    """The file a log entry shows, as the script spells it."""
+    return str(visual.get("source") or "").split("@")[0].strip()
 
 
 def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=None, log=print):
@@ -1144,14 +1197,20 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     resolved = result["resolved"]
     speed = float(resolved.get("speed", explainer.DEFAULT_SPEED))
     bad, warnings, text = length_check(result["words"], speed, length_limits(result["settings"])
-                                       or (explainer.MIN_TOTAL_S, explainer.MAX_TOTAL_S))
+                                       or (explainer.MIN_TOTAL_S, explainer.MAX_TOTAL_S), game_audio_s(resolved))
     log(f"  Length, estimated: {text}")
     for warning in warnings:
         log(f"  WARNING: {warning}")
     files = gameplay_files(resolved)
-    if not files:
+    if not files and not game_audio_s(resolved):
         return bad
     run_log = planned_log(resolved, root, word_rate(speed)[1])
+    heard, unsure = game_audio_checks(run_log, root)      # reads nothing when there is no game-audio shot (Dec 16)
+    bad += run_log["faults"] + heard
+    for warning in unsure:
+        log(f"  WARNING: {warning}")
+    if not files:
+        return bad
     for v in run_log["visuals"]:
         for source, start in shown_sources(v):
             if source in files and isinstance(start, (int, float)):
@@ -1400,6 +1459,11 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
     if render is None:
         import explainer                              # needs .venv-tts; the checks above don't
+        if game_audio_s(result["resolved"]):          # a game-audio shot --check would stop is stopped here too (Dec 16)
+            planned = planned_log(result["resolved"], root, word_rate(float(result["resolved"].get("speed", explainer.DEFAULT_SPEED)))[1])
+            wrong = planned["faults"] + game_audio_checks(planned, root)[0]
+            if wrong:
+                raise ShortError("a game-audio shot can't be used: " + "; ".join(wrong))
         try:
             # The note goes into explainer's one log.json, written before short.mp4 is swapped in (Dec 1). Written again
             # here after the render, a stop in between left the new short.mp4 with a log.json that wasn't finished
@@ -1421,6 +1485,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     if not pacing["length_ok"]:
         not_ready.append(f"it is {pacing['length_s']:.1f} s long; the target is {pacing['target_s'][0]}-"
                          f"{pacing['target_s'][1]} s (cut or add words, or change the speed, 1.1 at most)")
+    if game_audio_s(result["resolved"]) and render is None:          # ...and where the render really put them
+        not_ready += game_audio_checks(run_log, root)[0]
     limits = length_limits(settings)
     if limits and pacing["length_ok"] and not limits[0] <= pacing["length_s"] <= limits[1]:     # its own range (Dec 16)
         not_ready.append(f"it is {pacing['length_s']:.1f} s long; its length_s is {limits[0]:g}-{limits[1]:g} s (from: "
