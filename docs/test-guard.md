@@ -124,7 +124,8 @@ sizes and times of all 75,483 files and folders under the protected folders were
   `\\?\`, a relative path, a short name (`GTA-BA~1`) or a junction makes no difference. `mkdir` of a folder that is there
   passes, because it changes nothing (heavy.py does that to `C:\AI\gta` each time).
 - **In a Python program a test starts:** `testguard_site\sitecustomize.py`, through `PYTHONPATH`. If the guard can't start,
-  the program stops (exit code 97). One that would start without it (environment cut down, `-I`, `-E`, `-S`) isn't started.
+  the program stops (exit code 97). No program is started with an environment that lost the guard (a shell could start Python
+  with it), nor Python with `-I`, `-E` or `-S`. There is no switch to start one without.
 - **ffmpeg:** judged by its command line: the last word, any other whole path that isn't an input, what its filters write,
   and the folder it runs in. Any other program with a protected folder in its command line isn't started.
 - **The log:** `%TEMP%\gta-clipper-tests\test-guard.log` (a suite on its own: `test-guard-<suite>.log`): when, the check, the
@@ -132,7 +133,9 @@ sizes and times of all 75,483 files and folders under the protected folders were
 - **The exception:** `_heavy_job.json` and its `.stale` marker, to write and delete. Nothing else.
 
 `guardtest.py` checks all of it on a made-up folder in temp (13 checks, on GitHub too: that job runs on Windows). Its Dec 15
-check runs the same code twice: with the guard it stops at its first write, without it the made-up library is overwritten.
+check runs the same code twice: protected, it stops at its first write; not protected, the made-up library is overwritten. The
+checks of "no guard" take the switch away inside a program and run its start again, with the test run's own guard still on
+underneath for the real folders: no program in the tests ever runs without one.
 
 ## 6. What it can't see
 
@@ -140,6 +143,9 @@ check runs the same code twice: with the guard it stops at its first write, with
   from variables. No test starts one today.
 - **An ffmpeg output in the middle of its command line that is named without its folder** and points out of the folder it
   runs in (`..\gta\x.mp4`, then another output). Nothing in the repo does that.
+- **A Python option inside another program's words** (`cmd /c "python -I x.py"`), and a program started through
+  `_winapi.CreateProcess` itself, as multiprocessing does: Python doesn't report its command line. Python there still gets
+  the guard from its environment.
 - **Native code inside Python:** a library that opens files by itself (onnxruntime, ctranslate2, PyAV), and ctypes calls. The
   log-only run's comparison of the disk showed none.
 - **Programs that were running already:** Ollama writes where it likes. The nightly backup (23:45) isn't a test and isn't

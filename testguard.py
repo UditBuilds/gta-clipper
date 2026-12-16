@@ -11,8 +11,9 @@ PermissionError("test guard: refused ..."). Each refusal is also a line in the l
 goes on: a run whose log has a line fails.
 
 A Python program a test starts inherits it: testguard_site is on its PYTHONPATH, and Python imports the sitecustomize.py in
-there before the program's first line. One started without it (its environment cut down, or -I, -E, -S) is refused. Other
-programs can't be watched from inside, so they are judged by their command line: ffmpeg by what it would write.
+there before the program's first line. No program is started with an environment that lost the guard (a shell could start
+Python with it), nor Python with -I, -E or -S. Programs that aren't Python can't be watched from inside, so they are judged
+by their command line: ffmpeg by what it would write.
 """
 import ntpath
 import os
@@ -24,8 +25,6 @@ import time
 ON = "GTA_TEST_GUARD"              # the log file; the guard is on when this is set
 ROOTS = "GTA_TEST_GUARD_ROOTS"     # more protected folders (backup.py's destination; guardtest's made-up one)
 WHERE = "GTA_TEST_GUARD_WHERE"     # the check that runs now, for the log's lines
-OFF = "GTA_TEST_GUARD_OFF"         # "guardtest": a Python program may start without the guard (only guardtest.py's check
-                                   # that nothing is refused without it; another file that names this fails guardtest)
 HERE = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.join(HERE, "testguard_site")
 PROTECTED = (r"C:\AI\gta", r"C:\AI\gta-backups")
@@ -159,17 +158,20 @@ def ffmpeg_writes(words):
     return out
 
 
-def unguarded(words, env):
-    """Why a Python program started like this would run without the guard, or None."""
+def lost(env):
+    """Why a Python program with this environment would run without the guard, or None."""
     env = {str(k).upper(): v for k, v in (os.environ if env is None else env).items()}
-    if env.get(OFF) == "guardtest":
-        return None
     if not env.get(ON):
         return f"{ON} isn't in its environment"
     if plain(SITE) not in [plain(p) for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]:
         return f"{SITE} isn't on its PYTHONPATH"
     if not {plain(given) for given, _ in State.roots} <= {plain(r) for r in (*PROTECTED, *extra_roots(env))}:
         return f"{ROOTS} lost a folder in its environment"
+    return None
+
+
+def leaves_it_out(words):
+    """Why Python with these options wouldn't load the guard, or None."""
     skip = False
     for word in words[1:]:
         if skip:
@@ -219,9 +221,12 @@ def program(event, args):
     if not words:
         return None
     name = re.sub(r"\.exe$", "", re.split(r"[\\/]", os.fsdecode(executable or words[0]).lower())[-1])
-    if PYTHON.match(name):
-        why = unguarded(words, env)
-        return (f"a Python program without the guard ({why}):", " ".join(words)[:200]) if why else None
+    python = PYTHON.match(name)
+    why = lost(env) or python and leaves_it_out(words)
+    if why:
+        return f"{name} without the guard ({why}):", " ".join(words)[:200]
+    if python:
+        return None
     if name == "ffprobe":
         for k, word in enumerate(words[1:], 1):
             if words[k - 1] == "-o" and protected(word, cwd):
@@ -345,7 +350,6 @@ def start(log=None):
     lock = os.environ.get("GTA_HEAVY_LOCK") or LOCK              # as heavy.py reads it
     State.locks = (tuple(s + end for s in spellings(lock) for end in ("", ".stale"))
                    if os.path.basename(plain(lock)) == LOCK_NAME else ())
-    os.environ.pop(OFF, None)                                  # (never handed on to what this process starts)
     open(os.environ[ON], "a").close()                          # a refusal that can't be noted could be missed: stop here
     State.log = os.environ[ON]
     State.mark = len(lines())

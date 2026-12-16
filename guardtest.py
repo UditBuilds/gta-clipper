@@ -56,6 +56,11 @@ class World:
                testguard.ON: str(self.log), testguard.ROOTS: roots, testguard.WHERE: "made up", **more}
         return {k: v for k, v in env.items() if v is not None}
 
+    def bare(self):
+        """The environment for BARE: this test run's own guard (its log, its folders, not gta), and free for temp files."""
+        return self.env(**{testguard.ON: testguard.State.log, testguard.ROOTS: os.environ[testguard.ROOTS], "TEMP": str(self.free),
+                           "TMP": str(self.free), "TMPDIR": str(self.free)})
+
     def run(self, code, env=None):
         """A Python program, with GTA and FREE for the two folders: (its exit code, what it said, its errors)."""
         head = (f"import sys; sys.path.insert(0, {str(HERE)!r})\nfrom pathlib import Path\n"
@@ -186,7 +191,7 @@ print(sorted(ways))
 def a_program_a_test_starts_has_the_guard_too():
     """(b) a Python program started by a program, which imports nothing of ours (as clip.py doesn't name fastff), is refused
     the same write; one that would start without the guard (its environment cut down, the folder missing from PYTHONPATH,
-    a protected folder missing, -I, -E, -S) isn't started at all"""
+    a protected folder missing, -I, -E, -S) isn't started at all, nor is a shell that could start one like that"""
     with world() as w:
         (w.free / "plain.py").write_text("import sys\nopen(sys.argv[1], 'w').write('x')\nprint('it wrote')\n", encoding="utf-8")
         code, out, err = w.run(TRY + """
@@ -200,6 +205,8 @@ start()
 print("a guarded one runs:", (FREE / "ok.txt").is_file())
 tried("no environment", lambda: subprocess.run([sys.executable, "plain.py", str(NEW)], env={"PATH": os.environ["PATH"]}))
 tried("no GTA_TEST_GUARD", lambda: start(GTA_TEST_GUARD=None))
+tried("a shell with a cut environment", lambda: subprocess.run(f'"{sys.executable}" plain.py ok.txt', shell=True,
+                                                             env={k: v for k, v in os.environ.items() if k != "GTA_TEST_GUARD"}))
 tried("no PYTHONPATH", lambda: start(PYTHONPATH=""))
 tried("fewer folders", lambda: start(GTA_TEST_GUARD_ROOTS=""))
 for flags in (["-I"], ["-E"], ["-S"], ["-u", "-Es"], ["-X", "utf8", "-I"]):
@@ -280,6 +287,16 @@ def it_catches_the_error():
 
 sys.exit(0 if testkit.run([it_catches_the_error]) else 1)
 """
+# This program as if it had been started with no guard at all: the switch isn't set, nothing of the guard is loaded, and the
+# made-up folder is named for it. The guard this test run gave it stays on underneath, for the real folders only: so no
+# program here ever runs without one.
+BARE = """
+import os, sys
+for name in ("GTA_TEST_GUARD", "PYTHONPATH"):
+    del os.environ[name]
+del sys.modules["testguard"], sys.modules["sitecustomize"]
+os.environ["GTA_TEST_GUARD_ROOTS"] = str(GTA)
+"""
 RUNNER = """
 import run_tests
 run_tests.HERE, run_tests.LOGS, run_tests.VENVS = FREE, FREE / "logs", {".venv": Path(sys.executable)}
@@ -317,22 +334,20 @@ def a_suite_run_on_its_own_is_guarded():
     folder. Every suite of the repo imports testkit, or (hudtest, selftest) starts testguard itself and asks it at the end"""
     with world() as w:
         (w.free / "faketest.py").write_text(SUITE.format(here=str(HERE), target=str(w.gta / "x.txt")), encoding="utf-8")
-        env = w.env(**{testguard.ON: None, testguard.OFF: "guardtest", "PYTHONPATH": None, "TEMP": str(w.free), "TMP": str(w.free),
-                       "TMPDIR": str(w.free)})
-        done = subprocess.run([sys.executable, "faketest.py"], cwd=w.free, env=env, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
+        code, out, err = w.run(BARE + "sys.argv = ['faketest.py']\nimport runpy; runpy.run_path('faketest.py', run_name='__main__')",
+                               env=w.bare())
         log = w.free / "gta-clipper-tests" / "test-guard-faketest.log"
         lines = log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
         same = w.files() == w.before
-    said = done.stdout.splitlines()
+    said = out.splitlines() or [""]
     without = []
     for path in sorted(HERE.glob("*test.py")):
         text = path.read_text(encoding="utf-8")
         if not re.search(r"^import testkit\b", text, re.M) and not ("    testguard.start()" in text and "ok &= testguard.clean()" in text):
             without.append(path.name)
-    return (done.returncode == 1 and said[-1] == "RESULT: FAIL (1 checks)" and any(x.startswith("TEST GUARD: 1 ") for x in said)
+    return (code == 1 and said[-1] == "RESULT: FAIL (1 checks)" and any(x.startswith("TEST GUARD: 1 ") for x in said)
             and len(lines) == 1 and " | faketest: it_catches_the_error | faketest.py (" in lines[0] and same
-            and not without), (said, done.stderr[-300:], lines, without)
+            and not without), (said, err[-300:], lines, without)
 
 
 @check
@@ -388,24 +403,25 @@ tried("the lock's name elsewhere", lambda: open(GTA / "bank" / "_heavy_job.json"
 
 @check
 def without_the_switch_nothing_is_refused():
-    """(h) the same program with GTA_TEST_GUARD not set, the rest of its environment as it was: every write goes through, no
-    log is made, and the guard isn't even loaded. No program of the repo names the guard but the tests' own files, and only
-    this file may start a Python program without it"""
+    """(h) with GTA_TEST_GUARD not set and the folder still named in GTA_TEST_GUARD_ROOTS: what Python imports at its start
+    (testguard_site) neither loads the guard nor adds a hook, every write goes through and no log has a line. No program of
+    the repo names the guard, only the tests' own files do"""
+    before = len(testguard.lines())
     with world() as w:
-        code, out, err = w.run("""
-import os, shutil, subprocess, sys
+        code, out, err = w.run(BARE + f"SITE = {testguard.SITE!r}" + """
+import runpy, shutil
+hooks, sys.addaudithook = [], lambda h: hooks.append(h)
+runpy.run_path(os.path.join(SITE, "sitecustomize.py"))
+print("hooks", len(hooks))
 (GTA / "new.txt").write_text("x"); (GTA / "new").mkdir(); shutil.copy2(FREE / "source.txt", GTA / "copy.txt")
 os.replace(GTA / "new.txt", GTA / "renamed.txt"); (GTA / "library" / "library.json").unlink()
-subprocess.run([sys.executable, "-I", "-c", "import sys; open(sys.argv[1], 'w').close()", str(GTA / "child.txt")], check=True)
 print("GTA_TEST_GUARD" in os.environ, "testguard" in sys.modules, sorted(p.name for p in GTA.iterdir()))""",
-                               env=w.env(**{testguard.ON: None, testguard.OFF: "guardtest"}))
-        lines = w.refused()
-    want = "False False ['a long folder name', 'bank', 'child.txt', 'copy.txt', 'library', 'new', 'renamed.txt']"
+                               env=w.bare())
+        lines = w.refused() + testguard.lines()[before:]
+    want = "hooks 0\nFalse False ['a long folder name', 'bank', 'copy.txt', 'library', 'new', 'renamed.txt']"
     texts = {p.name: p.read_text(encoding="utf-8") for p in HERE.glob("*.py")}
     names = {n for n, t in texts.items() if "testguard" in t} - STARTS_IT
-    off = {n for n, t in texts.items() if "GTA_TEST_GUARD_" + "OFF" in t or "testguard." + "OFF" in t}
-    return ((code, out) == (0, want) and not lines and not names and off <= {"testguard.py", "guardtest.py"}), (
-        code, out, err[-400:], lines, names, off)
+    return (code, out) == (0, want) and not lines and not names, (code, out, err[-400:], lines, names)
 
 
 @check
@@ -426,16 +442,15 @@ def a_run_reads_only_its_own_lines_and_never_empties_a_log():
     with world() as w:
         log = w.free / "gta-clipper-tests" / "test-guard-c.log"
         log.parent.mkdir()
-        env = w.env(**{testguard.ON: None, testguard.OFF: "guardtest", "PYTHONPATH": None, "TEMP": str(w.free), "TMP": str(w.free),
-                       "TMPDIR": str(w.free)})
-        ask = "import testguard; testguard.start(); print(len(testguard.lines()), testguard.clean(say=lambda m: None))"
+        env = w.bare()
+        ask = BARE + "import testguard; testguard.start(); print(len(testguard.lines()), testguard.clean(say=lambda m: None))"
         log.write_text("an earlier run's line\n", encoding="utf-8")
         today = w.run(ask, env)[1]
         day_ago = log.stat().st_mtime - testguard.OLD_LOG_S - 60
         os.utime(log, (day_ago, day_ago))
         later = w.run(ask, env)[1]
-        gone = w.run("import testguard; log = testguard.start(); Path(log).unlink(); print(testguard.clean())", env)[1]
-        never = w.run("import testguard; print(testguard.clean())", env)[1]
+        gone = w.run(BARE + "import testguard; log = testguard.start(); Path(log).unlink(); print(testguard.clean())", env)[1]
+        never = w.run(BARE + "import testguard; print(testguard.clean())", env)[1]
     return (today, later) == ("1 True", "0 True") and gone.endswith("False") and "its log is gone" in gone and (
         never.endswith("False") and "never switched on" in never), (today, later, gone, never)
 
@@ -464,15 +479,15 @@ def the_dec_15_case_is_refused_before_any_file_changes():
     """(i) Dec 15: a check reached bank.py's real re-index, at its default folders. Here the defaults (index.LIBRARY, bank.BANK,
     and scout.ROOT, day_scan.ROOT) are a made-up protected folder, and nothing is handed over: bank.reindex_nohud stops at its
     first write (the copies it makes first), so no recording is indexed; the scout and day_scan stop at theirs; not a byte or
-    a time changes. The same program without the guard does all the damage (to another made-up folder), so it is the guard
-    that stops it. The real defaults of the programs are all inside a folder the guard protects"""
+    a time changes. The same program on a made-up folder that isn't protected does all the damage, so it is the guard that
+    stops it. The real defaults of the programs are all inside a folder the guard protects"""
     with world() as w:
         code, out, err = w.run(DEC_15)
         good, got = nothing_went_through(out) if code == 0 else (False, err)
         same, lines = w.files() == w.before, w.refused()
         first, only_here = lines[0] if lines else "", all(str(w.gta) in x for x in lines)
         with world() as other:
-            _, loose, why = other.run(DEC_15, env=other.env(**{testguard.ON: None, testguard.OFF: "guardtest"}))
+            _, loose, why = other.run(DEC_15, env=other.bare())
             hurt = "indexed: 1" in loose and json.loads(loose.splitlines()[-1])["through"] == got["tried"] and (
                 json.loads((other.gta / "library" / "REC" / "index.json").read_text(encoding="utf-8")) == {"new": 1})
         real = w.run("""
