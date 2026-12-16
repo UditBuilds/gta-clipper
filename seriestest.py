@@ -199,7 +199,7 @@ def check_prints_every_setting_and_where_it_came_from():
     its value and script, series or default; the made-up script that asked for nothing new gets none of it"""
     script = plain(series="mine", music_volume=1.3, length_s=[18, 40])
     with series_file(mine=SERIES), tempfile.TemporaryDirectory() as tmp:
-        got = checktest.run_check(checktest.world(tmp), script)
+        got = game_check(checktest.world(tmp), script)
     lines = [x.strip() for x in got["text"].splitlines()]
     want = {"top_banner": ('"I TESTED THIS"', "series"), "music": ("null", "series"), "music_volume": ("1.3", "script"),
             "length_s": ("[18, 40]", "script"), "payoff_flash_s": ("1.5", "series"),
@@ -232,15 +232,15 @@ def an_unknown_series_or_setting_stops_the_check():
         root = checktest.world(tmp)
         for name, (script, entry, _) in cases.items():
             with series_file(mine={**SERIES, **entry}):
-                got[name] = checktest.run_check(root, plain(**script))
+                got[name] = game_check(root, plain(**script))
         ends = plain(length_s=[18, 60])
         ends["lines"][-1] = dict(ends["lines"][-1], say="And that is it. {closing_line}")
-        got["no closing"] = checktest.run_check(root, ends)
+        got["no closing"] = game_check(root, ends)
         with series_file(mine=SERIES, other={"nonsense": 1}):
-            fine = checktest.run_check(root, plain(series="mine"))
+            fine = game_check(root, plain(series="mine"))
         with series_file(mine=SERIES):
             series.SERIES_FILE.write_text("{", encoding="utf-8")
-            got["broken"] = checktest.run_check(root, plain(series="mine"))
+            got["broken"] = game_check(root, plain(series="mine"))
     say = {**{k: w for k, (_, _, w) in cases.items()}, "no closing": "has a closing_line", "broken": "can't read series.json"}
     return (fine["ready"] is True and set(got) == set(say)
             and all(g["ready"] is False and say[k] in (g["error"] or "") for k, g in got.items())), (
@@ -281,7 +281,7 @@ def a_series_length_range_only_makes_it_tighter():
                                        pacing={"length_s": s, "length_ok": s <= 60, "target_s": [18, 60]}) for s in (24.0, 30.0, 70.0)}
         why = {s: r["lines"][-1] for s, r in runs.items()}
         root = checktest.world(tmp / "world")
-        fits, short = (checktest.run_check(root, plain(series=n)) for n in ("short", "long"))
+        fits, short = (game_check(root, plain(series=n)) for n in ("short", "long"))
     return (runs[24.0]["ready"] is True and "30.0 s long; its length_s is 18-25 s (from: series)" in why[30.0]
             and why[70.0].startswith("NOT READY") and "length_s" not in why[70.0] and "18-60 s" in why[70.0]
             and fits["ready"] is True and "the limits are 18-25 s" in fits["text"]
@@ -823,6 +823,88 @@ def the_render_lets_a_map_through_by_the_same_rule():
             and "loading or black screen" in stop["loading"] and "menu or map" in stop["plain"] and "not clean" in stop["plain"]
             and "posted or rejected" in stop["posted"] and "(" + make_short.APPROVED_MAP + ")" in text and WHY_MAP in text
             and make_short.APPROVED_ONLY not in text), (stop, flags, text)
+
+
+# --- Step 4: the opening report ---
+
+def report_of(got):
+    """The opening report's lines in a --check's output."""
+    lines = got["text"].splitlines()
+    at = next((i for i, x in enumerate(lines) if "Opening report" in x), None)
+    if at is None:
+        return []
+    end = next((i for i in range(at + 1, len(lines)) if not lines[i].startswith("    ")), len(lines))
+    return [x.strip() for x in lines[at + 1:end]]
+
+
+@check
+def the_opening_report_says_what_the_first_seconds_are():
+    """--check on a script with a payoff at 16 s and a banner: the report has the flash's file and second and the index's label
+    there (on_foot, 2 stars), the banner's words at 0.0 s, the first word said and when; without a payoff, banner or label it says
+    line 1's own shot, no words on screen (a warning) and where the caption comes; a line 1 that starts on 2 s of game audio
+    says the first word comes after it (a warning), and its caption is on screen at 0.0 s"""
+    rest = [[shot(2), shot(4)], [shot(6)], [shot(13), shot(16, payoff=True), shot(25)]]
+    banner = {"top_banner": {"text": "I tested this", "until_s": 5}}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp, segments=[{"activity": "driving", "start_s": 0.0, "end_s": 12.0},
+                                         {"activity": "on_foot", "start_s": 12.0, "end_s": 30.0, "max_stars": 2}])
+        paid = game_check(root, game_script([shot(1)], *rest, length_s=[18, 60], **banner))
+        bare = game_check(root, game_script([shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13)], length_s=[18, 60]))
+        sound = game_check(root, game_script([heard(3, 2.0, caption="listen"), shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13)]))
+    a, b, c = map(report_of, (paid, bare, sound))
+    has = lambda report, *words: any(all(w in x for w in words) for x in report)
+    return (paid["ready"] is True and has(a, "0.0-1.5 s:", f"{REC}.webm at 0:16.0-0:17.5", "the index says: on_foot, 2 stars")
+            and has(a, "Words on screen at 0.0 s: the top banner 'I tested this'") and has(a, "First spoken word: 'These' at about 0.03-0.11 s")
+            and not has(a, "WARNING: no words") and has(b, f"{REC}.webm at 0:01.0-0:02.5", "driving")
+            and has(b, "Words on screen at 0.0 s: none", "0.11 s") and has(b, "WARNING: no words on screen in the first frame")
+            and bare["ready"] is True and has(c, "at 0:03.0-0:04.5") and has(c, "the game-audio shot's caption 'listen'")
+            and has(c, "2.03-2.11 s, after 2 s of game audio") and has(c, "WARNING: nobody speaks in the first 0.3 s")
+            and sound["ready"] is True), (paid["last"], a, b, c, sound["last"])
+
+
+@check
+def the_report_measures_the_movement_and_stops_nothing():
+    """the movement is meme_short's own measure of those seconds: a still recording reads under rule 2's floor, with a warning, a
+    moving one far over it, and each number is the busiest 0.2 s of meme_short.start_series there; a file with no sound can't be
+    measured and the report says so; none of these changes READY"""
+    import meme_short
+    got, want = {}, {}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        sources = {"still": "color=c=0x406050:s=640x360:r=30:d=30", "moving": "testsrc2=s=640x360:r=30:d=30", "mute": "testsrc2=s=640x360:r=30:d=30"}
+        for name, source in sources.items():
+            (root / FILE).unlink()
+            sound = [] if name == "mute" else ["-f", "lavfi", "-i", "sine=f=300:d=30"]
+            explainer.ffmpeg(["-f", "lavfi", "-i", source, *sound, "-c:v", "libx264", "-preset", "ultrafast", "-f", "matroska", root / FILE])
+            explainer.probe.cache_clear()
+            got[name] = game_check(root, game_script([shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13)], length_s=[18, 60]))
+            if name != "mute":
+                series_ = meme_short.start_series(root / FILE, 1.0, 1.5)[0]
+                want[name] = max((x + y) / 2 for x, y in zip(series_, series_[1:]))
+    lines = {k: [x for x in report_of(g) if "ovement" in x or "moves" in x] for k, g in got.items()}
+    explainer.probe.cache_clear()
+    return (all(g["ready"] is True for g in got.values()) and f"changes {want['still']:.2f} of 255" in lines["still"][0]
+            and f"changes {want['moving']:.2f} of 255" in lines["moving"][0] and want["moving"] > 1.5 and want["still"] < 0.1
+            and any("WARNING: the opening hardly moves" in x for x in lines["still"]) and len(lines["moving"]) == 1
+            and lines["mute"] and "not measured" in lines["mute"][0]), (want, lines, {k: g["last"] for k, g in got.items()})
+
+
+@check
+def the_report_is_there_for_any_script_that_asks():
+    """a script that uses nothing new prints no report (nor reads any footage: checktest's traps); with --opening it does, and its
+    other lines are word for word the same; make_short.py's command line has the flag"""
+    script = game_script([shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13)])
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        bare, asked = game_check(root, script), game_check(root, script, opening=True)
+        strict = checktest.run_check(root, script)
+    said = subprocess.run([sys.executable, str(HERE / "make_short.py"), "--help", "--check"], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace").stdout
+    report = report_of(asked)
+    left = [x for x in asked["text"].splitlines() if "Opening report" not in x and x.strip() not in report]
+    return (report and not report_of(bare) and left == bare["text"].splitlines() and "ffmpeg reading" not in bare["seen"]
+            and "ffmpeg reading" in asked["seen"] and strict["text"] == bare["text"] and "--opening" in said), (
+        report, bare["seen"], left[:3], strict["last"])
 
 
 def main():

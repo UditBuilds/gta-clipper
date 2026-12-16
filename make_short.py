@@ -42,7 +42,8 @@ Nothing is ever uploaded.
 --check (Dec 15) also says what would be NOT READY and needs no video: footage that is posted, rejected or never shown, the
 index's cutscene, menu, phone and loading labels your "approved" list doesn't cover (gameplay_checks, as a render runs it),
 each shot's seconds estimated from its line's words; and the Short's estimated length against 18-60 s. Then its last line is
-NOT READY and the exit code 1. What needs the render stays with it: the pacing, the safety question and Whisper.
+NOT READY and the exit code 1. For a script with a "series" or another setting of Dec 16 (or with --opening) it also prints
+what the first 1.5 s show, which stops nothing. What needs the render stays with it: the pacing, the safety question and Whisper.
 
 Needs .venv-tts (it renders with explainer.py); the checks themselves are standard library only.
 """
@@ -1247,9 +1248,110 @@ def footage_name(visual):
     return str(visual.get("source") or "").split("@")[0].strip()
 
 
-def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=None, log=print):
+# --- The opening report (Dec 16): what a viewer gets in the first 1.5 s, printed by --check for a script that uses a series or
+# another setting of Dec 16, or with --opening. It stops nothing: its rules come later ---
+OPENING_S = 1.5
+FIRST_WORD_S = (0.03, 0.11)               # when the voice's first word starts in the 16 finished info Shorts to Dec 15 (log.json)
+
+
+def index_says(name, at, seconds, root, library_dir):
+    """What the index calls those seconds of a footage file, in a few words."""
+    place = footage_place(name, root)
+    if place["recording"] is None:
+        return "not placed in a recording, so not in the index"
+    idx = read_index(Path(library_dir or LIBRARY) / place["recording"] / "index.json")
+    if idx is None:
+        return "not indexed"
+    a = at + place["from_s"]
+    there = [s for s in idx.get("segments") or [] if s["start_s"] < a + seconds and a < s["end_s"]]
+    return " then ".join(s["activity"] + (f", {s['max_stars']} stars" if s.get("max_stars") else "")
+                         + (" (never shown unless you approve it)" if s.get("never_use") else "") for s in there) or "nothing"
+
+
+def text_at_start(resolved):
+    """The words our own drawings have on screen in the very first frame, each with what it is ([] when there are none)."""
+    first = next(iter(beats_of((resolved.get("lines") or [{}])[0])), None)
+    out = []
+    if resolved.get("open_card"):
+        out.append(("the open card", resolved["open_card"]))
+    if isinstance(resolved.get("top_banner"), dict):
+        out.append(("the top banner", resolved["top_banner"].get("text")))
+    if isinstance(first, str) and first.startswith("card:"):
+        out.append(("a text card", first[5:]))
+    if isinstance(first, dict):
+        label = first.get("label") or (first.get("top") or {}).get("label")
+        label = label.get("text") if isinstance(label, dict) else label
+        out += [(what, text) for what, text in (("a text card", first.get("card")), ("a snippet", first.get("text") if first.get("beat")
+                == "snippet" else None), ("the game-audio shot's caption", first.get("caption")),
+                ("the first shot's label", None if resolved.get("open_card") else label)) if text]
+    return out
+
+
+def opening_report(run_log, resolved, root, library_dir=None):
+    """The lines --check prints about 0.0-1.5 s, from the estimated log: what is on screen (file, second, the index's label),
+    how much its picture moves, whether words are on screen in the first frame, and when the first word is said. The
+    movement is meme mode's rule 2 measure (meme_short.start_series: the mean change between frames of a small gray copy,
+    0-255) on those seconds of the recording, the whole frame. Rule 2's verdict isn't used: it compares the first second
+    with the rest of the finished cut, and --check has made none (a --review render has it, in opening.json)."""
+    import meme_short
+    out, busiest, unmeasured = [f"  Opening report, 0.0-{OPENING_S:g} s (it stops nothing):"], None, []
+    for v in run_log.get("visuals") or []:
+        start = float(v["start_s"])
+        seconds = min(float(v["seconds"]), OPENING_S - start)
+        if v.get("loop_tail") or seconds < 0.05:
+            continue
+        for name, at in shown_sources(v):
+            what = f"    {start:.1f}-{start + seconds:.1f} s: "
+            if not isinstance(at, (int, float)) or Path(name).suffix.lower() not in VIDEO_EXTS:
+                out.append(what + f"{v.get('source')}: a still picture, so only our slow zoom moves it")
+                continue
+            behind = " (blurred behind a text card)" if v.get("behind") else ""
+            out.append(what + f"{Path(name).name} at {clock(at)}-{clock(at + seconds)}{behind}; the index says: "
+                       + (index_says(name, at, seconds, root, library_dir) if name in gameplay_files(resolved) else "(Rockstar's)"))
+            try:
+                moves = meme_short.start_series(Path(root) / name, at, seconds)[0]
+            except (OSError, subprocess.CalledProcessError):
+                unmeasured.append(Path(name).name)
+                continue
+            for i in range(len(moves) - 1):
+                pair = ((moves[i] + moves[i + 1]) / 2, start + (i + 1) * meme_short.STEP_S)
+                busiest = pair if busiest is None or pair[0] > busiest[0] else busiest
+    if busiest:
+        out.append(f"    Movement: its busiest 0.2 s changes {busiest[0]:.2f} of 255, at {busiest[1]:.1f} s (a frozen picture is 0; the gym, "
+                   "robbery and cops Shorts opened on 2.27, 5.19 and 5.83)")
+        if busiest[0] < meme_short.START_PIC_FLOOR:
+            out.append(f"    WARNING: the opening hardly moves (under {meme_short.START_PIC_FLOOR:g}, meme rule 2's floor)")
+    if unmeasured:
+        out.append(f"    Movement: not measured in {', '.join(unmeasured)} (the measure needs a file with picture and sound)")
+    words = text_at_start(resolved)
+    lead = sum(float(b.get("seconds") or 0) for b in leading_game_shots(resolved))
+    low, high = (lead + x for x in FIRST_WORD_S)
+    said = next(iter(str((resolved.get("lines") or [{}])[0].get("say") or "").split()), "")
+    out.append("    Words on screen at 0.0 s: " + (", ".join(f"{what} {str(text).strip()!r}" for what, text in words) if words else
+               f"none; the first caption comes with the first word, by about {high:.2f} s"))
+    if not words:
+        out.append("    WARNING: no words on screen in the first frame")
+    out.append(f"    First spoken word: {said!r} at about {low:.2f}-{high:.2f} s"
+               + (f", after {lead:g} s of game audio" if lead else "") + " (where it starts in every finished Short)")
+    if high > HOOK_VOICE_BY_S:
+        out.append(f"    WARNING: nobody speaks in the first {HOOK_VOICE_BY_S:g} s")
+    return out
+
+
+def leading_game_shots(resolved):
+    """Line 1's game-audio shots that stand before its words."""
+    out = []
+    for beat in beats_of((resolved.get("lines") or [{}])[0]):
+        if not isinstance(beat, dict) or beat.get("audio") != "game":
+            break
+        out.append(beat)
+    return out
+
+
+def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=None, log=print, opening=False):
     """The NOT READY reasons that need no video, for --check: the length by the word count (length_check), and the owner's
-    footage by gameplay_checks itself, light, on planned_log's shots. Nothing heavy runs and nothing is written."""
+    footage by gameplay_checks itself, light, on planned_log's shots. Nothing heavy runs and nothing is written.
+    opening (Dec 16): print opening_report too."""
     try:
         import explainer
     except ImportError as e:                        # the plan is explainer.py's; what can't be checked is never a pass
@@ -1263,9 +1365,11 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     for warning in warnings:
         log(f"  WARNING: {warning}")
     files = gameplay_files(resolved)
-    if not files and not game_audio_s(resolved):
+    if not files and not game_audio_s(resolved) and not opening:
         return bad
     run_log = planned_log(resolved, root, word_rate(speed)[1])
+    for line in opening_report(run_log, resolved, root, library_dir) if opening else []:
+        log(line)
     heard, unsure = game_audio_checks(run_log, root)      # reads nothing when there is no game-audio shot (Dec 16)
     bad += run_log["faults"] + heard
     for warning in unsure:
@@ -1429,14 +1533,16 @@ def opening_numbers(short, run_log, payoff_file=None, payoff_at_s=None, root=Non
 
 def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORTS_DIR, root=GTA_ROOT, today=None,
                facts=None, tags=None, render=None, log=print, allow_stale=False, folder_date=None, checker=None,
-               hear=None, library_dir=None, bank_file=None, review_dir=None, review_root=REVIEW_ROOT, measure=True):
+               hear=None, library_dir=None, bank_file=None, review_dir=None, review_root=REVIEW_ROOT, measure=True,
+               opening=False):
     """Check a script and make its Short. Returns (folder or None, ready). ShortError lists what stops it.
     today is the day facts are judged stale against, and the date in the folder's name unless folder_date gives
     another (to render an existing Short's folder again). facts, tags and render are swapped for stand-ins by the
     tests, and so are checker, hear, library_dir and bank_file (gameplay_checks: the owner's own footage).
     review_dir (Nov 30): a review render into that folder, which must be inside review_root (C:\\AI\\gta\\review): every
     check runs as for a real one, NOT-POSTABLE.txt and opening.json are written, and nothing is ever recorded (no
-    footage lock, no _used_footage.json, no _used_media.json). measure: opening.json measures the finished file."""
+    footage lock, no _used_footage.json, no _used_media.json). measure: opening.json measures the finished file.
+    opening (Dec 16): --check prints opening_report for a script that uses nothing of Dec 16 too."""
     script = read_script(script_path)
     review = review_folder(review_dir, review_root) if review_dir else None
     try:
@@ -1478,7 +1584,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
                                                 "warning above")
     if check_only:
         # With a stand-in for the render (the tests) there is no explainer.py run to plan, as for explainer_problems
-        why = light_checks(result, root, shorts_dir, name, library_dir, bank_file, log) if render is None else []
+        why = light_checks(result, root, shorts_dir, name, library_dir, bank_file, log,
+                           opening=opening or settings is not None) if render is None else []
         log("NOT READY (--check, nothing rendered): " + "; ".join(why) if why else
             "CHECK OK: nothing found that stops it. Rendering it still checks the pacing, the frames and the sound")
         return None, not why
@@ -1680,6 +1787,9 @@ def main():
     parser.add_argument("--check", action="store_true",
                         help="only check the script, show its picks and say what would be NOT READY (posted footage, labels "
                              "you didn't approve, the estimated length); render nothing, and wait for no other job")
+    parser.add_argument("--opening", action="store_true",
+                        help="with --check: say what is in the first 1.5 s (the footage and its index label, how much it moves, "
+                             "the words on screen, the first spoken word); a script with a \"series\" gets it without asking")
     parser.add_argument("--allow-weak", action="store_true",
                         help="when nothing matches a query well, use the closest picture (it is marked on picks.jpg)")
     parser.add_argument("--allow-stale", action="store_true",
@@ -1714,7 +1824,7 @@ def main():
     import index
     try:
         _, ready = make_short(args.script, args.check, args.allow_weak, allow_stale=args.allow_stale,
-                              folder_date=args.folder_date, review_dir=args.review)
+                              folder_date=args.folder_date, review_dir=args.review, opening=args.opening)
     except (ShortError, index.StateError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(2)
