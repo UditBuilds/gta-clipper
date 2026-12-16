@@ -427,6 +427,35 @@ tried("the lock's name elsewhere", lambda: open(GTA / "bank" / "_heavy_job.json"
 
 
 @check
+def in_the_real_folders_only_heavy_py_s_own_lock_is_let_through():
+    """(review #11) whatever GTA_HEAVY_LOCK says: a _heavy_job.json in library, in shorts, in C:\\AI\\gta-backups or in OneDrive's
+    copy is refused like any other file there, its .stale marker too; C:\\AI\\gta\\_heavy_job.json and its marker are let
+    through. (For the real folders the guard is only asked, nothing is opened.) In a made-up one, where the write is
+    tried: a lock in its library is refused, one at its top isn't (the check above)"""
+    ask = """
+import testguard
+lock = os.environ["GTA_HEAVY_LOCK"]
+print(json.dumps([bool(testguard.judge(event, args)) for path in (lock, lock + ".stale")
+                  for event, args in (("open", (path, "w", os.O_WRONLY | os.O_CREAT)), ("os.remove", (path, -1)))]))"""
+    copies = testguard.extra_roots(os.environ)[-1]               # (backup.destination(), as testguard.start looked it up)
+    other = [r"C:\AI\gta\library\_heavy_job.json", r"C:\AI\gta\shorts\_heavy_job.json", r"C:\AI\gta-backups\_heavy_job.json",
+             os.path.join(copies, "_heavy_job.json"), r"C:\AI\gta\_heavy_job2.json"]
+    own = [testguard.LOCK, "c:/ai/GTA/bank/../_heavy_job.json"]
+    with world() as w:
+        said = {p: w.run("import json, os" + ask, env=w.env(GTA_HEAVY_LOCK=p))[1] for p in other + own}
+        lock = w.gta / "library" / "_heavy_job.json"
+        code, out, err = w.run(TRY + """
+lock = os.environ["GTA_HEAVY_LOCK"]
+tried("a lock in library", lambda: open(lock, "w"))
+tried("its marker", lambda: open(lock + ".stale", "w"))
+""" + SAY, env=w.env(GTA_HEAVY_LOCK=str(lock)))
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        same = w.files() == w.before
+    refused, let = json.dumps([True] * 4), json.dumps([False] * 4)
+    return all(said[p] == refused for p in other) and all(said[p] == let for p in own) and good and same, (said, got, same)
+
+
+@check
 def without_the_switch_nothing_is_refused():
     """(h) with GTA_TEST_GUARD not set and the folder still named in GTA_TEST_GUARD_ROOTS: what Python imports at its start
     (testguard_site) neither loads the guard nor adds a hook, every write goes through and no log has a line. No program of

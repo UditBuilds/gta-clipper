@@ -3,47 +3,47 @@
 Written by run_tests.py: each tier's part is replaced by its latest complete run. The seconds of a check that makes something other checks share (a render, a video) hold that too.
 
 <!-- quick -->
-## --quick: 835 checks in 5.9 min (Dec 16, 2026)
+## --quick: 836 checks in 5.7 min (Dec 16, 2026)
 
 | suite | interpreter | checks | seconds | slowest check |
 |---|---|---:|---:|---|
-| runnertest | .venv | 14/14 | 1.0 | a_check_that_returns_a_tuple_can_fail (0.6 s) |
+| runnertest | .venv | 14/14 | 1.0 | a_check_that_returns_a_tuple_can_fail (0.5 s) |
 | evaltest | .venv | 21/21 | 0.1 | touch_at_clip_end_is_not_a_hit (0.1 s) |
-| spreadtest | .venv | 8/8 | 0.2 | short_wall_splits_v9_not_v10 (0.1 s) |
-| vlmtest | .venv | 39/39 | 0.7 | stars_options_stop_clip_py_at_once (0.5 s) |
+| spreadtest | .venv | 8/8 | 0.2 | v10_caps_the_chase_and_spreads (0.1 s) |
+| vlmtest | .venv | 39/39 | 0.7 | stars_options_stop_clip_py_at_once (0.4 s) |
 | varietytest | .venv | 14/14 | 0.6 | repick_runs_on_cached_data_and_leaves_the_run_alone (0.4 s) |
-| banktest | .venv | 106/106 | 41.9 | the_new_payoffs_go_all_the_way_to_a_pick (9.2 s) |
-| memetest | .venv | 99/99 | 51.7 | a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4 (14.1 s) |
-| indextest | .venv | 64/64 | 6.4 | e2e_sheets_are_cut_at_the_right_times (1.4 s) |
-| shorttest | .venv | 99/99 | 112.7 | make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed (8.0 s) |
-| calibtest | .venv | 37/37 | 15.3 | gta6_stars_on_real_frames_and_the_robbery_camera_icon (6.9 s) |
+| banktest | .venv | 106/106 | 40.5 | the_new_payoffs_go_all_the_way_to_a_pick (8.7 s) |
+| memetest | .venv | 99/99 | 49.5 | a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4 (13.5 s) |
+| indextest | .venv | 64/64 | 5.9 | e2e_sheets_are_cut_at_the_right_times (1.3 s) |
+| shorttest | .venv | 99/99 | 106.7 | make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed (7.6 s) |
+| calibtest | .venv | 37/37 | 14.4 | gta6_stars_on_real_frames_and_the_robbery_camera_icon (6.6 s) |
 | hooktest | .venv | 3/3 | 0.2 | a_normal_clip_run_still_needs_a_video (0.1 s) |
-| importtest | .venv | 11/11 | 0.7 | r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed (0.2 s) |
+| importtest | .venv | 11/11 | 0.6 | r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed (0.2 s) |
 | backuptest | .venv | 8/8 | 1.1 | it_keeps_the_14_newest_and_the_last_good_copy_and_touches_nothing_else (0.7 s) |
-| guardtest | .venv | 14/14 | 2.5 | the_dec_15_case_is_refused_before_any_file_changes (0.5 s) |
-| cutpacktest | .venv-tts | 17/17 | 17.7 | a_pack_holds_every_file_and_pack_md_says_what_they_are (3.3 s) |
-| scouttest | .venv-tts | 19/19 | 10.1 | a_day_picks_its_files_by_the_time_in_their_names (3.4 s) |
+| guardtest | .venv | 15/15 | 3.2 | the_dec_15_case_is_refused_before_any_file_changes (0.5 s) |
+| cutpacktest | .venv-tts | 17/17 | 16.1 | a_pack_holds_every_file_and_pack_md_says_what_they_are (3.1 s) |
+| scouttest | .venv-tts | 19/19 | 8.8 | a_day_picks_its_files_by_the_time_in_their_names (3.2 s) |
 | hudtest | .venv | 9/9 | 2.6 | test1 3 (0.5 s) |
-| footagetest | .venv-tts | 29/29 | 5.8 | a_finished_profile_is_never_written_again_by_hand_either (1.6 s) |
-| launchtest | .venv-tts | 47/47 | 21.5 | a_failed_calibration_runs_the_whole_night_without_hud (8.8 s) |
-| topictest | .venv-tts | 19/19 | 5.6 | a_full_screen_clip_has_its_inset_only_in_its_window (1.3 s) |
+| footagetest | .venv-tts | 29/29 | 5.6 | a_finished_profile_is_never_written_again_by_hand_either (1.6 s) |
+| launchtest | .venv-tts | 47/47 | 19.9 | a_failed_calibration_runs_the_whole_night_without_hud (7.9 s) |
+| topictest | .venv-tts | 19/19 | 5.5 | a_full_screen_clip_has_its_inset_only_in_its_window (1.3 s) |
 | editortest | .venv-tts | 73/73 | 15.6 | render_punches_in_on_the_payoffs_shot_and_holds_it_over_the_replay (2.2 s) |
-| checktest | .venv-tts | 10/10 | 6.9 | a_locked_shot_fails_the_check (1.8 s) |
-| explainertest | .venv-tts | 75/75 | 35.4 | dec8_b_the_top_banner_is_up_from_frame_0_to_until_s_inside_the_safe_area (7.9 s) |
-| **all** | | **835** | **356.4** | |
+| checktest | .venv-tts | 10/10 | 6.6 | a_locked_shot_fails_the_check (1.7 s) |
+| explainertest | .venv-tts | 75/75 | 35.0 | dec8_b_the_top_banner_is_up_from_frame_0_to_until_s_inside_the_safe_area (7.9 s) |
+| **all** | | **836** | **340.3** | |
 
 Slowest checks:
 
-- 14.1 s memetest: a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4
-- 9.2 s banktest: the_new_payoffs_go_all_the_way_to_a_pick
-- 8.8 s launchtest: a_failed_calibration_runs_the_whole_night_without_hud
-- 8.0 s shorttest: make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed
+- 13.5 s memetest: a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4
+- 8.7 s banktest: the_new_payoffs_go_all_the_way_to_a_pick
+- 7.9 s launchtest: a_failed_calibration_runs_the_whole_night_without_hud
 - 7.9 s explainertest: dec8_b_the_top_banner_is_up_from_frame_0_to_until_s_inside_the_safe_area
-- 6.9 s calibtest: gta6_stars_on_real_frames_and_the_robbery_camera_icon
+- 7.6 s shorttest: make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed
+- 6.6 s calibtest: gta6_stars_on_real_frames_and_the_robbery_camera_icon
 - 6.6 s shorttest: dec1_1_approved_seconds_let_the_index_s_cutscene_and_phone_labels_through_inside_them_only
-- 6.6 s shorttest: dec1b_a_inside_approved_seconds_the_safety_question_s_phone_and_cutscene_answers_are_flags
-- 6.4 s memetest: a_silent_a_humming_or_a_frozen_cut_is_not_a_live_start
-- 5.7 s shorttest: dec1_a_the_payoff_shot_and_every_shot_of_the_last_line_are_up_a_whole_second
+- 6.2 s shorttest: dec1b_a_inside_approved_seconds_the_safety_question_s_phone_and_cutscene_answers_are_flags
+- 6.1 s memetest: a_silent_a_humming_or_a_frozen_cut_is_not_a_live_start
+- 5.4 s shorttest: dec1_a_the_payoff_shot_and_every_shot_of_the_last_line_are_up_a_whole_second
 <!-- /quick -->
 
 <!-- full -->

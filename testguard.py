@@ -331,6 +331,21 @@ def extra_roots(env):
     return [p for p in (env.get(ROOTS) or "").split(os.pathsep) if p]
 
 
+def lock_files(lock):
+    """The one exception, as texts to compare: heavy.py's lock and its ".stale" marker. In the real folders that is exactly
+    LOCK, whatever GTA_HEAVY_LOCK says. Only guardtest's made-up C:\\AI\\gta, in the temp folder, has one of its own, at its top.
+    A lock that isn't in a protected folder (GitHub's) needs no exception."""
+    whole = plain(lock)
+    if whole != plain(LOCK):
+        import tempfile
+        temp = spellings(tempfile.gettempdir())
+        made_up = [r for _, roots in State.roots for r in roots if any(inside(r, t) for t in temp)]
+        folder, name = os.path.split(whole)
+        if name != LOCK_NAME or folder not in made_up:
+            return ()
+    return tuple(s + end for s in spellings(lock) for end in ("", ".stale"))
+
+
 def default_log():
     """%TEMP%\\gta-clipper-tests\\test-guard.log for a run of run_tests.py, test-guard-<suite>.log for a suite on its own."""
     import tempfile
@@ -357,9 +372,7 @@ def start(log=None):
         os.environ[ON] = log
     roots = [*PROTECTED, *extra_roots(os.environ)]
     State.roots = tuple((r, tuple(dict.fromkeys(spellings(r)))) for r in dict.fromkeys(roots))
-    lock = os.environ.get("GTA_HEAVY_LOCK") or LOCK              # as heavy.py reads it
-    State.locks = (tuple(s + end for s in spellings(lock) for end in ("", ".stale"))
-                   if os.path.basename(plain(lock)) == LOCK_NAME else ())
+    State.locks = lock_files(os.environ.get("GTA_HEAVY_LOCK") or LOCK)      # as heavy.py reads it
     open(os.environ[ON], "a").close()                          # a refusal that can't be noted could be missed: stop here
     State.log = os.environ[ON]
     State.mark = len(lines())

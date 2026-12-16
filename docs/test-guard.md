@@ -163,3 +163,4 @@ before and after the breaks.
 | review | what was wrong | check | failed on | then |
 |---|---|---|---|---|
 | #8 | a file that C code opens (`ssl`'s `keylog_filename`) was taken for a read: Python reports `("open", path, "ab", 0)`. The review had the flags as None; they are the number 0, so `hook()` let it through before `judge()` saw it | `a_file_that_c_code_opens_is_judged_by_its_mode` | the old code: all 10 ways went through, ssl's log was written | passed |
+| #11 | any file called `_heavy_job.json` was let through when `GTA_HEAVY_LOCK` named it, in `library` or `shorts` too | `in_the_real_folders_only_heavy_py_s_own_lock_is_let_through` | the old code: the guard let 4 wrong locks through (library, shorts, both backup folders), and the made-up one in `library` was written | passed |
