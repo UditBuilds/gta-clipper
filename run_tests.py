@@ -74,7 +74,7 @@ SUITES = [
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 11),
     suite("backuptest", ".venv", 8),
-    suite("guardtest", ".venv", 28),                         # testguard.py (Dec 16)
+    suite("guardtest", ".venv", 29),                         # testguard.py (Dec 16)
     suite("cutpacktest", ".venv-tts", 17),                   # cut_pack.py (Dec 15)
     suite("scouttest", ".venv-tts", 19),                     # day_scan.py scout (Dec 16)
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings
@@ -120,7 +120,7 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 24                 # + of Dec 16 (the scout: scouttest 19; bank.py build --only and --marked-only:
                                          # banktest 5)
     MINIMUM[_tier] += 13                 # + of Dec 16 b (the test guard: guardtest)
-    MINIMUM[_tier] += 15                 # + of Dec 16 c (the review of PR 68: guardtest)
+    MINIMUM[_tier] += 16                 # + of Dec 16 c (the review of PR 68: guardtest)
 
 
 def chosen(tier, only=None, frozen=False):

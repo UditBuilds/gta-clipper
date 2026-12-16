@@ -57,20 +57,33 @@ Only read: `launch.INPUT`, `day_scan.INPUT`, `meme_marked.INPUT_DIR`, `explainer
 27. `day_scan.ROOT` and `scout.ROOT`: scouttest. `cut_pack.ROOT`: saved and put back in cutpacktest, which passes its folder.
 28. `heavy.LOCK`: cutpacktest, scouttest.
 29. `backup.destination`: backuptest.
-30. `sys.argv` and a program's own `main()` with its functions swapped for stand-ins: banktest (the Dec 15 one), scouttest,
-    cutpacktest, backuptest. A check like that is only safe while every function behind the refusal it tests has a stand-in.
+30. `sys.argv` and a program's own `main()` with its functions swapped for stand-ins: banktest (the Dec 15 one, and `bank.py
+    posted`), scouttest (`day_scan.main`), cutpacktest, backuptest, indextest (`index.py --review-only`, with `--library` in
+    temp) and editortest (`launch.main`, with `launch.render` a stand-in). A check like that is only safe while every function
+    behind the refusal it tests has a stand-in. (runnertest runs no program's `main()`: it calls `run_tests.run_suite`.
+    guardtest runs `run_tests.main()`, in a program of its own.)
+31. `index.OFF_LIMITS`: cutpacktest, footagetest, indextest, launchtest, scouttest, shorttest. It is only read, but it keeps
+    held-out recordings from being opened. `day_scan.INPUT`: scouttest (only read). `launch.POSTED_FILE`: banktest (once for
+    the whole suite, three checks again) and varietytest; it is `posted_topics.json`, in the repo, so the guard doesn't
+    cover it (below).
 
 ### Programs the checks start
 
-31. **Python:** `explainer.py` (explainertest), `clip.py` (hooktest, vlmtest, selftest; launch.py's clip step), `library.py`
+32. **Python:** `explainer.py` (explainertest), `clip.py` (hooktest, vlmtest, selftest; launch.py's clip step), `library.py`
     and `footage_short.py` (footagetest), `make_short.py` and `meme_short.py` (checktest, shorttest), `star_check.py`
-    (calibrate_guided.py), and code given with `-c` (banktest runs launch.py that way, shorttest runs itself).
-32. **ffmpeg:** about 60 places in the suites and 40 in the programs. Three kinds need care: an output that isn't the last
+    (calibrate_guided.py), code given with `-c` (banktest runs launch.py that way, shorttest runs itself), made-up suites
+    (runnertest and guardtest, through `run_tests.run_suite`) and guardtest's own small programs, also under `.venv-tts`.
+33. **ffmpeg:** about 60 places in the suites and 40 in the programs. Three kinds need care: an output that isn't the last
     word (`index.py` and `clip.py` give ffmpeg two outputs), an output named without its folder (index.py runs ffmpeg
     *inside* `library\<recording>\frames`), and a filter that writes a file while the output is `-` (clip.py's
     `metadata=print:file=`, steady.py's vidstab `result=`).
 
 `hudtest.py` (only reads) and `selftest.py` (number 23) don't use testkit.
+
+`eval/indexeval.py` and `eval/gta6_mini_eval.py` are run by hand, not by run_tests.py, so **they run without the guard**. They
+only read: indexeval reads `index.LIBRARY`, gta6_mini_eval reads recordings in `C:\AI\gta\input` through ffmpeg (its output
+is `-`) and old files through `git show`; both print their tables and write no file. `eval.py` and `vlmeval.py` read the run
+folder they are given; evaltest and vlmtest import them, guarded.
 
 ### Not under a protected folder
 
@@ -95,6 +108,9 @@ Python's own start: it imports `sitecustomize` from `PYTHONPATH` before the prog
 | `Path.mkdir(exist_ok=True)` on a folder that is there | `os.mkdir` all the same (nothing changes) |
 | `tempfile.NamedTemporaryFile(dir=...)` | `open` on the *folder* with `w+`, then `tempfile.mkstemp` |
 | `os.open` | `open` with no mode: only the flags say that it writes |
+| a file that C code opens (`ssl`'s `keylog_filename`) | `open` with a mode and flags 0: only the mode says that it writes |
+| `os.startfile` | `os.startfile`, then `os.startfile/2` |
+| `_winapi.CreateProcess` | its own event, but the command line in it is garbled (`'\x01'`), so nothing can be judged by it |
 | `subprocess.run([...])` | `subprocess.Popen` with one command line, not a list |
 
 Every copy `bank.py` makes before a re-index is a `copy2`, so a guard without the first row would have missed them.
@@ -118,40 +134,63 @@ sizes and times of all 75,483 files and folders under the protected folders were
 ## 5. The guard (`testguard.py`)
 
 - **On:** `run_tests.py` switches it on for the whole run, testkit for a suite run on its own (hudtest and selftest do it
-  themselves). It is off unless `GTA_TEST_GUARD` is set; no program sets that or names the guard (guardtest checks it).
+  themselves). It is off unless `GTA_TEST_GUARD` is set; no program sets that, or names
+  the guard or testkit, in any folder of the repo (guardtest looks through every `.py` file that isn't a test).
 - **In this process:** `sys.addaudithook`. A change under a protected folder raises `PermissionError("test guard: refused
   <what> <path>")` before it happens. A path is compared as written and as it really is: another letter case, `/`, `..`,
   `\\?\`, a relative path, a short name (`GTA-BA~1`) or a junction makes no difference. `mkdir` of a folder that is there
-  passes, because it changes nothing (heavy.py does that to `C:\AI\gta` each time).
+  passes, because it changes nothing (heavy.py does that to `C:\AI\gta` each time). An open counts as a write when its mode
+  or its flags say so. `os.startfile` is refused for any file.
 - **In a Python program a test starts:** `testguard_site\sitecustomize.py`, through `PYTHONPATH`. If the guard can't start,
-  the program stops (exit code 97). No program is started with an environment that lost the guard (a shell could start Python
-  with it), nor Python with `-I`, `-E` or `-S`. There is no switch to start one without.
-- **ffmpeg:** judged by its command line: the last word, any other whole path that isn't an input, what its filters write,
-  and the folder it runs in. Any other program with a protected folder in its command line isn't started.
+  the program stops (exit code 97). No program is started with an environment that lost the guard or names
+  another log (a shell could start Python with it), nor Python with `-I`, `-E` or `-S`. There is no switch to start one
+  without. guardtest's own programs have the whole guard, with a log of their own; a real folder in that log is an error.
+- **ffmpeg:** judged by its command line: the last word, any other whole path or `file:` address that isn't an input, the file
+  of `-passlogfile`, `-progress`, `-vstats_file` and `-sdp_file`, what its filters write, the report of `-report` or
+  `FFREPORT` (ffprobe's too), and the folder it runs in. Any other program with a protected folder in its command line
+  isn't started.
 - **The log:** `%TEMP%\gta-clipper-tests\test-guard.log` (a suite on its own: `test-guard-<suite>.log`): when, the check, the
-  program, what and where. A check with a new line fails, whatever it returned, and so does the run.
-- **The exception:** `_heavy_job.json` and its `.stale` marker, to write and delete. Nothing else.
+  program, what and where. A check with a new line fails, whatever it returned, and so does the run. A run
+  whose log is gone, or has fewer lines than when it began, fails too.
+- **The exception:** `C:\AI\gta\_heavy_job.json` and its `.stale` marker, to write and delete. Nothing else, whatever
+  `GTA_HEAVY_LOCK` says. (guardtest's made-up folder, in temp, has its own.)
 
-`guardtest.py` checks all of it on a made-up folder in temp (13 checks, on GitHub too: that job runs on Windows). Its Dec 15
+`guardtest.py` checks all of it on a made-up folder in temp (29 checks, on GitHub too: that job runs on Windows). Its Dec 15
 check runs the same code twice: protected, it stops at its first write; not protected, the made-up library is overwritten. The
 checks of "no guard" take the switch away inside a program and run its start again, with the test run's own guard still on
 underneath for the real folders: no program in the tests ever runs without one.
 
-## 6. What it can't see
+## 6. Known gaps: what it can't see
 
-- **A program that isn't Python, ffmpeg or ffprobe and hides where it writes:** a script file it reads, a path put together
-  from variables. No test starts one today.
-- **An ffmpeg output in the middle of its command line that is named without its folder** and points out of the folder it
-  runs in (`..\gta\x.mp4`, then another output). Nothing in the repo does that.
+The guard is there for accidents of our own code, not for someone who wants to get round it. No test uses one of the first seven on
+a real folder today (a search of the code, Dec 16); each would need its own work if that changes.
+
+- **The command line of any other program (cmd, PowerShell, robocopy):** it isn't started when a protected folder stands in it
+  whole, or when it runs in one. A relative path, a path put together from variables and a script file it reads aren't
+  seen. A later idea: a list of the programs that tests may start, and no others.
+- **An ffmpeg output in the middle of its command line that is named without its folder** (and without `file:`) and points out
+  of the folder it runs in (`..\gta\x.mp4`, then another output).
+- **Other files that ffmpeg writes:** of a `tee`, only whole paths, and all of its outputs when it is the last word, if it has
+  two or more; of filters, only `file=`, `result=`, `stats_file=`, `log_path=` and `destfile=`; of other options
+  (`-segment_list`, say) only whole paths.
+- **sqlite3 addresses (URIs):** `file:C:/...` is judged like a path, but not one with `%`-codes, and one with `mode=ro`
+  anywhere in it counts as read only. No code here uses sqlite.
+- **Windows' other names for a file:** a hidden stream on the protected folder itself (`C:\AI\gta:x`; one on a file inside it is
+  seen), `\\.\` and `\\?\Volume{...}` paths, and trailing dots (`C:\AI\gta.\x` was tried and is seen; nothing else was).
+- **Another `sitecustomize.py`** that Python finds before ours would hide ours, and the program would run without the guard.
+  Neither Python has one, and nor does the repo.
+- **A refusal whose line can't be written,** when the code swallows the error and never tries the same thing again: the change
+  is stopped, but no log says so.
 - **A Python option inside another program's words** (`cmd /c "python -I x.py"`), and a program started through
-  `_winapi.CreateProcess` itself, as multiprocessing does: Python doesn't report its command line. Python there still gets
-  the guard from its environment.
+  `_winapi.CreateProcess` itself, as multiprocessing does: Python reports no command line that can be read (section 3).
+  Python there still gets the guard from its environment.
 - **Native code inside Python:** a library that opens files by itself (onnxruntime, ctranslate2, PyAV), and ctypes calls. The
   log-only run's comparison of the disk showed none.
 - **Programs that were running already:** Ollama writes where it likes. The nightly backup (23:45) isn't a test and isn't
   guarded, so it works during a run.
 - **A network path to the same disk** (`\\localhost\C$\AI\gta`).
 - **`posted_topics.json` and `facts.json`:** in the repo, so not protected (section 1).
+- **What isn't a test:** `eval\*.py` run by hand has no guard (section 1), and neither has any real job. That is meant.
 
 ## 7. The review of PR 68 (Dec 16): what it found, and the deliberate breaks
 
@@ -174,7 +213,26 @@ before and after the breaks.
 | #14 | nothing showed a refusal under Python 3.13, which many suites run on (the guard did work there) | `both_pythons_of_the_repo_refuse_the_same` | a break: a line of testguard.py in syntax that only 3.14 knows (`except A, B:`) | passed |
 | #14 | on a disk that makes no short names (`GTA-BA~1`) that part of a check passed without a word | `what_this_pc_cant_check_is_a_skip_line` | a break: the SKIP line taken out | passed |
 | #13 | (the same scan, on the repo itself) | `without_the_switch_nothing_is_refused` | a break: the word testkit in a comment of `eval/indexeval.py` | passed |
-| #1 | ffmpeg's files named from the folder it runs in: after `file:`, `-passlogfile`, `-progress`, `-vstats_file`, `-sdp_file`; and the report of `-report` or `FFREPORT`, ffprobe's too | `every_file_that_ffmpeg_and_ffprobe_write_is_judged` | the old code: all 14 ways went through and wrote in the made-up folder | passed |
+| #1 | ffmpeg's files named from the folder it runs in: after `file:`, `-passlogfile`, `-progress`, `-vstats_file`, `-sdp_file`; and the report of `-report` or `FFREPORT`, ffprobe's too | `every_file_that_ffmpeg_and_ffprobe_write_is_judged` | the old code: all 14 were started, and the made-up folder had changed | passed |
 | #3 | `os.startfile` opens a file in whatever program Windows has for it; it was refused only with a protected path | `os_startfile_is_refused` | the old code: two files in temp were passed on to Windows (they don't exist, so nothing opened) | passed |
 | #6 | `_winapi.CreateFile` was judged by some of its rights only: not MAXIMUM_ALLOWED, WRITE_DAC, WRITE_OWNER or FILE_DELETE_CHILD, nor a call that makes or empties the file, nor delete-on-close | `a_file_opened_through_winapi_is_judged_by_all_it_could_do` | the old code: everything but GENERIC_WRITE went to Windows; the made-up library.json was deleted on close | passed |
 | #2 | `-I`, `-E` or `-S` wasn't seen after an option whose value is a word of its own at the end of a cluster (`-uW ignore -I`) or after `--check-hash-based-pycs always`; and the harmless `-uWError` was refused for the E in it | `python_s_options_are_read_as_python_reads_them` | the old code: 3 of 7 programs ran without the guard | passed |
+| #9c | (our own follow-up) guardtest's programs keep a log of their own, so a real folder in it would be seen by nobody | `a_real_folder_refused_in_a_made_up_check_is_an_error` | a break: World.run without that look | passed |
+
+After the last fix each piece of it was taken out again on its own, and guardtest.py run: 22 breaks, and each time the check
+of that finding failed (and passed with the piece back in):
+
+- **#8** `hook()` looks at the flags only.
+- **#11** a lock anywhere in the made-up folder; a lock at the top of any protected folder.
+- **#9** a refusal counts as told before its line is written; no `os.utime`; the log's lines aren't counted; the log isn't
+  compared.
+- **#12** no `testguard.start()` in `run_tests.main()`; the lock isn't looked up again.
+- **#14** `sys.argv[0]` with nothing to fall back on.
+- **#1** no `file:` address; no `-vstats_file`; no `:v` after an option; no report in the working folder; FFREPORT's `file=` not
+  read.
+- **#3** `os.startfile` isn't watched.
+- **#6** without FILE_DELETE_CHILD; without MAXIMUM_ALLOWED; any disposition; no delete-on-close.
+- **#2** no value after a cluster that ends in W or X; none after `--check-hash-based-pycs`.
+
+What the review said that wasn't so: the flags of #8 are 0, not None (above); runnertest runs no program's `main()` (#15); and
+two of the gaps it named are narrower than it said (`_winapi.CreateProcess` does raise an event, and a trailing dot is seen).

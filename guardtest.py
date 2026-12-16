@@ -844,6 +844,18 @@ print("the same log runs:", (FREE / "ok.txt").is_file(), "another was made:", os
             and all("names another log" in x for x in lines)), (got, out[:200], lines)
 
 
+@check
+def a_real_folder_refused_in_a_made_up_check_is_an_error():
+    """(review #9c) the programs of these checks have a log of their own, so a refusal about a real folder in it would be in no
+    run's log: World.run raises when it finds one, and the check fails. (Here only the line is written, nothing is tried)"""
+    with world() as w:
+        try:
+            w.run("import testguard; testguard.note('write', r'C:\\AI\\gta\\x.txt')")
+        except AssertionError as e:
+            return "a real folder" in str(e) and "refused write" in str(e), str(e)
+    return False, "it said nothing"
+
+
 DEC_15 = TRY + """
 from datetime import date
 import bank, day_scan, index, launch, scout
