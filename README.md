@@ -4,8 +4,8 @@
   play, or confirm the facts a Short may state. The pipeline finds the footage, cuts it, captions it and checks it.
 - **How:** everything runs locally on one Windows laptop: ffmpeg, a local vision model (Qwen3-VL through Ollama),
   faster-whisper and the Kokoro voice, and many plain code rules that decide what may ship.
-- **Checked:** 890 automated checks, 883 of them in the laptop's full test run (7 more check only the frozen /launch),
-  and GitHub runs 810 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
+- **Checked:** 919 automated checks, 912 of them in the laptop's full test run (7 more check only the frozen /launch),
+  and GitHub runs 839 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
 
 ## How it works
 
@@ -85,8 +85,8 @@ is weak evidence: 14 rated clips from 2 videos. Details in [eval/BASELINE.md, v8
 9,866. These are three posted Shorts, not a controlled test. The narrated Shorts that followed got 203-1,241 views,
 which is why the pipeline changed (below).
 
-**4. Tests:** 883 checks in the full run (about 12 min on the laptop; 890 with `--frozen`, which adds the suite that
-checks only the frozen /launch), 821 in the quick run, and 810 on GitHub's
+**4. Tests:** 912 checks in the full run (about 12 min on the laptop; 919 with `--frozen`, which adds the suite that
+checks only the frozen /launch), 850 in the quick run, and 839 on GitHub's
 Windows machines for every pull request. Before the ffmpeg fix below, 522 checks took 75.5 min.
 
 ## How it got here
@@ -131,6 +131,8 @@ Windows machines for every pull request. Before the ffmpeg fix below, 522 checks
     (`clip.RANGE_FIX_ARGS`), and a check renders made-up twin files with and without it to show the difference.
 - **Tests that can't pass by accident.** A check must return a real True or False (`testkit.verdict`), and the runner
   fails a suite that prints no result, runs fewer checks than listed, or isn't listed at all.
+- **Tests that can't touch my real footage or records.** `testguard.py` refuses their writes there while
+  tests run ([docs/test-guard.md](docs/test-guard.md) says how, and what it can't see).
 
 ## Honest limitations
 

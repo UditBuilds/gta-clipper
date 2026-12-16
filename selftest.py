@@ -18,13 +18,16 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
+import testguard
+
 HERE = Path(__file__).resolve().parent
-TEST_DIR = Path(r"C:\AI\gta\test")
+TEST_DIR = Path(tempfile.gettempdir()) / "gta-clipper-tests" / "selftest"     # (C:\AI\gta\test and output until Dec 16)
 VIDEO = TEST_DIR / "synthetic_test_3min.mp4"
-OUT_ROOT = Path(r"C:\AI\gta\output")
+OUT_ROOT = TEST_DIR / "output"     # only the last run's clips stay
 DURATION = 180
 EVENTS = [40.0, 90.0, 140.0]
 BURST = 1.5        # seconds of noise burst + flashing per event
@@ -66,6 +69,7 @@ def ffprobe_clip(ffprobe, path):
 
 
 def main():
+    testguard.start()                       # nothing here, nor clip.py, may write in the owner's real folders (Dec 16)
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     args = sys.argv[1:]
     regen = "--regen" in args
@@ -78,8 +82,9 @@ def main():
         print(f"  made in {time.perf_counter() - t0:.1f} s", flush=True)
 
     print("Running clip.py ...", flush=True)
+    shutil.rmtree(OUT_ROOT, ignore_errors=True)
     t0 = time.perf_counter()
-    subprocess.run([sys.executable, str(HERE / "clip.py"), str(VIDEO)] + clip_args, check=True)
+    subprocess.run([sys.executable, str(HERE / "clip.py"), str(VIDEO), "--out", str(OUT_ROOT)] + clip_args, check=True)
     wall = time.perf_counter() - t0
 
     run_dir = max((OUT_ROOT / VIDEO.stem).iterdir(), key=lambda p: p.stat().st_mtime)
@@ -118,6 +123,7 @@ def main():
                         "-i", str(run_dir / c["file"]), "-frames:v", "1", str(png)], check=True)
     print(f"Frames: {frames}")
     print(f"clip.py wall time: {wall:.1f} s; its own timing: {scores['timing_s']}")
+    ok &= testguard.clean()
     print("RESULT: " + ("PASS" if ok else "FAIL"))
     sys.exit(0 if ok else 1)
 

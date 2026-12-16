@@ -21,6 +21,10 @@ changed); then both are timed once and the faster one is used for the whole run,
 the suites' own PATH, or the installed one as it is. The suites get the choice in fastff.CHECKED, so the programs they
 start don't time it again. Nothing else on the PC changes.
 
+The test guard (testguard.py, Dec 16) is on for the whole run: no suite, and no program a suite starts, can change anything
+in the owner's real folders (C:\\AI\\gta, C:\\AI\\gta-backups, backup.py's destination). What it refused is in
+test-guard.log beside the suites' logs, and one line there fails the run.
+
 A suite can always be run on its own, and then runs every check:  .\\.venv-tts\\Scripts\\python.exe editortest.py
 """
 import argparse
@@ -37,6 +41,7 @@ from types import SimpleNamespace
 
 import fastff
 import heavy
+import testguard
 import testkit
 
 HERE = Path(__file__).resolve().parent
@@ -69,6 +74,7 @@ SUITES = [
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 11),
     suite("backuptest", ".venv", 8),
+    suite("guardtest", ".venv", 29),                         # testguard.py (Dec 16)
     suite("cutpacktest", ".venv-tts", 17),                   # cut_pack.py (Dec 15)
     suite("scouttest", ".venv-tts", 19),                     # day_scan.py scout (Dec 16)
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings
@@ -113,6 +119,8 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 13                  # + of Dec 15 c (the review of PR 64's 12 findings)
     MINIMUM[_tier] += 24                 # + of Dec 16 (the scout: scouttest 19; bank.py build --only and --marked-only:
                                          # banktest 5)
+    MINIMUM[_tier] += 13                 # + of Dec 16 b (the test guard: guardtest)
+    MINIMUM[_tier] += 16                 # + of Dec 16 c (the review of PR 68: guardtest)
 
 
 def chosen(tier, only=None, frozen=False):
@@ -259,6 +267,7 @@ def main():
     if args.tier == "ci":
         os.environ.setdefault("GTA_HEAVY_LOCK", str(Path(tempfile.gettempdir()) / "gta_heavy_job.json"))
         heavy.LOCK = Path(os.environ["GTA_HEAVY_LOCK"])
+    testguard.start()                                    # for the whole run; not left to testkit's import, and after --ci's lock
     heavy.main_guard(f"run_tests.py --{args.tier}")      # one heavy job at a time; the suites inherit it
     LOGS.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, GTA_TEST_TIER=args.tier, PYTHONIOENCODING="utf-8")
@@ -281,6 +290,10 @@ def main():
             print(f"    {line}", flush=True)
     total_s = time.perf_counter() - t0
     n, bad = sum(r.passed for r in results), failures(args.tier, results, bool(args.only), args.frozen)
+    if testguard.clean():                                # (it says each refusal, whatever the suite did with it)
+        print(f"Test guard: nothing was refused ({testguard.State.log})")
+    else:
+        bad.append("the test guard")
     print(f"TOTAL: {n} checks passed in {len(results)} suites, {total_s / 60:.1f} min ({total_s:.0f} s)"
           + (f"; FAILED: {', '.join(bad)}" if bad else ""))
     if not args.only and args.tier != "ci" and not bad and not args.installed_ffmpeg and not args.frozen:

@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 import clip
+import testguard
 
 DEFAULT_VIDEOS = {"test1": Path(r"C:\AI\gta\input\test1.webm"), "test2": Path(r"C:\AI\gta\input\test2.webm")}
 CHECKS = [  # video, time (s), what is on screen, expected detector output
@@ -50,6 +51,7 @@ EXTRA = [
 
 
 def main():
+    testguard.start()                       # it only reads the recordings; the test guard holds it to that (Dec 16)
     ap = argparse.ArgumentParser(description="Known-frame checks of clip.py's HUD detectors on test1/test2.")
     ap.add_argument("videos", nargs="*", type=Path, help="test1.webm and test2.webm (default C:\\AI\\gta\\input)")
     ap.add_argument("--profile", default=clip.DEFAULT_PROFILE, help=f"HUD profile (default {clip.DEFAULT_PROFILE})")
@@ -93,6 +95,7 @@ def main():
             print(f"  {'PASS' if good else 'FAIL'} {name} {what}: {shown}  (star score {score:.3f}, "
                   f"threshold {prof.star_min_score}; phone face {m['face_max']:.0f}, battery {m['battery_mean']:.0f}, "
                   f"panel {m['panel_min']:.0f}-{m['panel_max']:.0f}, tint {m['panel_tint']})")
+    ok &= testguard.clean()
     print("RESULT: " + ("PASS" if ok else "FAIL"))
     sys.exit(0 if ok else 1)
 

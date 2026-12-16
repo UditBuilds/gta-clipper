@@ -58,6 +58,15 @@ on real data only when the owner says so. Never change, move or delete a recordi
 
 - **During a session:** after each change run only the suites you touched (`--only ...`) plus `--quick`. Run `--full`
   **once, at the end**, before saying "safe to merge". Never run two test runs (or any heavy job) at once.
+- **The test guard** (testguard.py, docs/test-guard.md): no test, and no program a test starts, can change anything under
+  `C:\AI\gta`, `C:\AI\gta-backups` or backup.py's destination; reading works. Point a check that is refused at a temp folder.
+- Its log is `%TEMP%\gta-clipper-tests\test-guard.log` (a suite on its own: `test-guard-<suite>.log`); a new line fails the run.
+- Its one exception is heavy.py's lock (`C:\AI\gta\_heavy_job.json` and `.stale`; guardtest's made-up folder, in temp, has its
+  own at its top). Never add another.
+- **Known gaps** (docs/test-guard.md, section 6): it stops accidents, not everything. It can't judge sqlite3 URIs; a relative path, a
+  variable or a script in a cmd, PowerShell or robocopy command line; streams on the folder itself, `\\.\` and Volume paths, odd
+  trailing dots; a sitecustomize.py found before ours; `_winapi.CreateProcess`; every form of ffmpeg's tee and of the files its
+  filters write. Don't use these on real paths in a test.
 - **Frozen suites:** a suite that tests only /launch is marked `frozen` in run_tests.py's SUITES (today: storytest). The
   local `--quick` and `--full` leave it out and say so; `--frozen` adds it back, `--only storytest` runs it, and GitHub's
   `--ci` always runs it. A suite that also checks code the live path runs is not frozen (launchtest, editortest,
