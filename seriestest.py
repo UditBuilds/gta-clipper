@@ -538,7 +538,7 @@ def captions_pause_over_a_game_audio_shot_but_for_its_own():
                                     [shot(6), heard(16, 1.0)], [shot(2)], [shot(4)]), game_world(tmp))
     slots, audio, rate, words = timeline(script)
     spans = explainer.game_spans(slots)
-    hidden = explainer.card_spans(slots, "word") + [(a, b) for a, b, _ in spans]
+    hidden = explainer.caption_gaps(slots, "word")
     for w in words:
         w.update(pause=False, colour=None, tag=None)
     total = len(audio) / rate
@@ -664,8 +664,8 @@ def a_real_render_lets_the_game_speak():
     """a real render (Kokoro, ffmpeg) with 3 s of game audio after line 1 and a caption of its own: in the finished file the
     recording's tone is loud for those 3 s and gone from the rest, no word is timed inside them, the caption is on screen then
     and the spoken ones are not, log.json says which seconds and what the music did, and the file is as long as the voice"""
-    script = game_script([shot(1), shot(3), heard(5, 3.0, caption="*SAY IT*", game_music="cut")], [shot(6)], [shot(2)], [shot(13)],
-                         music="m.wav", speed=1.2)
+    script = game_script([shot(1), shot(3), heard(5, 3.0, caption="*SAY IT*")], [shot(6)], [shot(2)], [shot(13)],
+                         music="m.wav", speed=1.2, game_music="cut", game_shot_volume=0.5)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         root = game_world(tmp)
@@ -691,7 +691,8 @@ def a_real_render_lets_the_game_speak():
     tone = [round(tone_db(cut(x, y), TONE_HZ), 1) for x, y in ((a + 0.2, b - 0.2), (0.1, a - 0.2), (b + 0.2, len(sound) / 48000 - 0.2))]
     music = [round(tone_db(cut(x, y), 3000), 1) for x, y in ((a + 0.2, b - 0.2), (0.6, a - 0.2))]
     inside = [w for w in log["word_times"] if w["start_s"] < b - 0.04 and a + 0.04 < w["end_s"]]
-    return (piece["seconds"] == 3.0 and tone[0] > max(tone[1:]) + 25 and music[0] < music[1] - 15 and not inside
+    return (piece["seconds"] == 3.0 and tone[0] > max(tone[1:]) + 25
+            and abs(piece["lufs"] + piece["gain_db"] - explainer.GAME_SHOT_LUFS + 6.02) < 0.1 and music[0] < music[1] - 15 and not inside
             and seen[1] > 0.02 and seen[2] > 0.02 and seen[0] < 0.005 and seen[3] < 0.005
             and log["game_shots"]["music"] == ["cut"] and log["game_shots"]["seconds"] == 3.0
             and [v.get("audio") for v in log["visuals"]].count("game") == 1

@@ -1,0 +1,120 @@
+{
+  "topic": "PROOF, not for posting (Dec 16): how GTA 6's locals react to a crash, in their own voices (the owner's _20261211153839)",
+  "topic_score": {
+    "score": 3,
+    "why": "a funny reaction any player can get"
+  },
+  "title": "GTA 6 Locals Have a LOT to Say About This",
+  "description": "A crash on the beach road in GTA 6, and what the locals shout after it. All my own PS5 gameplay.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "voice": "am_puck",
+  "speed": 1.0,
+  "lines": [
+    {
+      "say": "What would you shout at the driver who did this to your street?",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:01.0",
+          "focus": 0.5
+        }
+      ]
+    },
+    {
+      "say": "Keep your eyes on the red van in the middle of the road.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:06.0",
+          "focus": 0.5,
+          "seconds": 1.4
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:19.0",
+          "focus": 0.45,
+          "payoff": true
+        }
+      ]
+    },
+    {
+      "say": "Now turn your sound up, and read what the people on the pavement think.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:04.0",
+          "focus": 0.5,
+          "seconds": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:20.6",
+          "focus": 0.5
+        },
+        {
+          "beat": "card",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:21.9",
+          "card_aspect": "16:9",
+          "seconds": 2.3,
+          "audio": "game",
+          "caption": "*Irresponsible!*"
+        },
+        {
+          "beat": "card",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:24.2",
+          "card_aspect": "4:5",
+          "seconds": 2.2,
+          "audio": "game",
+          "follows": true,
+          "focus": 0.5
+        }
+      ]
+    },
+    {
+      "say": "Be honest. Was that fair, or would you have said something worse?",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:08.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:10.0",
+          "focus": 0.5
+        }
+      ]
+    },
+    {
+      "say": "{closing_line}",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211153839.webm",
+          "at": "0:02.6",
+          "focus": 0.5
+        }
+      ]
+    }
+  ]
+}

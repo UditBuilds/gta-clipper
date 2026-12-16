@@ -1,0 +1,135 @@
+{
+  "topic": "PROOF, not for posting (Dec 16): Part 1's ATM-on-the-winch test on its own, cut from seconds of _20261206144345 that Part 1 didn't show",
+  "topic_score": {
+    "score": 4,
+    "why": "a quick thing any player can try, start to result"
+  },
+  "title": "Can You STEAL an ATM With a Winch in GTA 6",
+  "description": "I hooked my tow winch to an ATM in GTA 6 and drove off with it. All my own PS5 gameplay.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "tests",
+  "voice": "am_puck",
+  "speed": 1.0,
+  "lines": [
+    {
+      "say": "Hook your winch to an ATM in GTA 6, and it rips straight out of the wall.",
+      "facts": [
+        "own-atm-winch-cash-boxes"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:16.6",
+          "focus": 0.45
+        }
+      ]
+    },
+    {
+      "say": "Listen to the truck pull.",
+      "facts": [
+        "own-atm-winch-cash-boxes"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:22.0",
+          "focus": 0.45
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:23.4",
+          "focus": 0.5,
+          "seconds": 2.0,
+          "audio": "game",
+          "follows": true
+        }
+      ]
+    },
+    {
+      "say": "Then I dragged the whole machine down the road behind me, until I crashed it into the back of a truck.",
+      "facts": [
+        "own-atm-winch-cash-boxes"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:27.6",
+          "focus": 0.62,
+          "payoff": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:41.4",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:45.0",
+          "focus": 0.6
+        },
+        {
+          "beat": "card",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:49.15",
+          "card_aspect": "16:9",
+          "seconds": 1.1
+        }
+      ]
+    },
+    {
+      "say": "The cash boxes spill all over the road, and I grabbed over seven thousand dollars before two cars ran me over.",
+      "facts": [
+        "own-atm-winch-cash-boxes"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:52.6",
+          "focus": 0.6
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:57.6",
+          "focus": 0.48
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "1:04.2",
+          "focus": 0.45
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "1:06.4",
+          "focus": 0.42
+        }
+      ]
+    },
+    {
+      "say": "{closing_line}",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261206144345.webm",
+          "at": "0:36.0",
+          "focus": 0.5
+        }
+      ]
+    }
+  ]
+}

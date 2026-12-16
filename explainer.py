@@ -2575,6 +2575,11 @@ def card_spans(slots, caption_style="word"):
             if s["visual"]["kind"] == "card" or (caption_style in ("phrase", "v4") and s["visual"]["kind"] == "compare")]
 
 
+def caption_gaps(slots, caption_style="word"):
+    """When no spoken caption shows, in seconds: over text cards (card_spans), and over game-audio shots (Dec 16)."""
+    return card_spans(slots, caption_style) + [(a, b) for a, b, _ in game_spans(slots)]
+
+
 def game_caption_events(slots):
     """The captions game-audio shots bring themselves ("caption"), up for the whole shot where the spoken ones would be.
     Two such shots in a row with the same words keep them up across the cut, without popping in again."""
@@ -3705,7 +3710,7 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         warnings += slot_warnings(slots, script["lines"], last_line)
         warnings += runtime_warnings(voice_s)
 
-        hidden = card_spans(slots, script["caption_style"]) + [(a, b) for a, b, _ in game_shots]
+        hidden = caption_gaps(slots, script["caption_style"])
         if script["caption_style"] == "v4":
             import assemble                          # here, not at the top: assemble imports explainer
             captions = assemble.caption_events(words, total_s, keys=assemble.cutplan.words_of(script["open_card"] or ""),
