@@ -19,18 +19,19 @@ import os
 import re
 import sys
 import threading
+import time
 
 ON = "GTA_TEST_GUARD"              # the log file; the guard is on when this is set
 ROOTS = "GTA_TEST_GUARD_ROOTS"     # more protected folders (backup.py's destination; guardtest's made-up one)
 WHERE = "GTA_TEST_GUARD_WHERE"     # the check that runs now, for the log's lines
 OFF = "GTA_TEST_GUARD_OFF"         # "guardtest": a Python program may start without the guard (only guardtest.py's check
                                    # that nothing is refused without it; another file that names this fails guardtest)
-LOG_ONLY = "GTA_TEST_GUARD_LOG_ONLY"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.join(HERE, "testguard_site")
 PROTECTED = (r"C:\AI\gta", r"C:\AI\gta-backups")
 LOCK = r"C:\AI\gta\_heavy_job.json"          # heavy.LOCK (guardtest checks that they are the same)
 LOCK_NAME = "_heavy_job.json"
+OLD_LOG_S = 24 * 3600              # a log nobody wrote to for this long is begun again
 
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC | getattr(os, "O_TEMPORARY", 0)
 WRITE_ACCESS = 0x40000000 | 0x10000000 | 0x00010000 | 0x2 | 0x4 | 0x10 | 0x100     # GENERIC_WRITE, GENERIC_ALL, DELETE,
@@ -61,7 +62,6 @@ FILTER_FILE = re.compile(r"(?:^|[:=,;\]])(?:file|result|stats_file|log_path|dest
 class State:
     """This process's guard."""
     log = None                     # the log file once it is on
-    refuse = True
     roots = ()                     # (as given, the spellings of it that paths are compared with)
     locks = ()
     mark = 0                       # the log's lines before this process began
@@ -291,18 +291,18 @@ def hook(event, args, watched=WATCHED, flags=WRITE_FLAGS):
             note(*bad)
     finally:
         _busy.on = False
-    if bad and State.refuse:
+    if bad:
         raise PermissionError(f"test guard: refused {bad[0]} {bad[1]}")
 
 
 def note(what, path):
     """A line in the log for a refusal, once for each check, operation and path."""
-    key = (os.environ.get(WHERE, "before the first check"), what, path)
+    key = (os.environ.get(WHERE, "outside the checks"), what, path)
     if key in State.told:
         return
     State.told.add(key)
     program_ = os.path.basename((getattr(sys, "argv", None) or ["?"])[0]) or "?"
-    line = f"{key[0]} | {program_} ({os.getpid()}) | {'refused' if State.refuse else 'saw'} {what} {path}"
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} | {key[0]} | {program_} ({os.getpid()}) | refused {what} {path}"
     fd = os.open(State.log, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0))
     try:
         os.write(fd, (" ".join(line.split()) + "\n").encode("utf-8", "replace"))
@@ -326,23 +326,27 @@ def default_log():
 
 def start(log=None):
     """Switch the guard on, in this process and for every program it starts; returns the log. With GTA_TEST_GUARD set already
-    (a run is on), that run's log and folders are used. Else the log is made new, and backup.py's destination (looked up
-    once, here) joins the protected folders. Again in the same process: nothing more happens."""
+    (a run is on), that run's log and folders are used. Else backup.py's destination (looked up once, here) joins the
+    protected folders, and the log is this program's own; it is added to, never emptied: another run may be using it, and
+    each run reads only the lines after its start. Again in the same process: nothing more happens."""
     if State.log:
         return State.log
     if not os.environ.get(ON):
         import backup
         log = os.path.abspath(log or default_log())
         os.makedirs(os.path.dirname(log), exist_ok=True)
-        open(log, "w").close()
+        if os.path.isfile(log) and time.time() - os.path.getmtime(log) > OLD_LOG_S:
+            os.remove(log)
         os.environ[ROOTS] = os.pathsep.join([*extra_roots(os.environ), str(backup.destination()[0])])
         os.environ["PYTHONPATH"] = os.pathsep.join([SITE, *filter(None, [os.environ.get("PYTHONPATH")])])
         os.environ[ON] = log
     roots = [*PROTECTED, *extra_roots(os.environ)]
     State.roots = tuple((r, tuple(dict.fromkeys(spellings(r)))) for r in dict.fromkeys(roots))
     lock = os.environ.get("GTA_HEAVY_LOCK") or LOCK              # as heavy.py reads it
-    State.locks = tuple(s + end for s in spellings(lock) for end in ("", ".stale")) if plain(lock).endswith(LOCK_NAME) else ()
-    State.refuse = not os.environ.get(LOG_ONLY)
+    State.locks = (tuple(s + end for s in spellings(lock) for end in ("", ".stale"))
+                   if os.path.basename(plain(lock)) == LOCK_NAME else ())
+    os.environ.pop(OFF, None)                                  # (never handed on to what this process starts)
+    open(os.environ[ON], "a").close()                          # a refusal that can't be noted could be missed: stop here
     State.log = os.environ[ON]
     State.mark = len(lines())
     sys.addaudithook(hook)
@@ -367,11 +371,14 @@ def at(check):
 
 
 def clean(say=print):
-    """Whether nothing was refused since this process began; if something was, its lines are said. A suite's last word."""
+    """Whether nothing was refused since this process began; if something was, its lines are said. A suite's last word. A
+    guard that isn't on, or whose log is gone, is never clean."""
+    if not State.log or not os.path.isfile(State.log):
+        say(f"TEST GUARD: {'its log is gone: ' + State.log if State.log else 'it was never switched on'}")
+        return False
     new = lines()[State.mark:]
     if new:
-        say(f"TEST GUARD: {len(new)} change(s) to the owner's real folders {'refused' if State.refuse else 'seen'} "
-            f"(log: {State.log}):")
+        say(f"TEST GUARD: {len(new)} change(s) to the owner's real folders refused (log: {State.log}):")
         for line in new:
             say("  " + line)
-    return not new or not State.refuse
+    return not new

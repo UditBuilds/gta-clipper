@@ -74,6 +74,7 @@ SUITES = [
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 11),
     suite("backuptest", ".venv", 8),
+    suite("guardtest", ".venv", 13),                         # testguard.py (Dec 16)
     suite("cutpacktest", ".venv-tts", 17),                   # cut_pack.py (Dec 15)
     suite("scouttest", ".venv-tts", 19),                     # day_scan.py scout (Dec 16)
     suite("hudtest", ".venv", 9, ("quick", "full")),         # the owner's recordings
@@ -118,6 +119,7 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 13                  # + of Dec 15 c (the review of PR 64's 12 findings)
     MINIMUM[_tier] += 24                 # + of Dec 16 (the scout: scouttest 19; bank.py build --only and --marked-only:
                                          # banktest 5)
+    MINIMUM[_tier] += 13                 # + of Dec 16 b (the test guard: guardtest)
 
 
 def chosen(tier, only=None, frozen=False):
@@ -287,7 +289,7 @@ def main():
     total_s = time.perf_counter() - t0
     n, bad = sum(r.passed for r in results), failures(args.tier, results, bool(args.only), args.frozen)
     if testguard.clean():                                # (it says each refusal, whatever the suite did with it)
-        print(f"Test guard: {len(testguard.lines())} line(s) in {testguard.State.log}")
+        print(f"Test guard: nothing was refused ({testguard.State.log})")
     else:
         bad.append("the test guard")
     print(f"TOTAL: {n} checks passed in {len(results)} suites, {total_s / 60:.1f} min ({total_s:.0f} s)"

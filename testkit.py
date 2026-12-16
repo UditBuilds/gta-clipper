@@ -133,8 +133,8 @@ def run(checks, limit=900):
         finally:
             testguard.at(was)
         refused = testguard.lines()[before:]
-        if refused and testguard.State.refuse:
-            good, why = False, f"  (TEST GUARD: {refused[0].split(' | ', 1)[-1]}; {len(refused)} in all)" + why
+        if refused:
+            good, why = False, f"  (TEST GUARD: {refused[0].split(' | ', 2)[-1]}; {len(refused)} in all)" + why
         ok &= good
         print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{why[:limit]}",
               flush=True)

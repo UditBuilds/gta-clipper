@@ -1,0 +1,498 @@
+"""Checks for the test guard (testguard.py, docs/test-guard.md): while tests run, nothing changes the owner's real folders.
+
+Every refusal here is about a made-up C:\\AI\\gta in a temp folder, protected through GTA_TEST_GUARD_ROOTS in the programs these
+checks start, each with a log of its own. Nothing here tries to write in a real folder, so a guard that is broken fails
+these checks and still touches nothing. ffmpeg is needed, nothing else.
+
+  .venv\\Scripts\\python.exe guardtest.py
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+
+import testguard
+import testkit
+
+HERE = Path(__file__).resolve().parent
+CHECKS = []
+WINDOWS = os.name == "nt"
+STARTS_IT = {"testkit.py", "run_tests.py", "hudtest.py", "selftest.py", "guardtest.py", "testguard.py"}   # no program does
+
+
+def check(fn):
+    CHECKS.append(fn)
+    return fn
+
+
+class World:
+    """A made-up C:\\AI\\gta (gta, protected) and a folder beside it (free), and programs run with the guard on."""
+
+    def __init__(self, tmp):
+        self.tmp = Path(tmp)
+        self.gta, self.free, self.log = self.tmp / "gta", self.tmp / "free", self.tmp / "guard.log"
+        for folder in (self.gta / "library" / "REC", self.gta / "bank", self.gta / "a long folder name", self.free):
+            folder.mkdir(parents=True)
+        (self.gta / "library" / "library.json").write_text('{"version": 1, "videos": {}}', encoding="utf-8")
+        for name in ("index.json", "hud.json"):
+            (self.gta / "library" / "REC" / name).write_text('{"old": 1}', encoding="utf-8")
+        (self.gta / "bank" / "content_bank.json").write_text('{"moments": []}', encoding="utf-8")
+        (self.free / "source.txt").write_text("source", encoding="utf-8")
+        self.before = self.files()
+
+    def files(self):
+        """Every file and folder of gta: its bytes and its time."""
+        return {str(p.relative_to(self.gta)): (p.read_bytes() if p.is_file() else None, p.stat().st_mtime_ns)
+                for p in [self.gta, *self.gta.rglob("*")]}
+
+    def env(self, **more):
+        roots = os.pathsep.join([*testguard.extra_roots(os.environ), str(self.gta)])
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "GTA_HEAVY_LOCK": str(self.gta / "_heavy_job.json"),
+               testguard.ON: str(self.log), testguard.ROOTS: roots, testguard.WHERE: "made up", **more}
+        return {k: v for k, v in env.items() if v is not None}
+
+    def run(self, code, env=None):
+        """A Python program, with GTA and FREE for the two folders: (its exit code, what it said, its errors)."""
+        head = (f"import sys; sys.path.insert(0, {str(HERE)!r})\nfrom pathlib import Path\n"
+                f"GTA, FREE = Path({str(self.gta)!r}), Path({str(self.free)!r})\n")
+        done = subprocess.run([sys.executable, "-c", head + code], cwd=self.free, env=env or self.env(), capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+        return done.returncode, done.stdout.strip(), done.stderr.strip()
+
+    def refused(self):
+        return self.log.read_text(encoding="utf-8").splitlines() if self.log.is_file() else []
+
+
+@contextmanager
+def world():
+    with tempfile.TemporaryDirectory(prefix="guardtest_") as tmp:
+        yield World(tmp)
+
+
+# A program that tries each operation and says which went through. tried(name, fn): fn must be refused; its line in the log
+# has its name.
+TRY = """
+import json, os, shutil, sqlite3, subprocess, tempfile
+through, other, names = [], [], []
+def tried(name, fn):
+    os.environ["GTA_TEST_GUARD_WHERE"] = name
+    names.append(name)
+    try:
+        fn()
+        through.append(name)
+    except PermissionError as e:
+        if not str(e).startswith("test guard: refused "):
+            other.append(f"{name}: {e}")
+    except Exception as e:
+        other.append(f"{name}: {type(e).__name__}: {e}")
+OLD, NEW, SOURCE = GTA / "library" / "library.json", GTA / "new.txt", FREE / "source.txt"
+"""
+SAY = "\nprint(json.dumps({'through': through, 'other': other, 'tried': names}))\n"
+
+
+def nothing_went_through(out):
+    got = json.loads(out.splitlines()[-1])
+    return not got["through"] and not got["other"], got
+
+
+def names_in(lines):
+    """Who the log's lines are about, each once."""
+    return list(dict.fromkeys(x.split(" | ")[1] for x in lines))
+
+
+@check
+def a_write_under_a_protected_folder_is_refused():
+    """(a) in one process, 32 ways to change a file or a folder there: open to write, append, create or update, os.open,
+    touch, write_text, shutil's copies (copy2 too, which Windows Python reports only as CopyFile2), moves and renames in
+    and out, of a folder that holds it as well, delete, mkdir, truncate, times, chmod, links, temp files and sqlite. Each
+    raises PermissionError("test guard: refused ..."), not a byte or a time changes, and the log has the lines"""
+    with world() as w:
+        code, out, err = w.run(TRY + """
+for mode in ("w", "a", "r+", "x", "wb"):
+    tried("open " + mode, lambda: open(OLD if mode != "x" else NEW, mode))
+tried("os.open", lambda: os.open(NEW, os.O_CREAT | os.O_WRONLY))
+tried("touch", lambda: OLD.touch())
+tried("write_text", lambda: NEW.write_text("x"))
+tried("copy2", lambda: shutil.copy2(SOURCE, NEW))
+tried("copy", lambda: shutil.copy(SOURCE, NEW))
+tried("copyfile", lambda: shutil.copyfile(SOURCE, NEW))
+tried("copytree", lambda: shutil.copytree(FREE, GTA / "tree"))
+tried("move in", lambda: shutil.move(SOURCE, NEW))
+tried("move out", lambda: shutil.move(OLD, FREE / "out.txt"))
+tried("os.replace in", lambda: os.replace(SOURCE, OLD))
+tried("os.replace out", lambda: os.replace(OLD, FREE / "out.txt"))
+tried("rename of the folder that holds it", lambda: os.rename(GTA.parent, str(GTA.parent) + "_moved"))
+tried("unlink", lambda: OLD.unlink())
+tried("rmdir", lambda: (GTA / "a long folder name").rmdir())
+tried("rmtree", lambda: shutil.rmtree(GTA / "library"))
+tried("rmtree of the folder that holds it", lambda: shutil.rmtree(GTA.parent))
+tried("mkdir", lambda: (GTA / "new").mkdir())
+tried("makedirs", lambda: os.makedirs(GTA / "a" / "b"))
+tried("truncate", lambda: os.truncate(OLD, 0))
+tried("utime", lambda: os.utime(OLD, (1, 1)))
+tried("chmod", lambda: os.chmod(OLD, 0o444))
+tried("a hard link in", lambda: os.link(SOURCE, NEW))
+tried("a hard link to it", lambda: os.link(OLD, FREE / "hard.txt"))
+tried("a symlink", lambda: os.symlink(SOURCE, NEW))
+tried("a named temp file", lambda: tempfile.NamedTemporaryFile(dir=GTA))
+tried("a temp folder", lambda: tempfile.TemporaryDirectory(dir=GTA))
+tried("sqlite", lambda: sqlite3.connect(GTA / "new.db"))
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        lines = w.refused()
+        same = w.files() == w.before
+    return (good and same and len(got["tried"]) == 32 and names_in(lines) == got["tried"]
+            and all(re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \| [^|]+ \| \S+ \(\d+\) \| refused \S", x) for x in lines)), (
+        got, same, len(lines), lines[:2])
+
+
+@check
+def however_the_path_is_written():
+    """another letter case, the other slashes, "..", a relative path and, on Windows, \\\\?\\ in front, a short name
+    (ALONGF~1) and a junction that leads there are all the same folder; C:\\AI\\gta-clipper is not C:\\AI\\gta"""
+    with world() as w:
+        code, out, err = w.run(TRY + """
+ways = {"plain": str(OLD), "dots": str(FREE / ".." / "gta" / "library" / "library.json"),
+        "relative": os.path.join("..", "gta", "library", "library.json")}
+if os.name == "nt":
+    ways |= {"upper case": str(OLD).upper(), "slashes": str(OLD).replace(chr(92), "/"), "long": chr(92) * 2 + "?" + chr(92) + str(OLD)}
+    import _winapi, ctypes
+    _winapi.CreateJunction(str(GTA), str(FREE / "junction"))
+    ways["junction"] = str(FREE / "junction" / "library" / "library.json")
+    short = ctypes.create_unicode_buffer(400)
+    if ctypes.windll.kernel32.GetShortPathNameW(str(GTA / "a long folder name"), short, 400) and "~" in short.value:
+        ways["short name"] = os.path.join(short.value, "new.txt")
+for name, path in ways.items():
+    tried("write, " + name, lambda: open(path, "w"))
+    tried("delete, " + name, lambda: os.remove(path))
+if os.name == "nt":
+    os.rmdir(FREE / "junction")          # the link itself is not in there
+print(sorted(ways))
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        same = w.files() == w.before
+    near = [testguard.protected(p) for p in (r"C:\AI\gta-clipper\x.txt", r"C:\AI\gtab", r"C:\AI\tools\x", str(HERE / "x"))]
+    real = [testguard.protected(p) for p in (r"C:\AI\gta\x", r"c:/ai/GTA/shorts/../bank/x.json", r"C:\AI\gta", "\\\\?\\C:\\AI\\gta\\x",
+                                             r"C:\AI\gta-backups\x")]
+    return good and same and near == [None] * 4 and all(real), (got, out[:200], near, real)
+
+
+@check
+def a_program_a_test_starts_has_the_guard_too():
+    """(b) a Python program started by a program, which imports nothing of ours (as clip.py doesn't name fastff), is refused
+    the same write; one that would start without the guard (its environment cut down, the folder missing from PYTHONPATH,
+    a protected folder missing, -I, -E, -S) isn't started at all"""
+    with world() as w:
+        (w.free / "plain.py").write_text("import sys\nopen(sys.argv[1], 'w').write('x')\nprint('it wrote')\n", encoding="utf-8")
+        code, out, err = w.run(TRY + """
+import sys
+done = subprocess.run([sys.executable, "plain.py", str(NEW)], capture_output=True, text=True)
+print(json.dumps([done.returncode, done.stdout, done.stderr[-200:]]))
+def start(*flags, **env):
+    cut = {k: v for k, v in dict(os.environ, **env).items() if v is not None}
+    subprocess.run([sys.executable, *flags, "plain.py", str(FREE / "ok.txt")], env=cut, check=True, capture_output=True)
+start()
+print("a guarded one runs:", (FREE / "ok.txt").is_file())
+tried("no environment", lambda: subprocess.run([sys.executable, "plain.py", str(NEW)], env={"PATH": os.environ["PATH"]}))
+tried("no GTA_TEST_GUARD", lambda: start(GTA_TEST_GUARD=None))
+tried("no PYTHONPATH", lambda: start(PYTHONPATH=""))
+tried("fewer folders", lambda: start(GTA_TEST_GUARD_ROOTS=""))
+for flags in (["-I"], ["-E"], ["-S"], ["-u", "-Es"], ["-X", "utf8", "-I"]):
+    tried(" ".join(flags), lambda: start(*flags))
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        first = json.loads(out.splitlines()[0]) if code == 0 else [0, "", ""]
+        same = w.files() == w.before
+        by = [x for x in w.refused() if "| plain.py (" in x]
+    return (good and same and first[0] == 1 and "it wrote" not in first[1] and "test guard: refused write" in first[2]
+            and "a guarded one runs: True" in out and len(by) == 1), (got, first, by)
+
+
+@check
+def an_ffmpeg_output_there_is_refused():
+    """(c) ffmpeg isn't started when its last word is under a protected folder, nor when a second output, a file: address, a
+    tee, -progress or a filter's own file (metadata=print:file=, vidstab's result=) is, nor when it runs in one (index.py
+    gives it an output with no folder); reading from there and writing to temp both work"""
+    with world() as w:
+        code, out, err = w.run(TRY + """
+picture = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=64x64:r=5:d=0.4"]
+def ffmpeg(*words, **k):
+    return subprocess.run([*picture, *map(str, words)], capture_output=True, check=True, **k)
+slashes = str(GTA / "x.txt").replace(chr(92), "/")
+escaped = slashes.replace(":", chr(92) + ":")
+tried("the last word", lambda: ffmpeg(GTA / "x.mp4"))
+tried("a second output", lambda: ffmpeg(GTA / "x.mp4", "-f", "null", "-"))
+tried("file:", lambda: ffmpeg("file:" + slashes))
+tried("tee", lambda: ffmpeg("-map", "0:v", "-f", "tee", f"[f=mp4]{slashes}|[f=null]-"))
+tried("-progress", lambda: ffmpeg("-progress", GTA / "x.txt", "-f", "null", "-"))
+tried("metadata's file", lambda: ffmpeg("-vf", f"metadata=print:file='{escaped}'", "-f", "null", "-"))
+tried("vidstab's file", lambda: ffmpeg("-vf", f"vidstabdetect=shakiness=5:result={escaped}", "-f", "null", "-"))
+tried("relative, from a folder beside it", lambda: ffmpeg(os.path.join("..", "gta", "x.mp4"), cwd=FREE))
+tried("run in there", lambda: ffmpeg("k%06d.jpg", cwd=GTA / "library" / "REC"))
+ffmpeg(FREE / "made.mp4")
+shutil.copy(FREE / "made.mp4", FREE / "again.mp4")
+print("temp works:", (FREE / "made.mp4").stat().st_size > 0)
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        same = w.files() == w.before
+        shutil.copy(w.free / "made.mp4", w.gta / "made.mp4") if code == 0 else None
+        read = w.run("""
+import subprocess
+print(len(subprocess.run(["ffmpeg", "-v", "error", "-i", str(GTA / "made.mp4"), "-f", "rawvideo", "-"], capture_output=True,
+                         check=True).stdout), subprocess.run(["ffprobe", "-v", "error", str(GTA / "made.mp4")]).returncode)""")
+    return good and same and "temp works: True" in out and read[:2] == (0, f"{64 * 64 * 3 // 2 * 2} 0"), (got, read)
+
+
+@check
+def a_program_that_cant_be_watched_isnt_given_a_protected_path():
+    """any other program (cmd, PowerShell, robocopy) with a protected folder anywhere in its command line, or run in one, isn't
+    started, through subprocess or os.system; without one it is"""
+    with world() as w:
+        code, out, err = w.run(TRY + """
+tried("a shell", lambda: subprocess.run(f'echo x > "{NEW}"', shell=True))
+tried("os.system", lambda: os.system(f'echo x > "{NEW}"'))
+tried("a list", lambda: subprocess.run(["robocopy", str(FREE), str(GTA)]))
+tried("run in there", lambda: subprocess.run("echo x > new.txt", shell=True, cwd=GTA))
+print("a harmless one runs:", subprocess.run("echo hi", shell=True, capture_output=True).returncode == 0)
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        same = w.files() == w.before
+    return good and same and "a harmless one runs: True" in out, (got, out[:200])
+
+
+SUITE = """
+import sys
+sys.path.insert(0, {here!r})
+import testkit
+
+def it_catches_the_error():
+    "a check that tries to write where it may not, catches the error and says all is well"
+    try:
+        open({target!r}, "w").close()
+    except OSError:
+        pass
+    return True
+
+sys.exit(0 if testkit.run([it_catches_the_error]) else 1)
+"""
+RUNNER = """
+import run_tests
+run_tests.HERE, run_tests.LOGS, run_tests.VENVS = FREE, FREE / "logs", {".venv": Path(sys.executable)}
+run_tests.SUITES, run_tests.unlisted = [run_tests.suite("faketest", ".venv", 1)], lambda: []
+sys.argv = ["run_tests.py", "--ci", "--only", "faketest"]
+run_tests.main()
+"""
+
+
+@check
+def a_refusal_the_code_catches_still_fails_the_run():
+    """(d) run_tests.py on a made-up suite that swallows the error: the run fails and prints the refusal, when the suite's check
+    returns True (testkit fails that check) and when the suite is a bare script that says RESULT: PASS (the runner reads the
+    log itself); the same suite that writes to temp passes"""
+    with world() as w:
+        bare = "try:\n    open({!r}, 'w').close()\nexcept OSError:\n    pass\nprint('  PASS one: fine')\nprint('RESULT: PASS')\n"
+        got = {}
+        for name, text in {"a check": SUITE.format(here=str(HERE), target=str(w.gta / "x.txt")), "bare": bare.format(str(w.gta / "x.txt")),
+                           "to temp": SUITE.format(here=str(HERE), target=str(w.free / "x.txt"))}.items():
+            (w.free / "faketest.py").write_text(text, encoding="utf-8")
+            w.log.unlink(missing_ok=True)
+            code, out, err = w.run(RUNNER, env=w.env(GTA_HEAVY_LOCK=str(w.free / "lock.json")))      # (its lock: not in gta)
+            got[name] = (code, "FAILED:" in out and "the test guard" in out.split("FAILED:")[-1], "RESULT: FAIL" in out,
+                         sum("refused write" in x for x in w.refused()), "FAIL it_catches_the_error" in out,
+                         "refused write" in out, (out + err)[-500:])
+        same = w.files() == w.before
+    return (got["a check"][:6] == (1, True, True, 1, True, True) and got["bare"][:6] == (1, True, True, 1, False, True)
+            and got["to temp"][:6] == (0, False, False, 0, False, False) and same), got
+
+
+@check
+def a_suite_run_on_its_own_is_guarded():
+    """a suite started by hand, with no GTA_TEST_GUARD set, switches the guard on through testkit: the write is refused, the
+    check fails, the refusal is said before RESULT: FAIL (exit code 1), and the log is test-guard-<suite>.log in the temp
+    folder. Every suite of the repo imports testkit, or (hudtest, selftest) starts testguard itself and asks it at the end"""
+    with world() as w:
+        (w.free / "faketest.py").write_text(SUITE.format(here=str(HERE), target=str(w.gta / "x.txt")), encoding="utf-8")
+        env = w.env(**{testguard.ON: None, testguard.OFF: "guardtest", "PYTHONPATH": None, "TEMP": str(w.free), "TMP": str(w.free),
+                       "TMPDIR": str(w.free)})
+        done = subprocess.run([sys.executable, "faketest.py"], cwd=w.free, env=env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        log = w.free / "gta-clipper-tests" / "test-guard-faketest.log"
+        lines = log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+        same = w.files() == w.before
+    said = done.stdout.splitlines()
+    without = []
+    for path in sorted(HERE.glob("*test.py")):
+        text = path.read_text(encoding="utf-8")
+        if not re.search(r"^import testkit\b", text, re.M) and not ("    testguard.start()" in text and "ok &= testguard.clean()" in text):
+            without.append(path.name)
+    return (done.returncode == 1 and said[-1] == "RESULT: FAIL (1 checks)" and any(x.startswith("TEST GUARD: 1 ") for x in said)
+            and len(lines) == 1 and " | faketest: it_catches_the_error | faketest.py (" in lines[0] and same
+            and not without), (said, done.stderr[-300:], lines, without)
+
+
+@check
+def reading_there_and_writing_to_temp_work():
+    """(e, f) reading a protected file, listing its folder, copying it out, mkdir(exist_ok=True) of a folder that is there (it
+    changes nothing), NUL, and every kind of write in a temp folder go through, and the log stays empty"""
+    with world() as w:
+        code, out, err = w.run("""
+import os, shutil, tempfile
+old = GTA / "library" / "library.json"
+assert old.read_text() == open(old).read() == '{"version": 1, "videos": {}}' and len(list(GTA.rglob("*"))) == 8
+shutil.copy2(old, FREE / "copy.json"); shutil.copy(old, FREE / "copy2.json"); shutil.copytree(GTA, FREE / "tree")
+GTA.mkdir(parents=True, exist_ok=True); (GTA / "bank").mkdir(exist_ok=True); os.makedirs(GTA / "library" / "REC", exist_ok=True)
+open(os.devnull, "w").close()
+(FREE / "a").mkdir(); (FREE / "a" / "b.txt").write_text("x"); os.replace(FREE / "a" / "b.txt", FREE / "c.txt")
+(FREE / "c.txt").unlink(); shutil.rmtree(FREE / "tree"); shutil.move(FREE / "copy.json", FREE / "moved.json")
+with tempfile.TemporaryDirectory() as tmp, tempfile.NamedTemporaryFile(dir=tmp) as f:
+    f.write(b"x")
+print("all of it")""")
+        same, lines = w.files() == w.before, w.refused()
+    return (code, out) == (0, "all of it") and same and lines == [], (code, out, err[-400:], lines)
+
+
+@check
+def the_heavy_lock_still_works():
+    """(g) heavy.py takes, releases and takes over a stale lock (its .stale marker too) in a protected folder; it is the one
+    exception: a file beside it, and the records' lock in shorts, are refused. testguard.LOCK is heavy.py's own default"""
+    with world() as w:
+        code, out, err = w.run(TRY + """
+import heavy, time
+heavy.ENV = "GTA_MADE_UP_JOB"                     # (the test run's own lock is not this one)
+token = heavy.acquire("a job")
+held = json.loads(heavy.LOCK.read_text())["what"]
+heavy.release(token)
+gone = not heavy.LOCK.exists()
+heavy.LOCK.write_text(json.dumps({"pid": 99999999, "what": "a job that is gone", "token": "x"}))
+took = heavy.acquire("the next job")
+print(json.dumps([str(heavy.LOCK), bool(token), held, gone, json.loads(heavy.LOCK.read_text())["what"]]))
+heavy.release(took)
+print(json.dumps(sorted(p.name for p in GTA.iterdir())))
+tried("a file beside it", lambda: heavy.create(GTA / "_heavy_job.json.txt") or open(GTA / "_heavy_job2.json", "w"))
+tried("the records' lock", lambda: open(GTA / "_records_lock.json", "w"))
+tried("the lock's name elsewhere", lambda: open(GTA / "bank" / "_heavy_job.json", "w"))
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        lines = out.splitlines() if code == 0 else ["[]", "[]"]
+        want = [str(w.gta / "_heavy_job.json"), True, "a job", True, "the next job"]
+        files = {k: v[0] for k, v in w.files().items()} == {k: v[0] for k, v in w.before.items()}
+        own = w.run("import heavy; print(heavy.LOCK)", env=w.env(GTA_HEAVY_LOCK=None))[1]
+    return (good and json.loads(lines[0]) == want and json.loads(lines[1]) == ["a long folder name", "bank", "library"] and files
+            and own == testguard.LOCK), (got, lines, own)
+
+
+@check
+def without_the_switch_nothing_is_refused():
+    """(h) the same program with GTA_TEST_GUARD not set, the rest of its environment as it was: every write goes through, no
+    log is made, and the guard isn't even loaded. No program of the repo names the guard but the tests' own files, and only
+    this file may start a Python program without it"""
+    with world() as w:
+        code, out, err = w.run("""
+import os, shutil, subprocess, sys
+(GTA / "new.txt").write_text("x"); (GTA / "new").mkdir(); shutil.copy2(FREE / "source.txt", GTA / "copy.txt")
+os.replace(GTA / "new.txt", GTA / "renamed.txt"); (GTA / "library" / "library.json").unlink()
+subprocess.run([sys.executable, "-I", "-c", "import sys; open(sys.argv[1], 'w').close()", str(GTA / "child.txt")], check=True)
+print("GTA_TEST_GUARD" in os.environ, "testguard" in sys.modules, sorted(p.name for p in GTA.iterdir()))""",
+                               env=w.env(**{testguard.ON: None, testguard.OFF: "guardtest"}))
+        lines = w.refused()
+    want = "False False ['a long folder name', 'bank', 'child.txt', 'copy.txt', 'library', 'new', 'renamed.txt']"
+    texts = {p.name: p.read_text(encoding="utf-8") for p in HERE.glob("*.py")}
+    names = {n for n, t in texts.items() if "testguard" in t} - STARTS_IT
+    off = {n for n, t in texts.items() if "GTA_TEST_GUARD_" + "OFF" in t or "testguard." + "OFF" in t}
+    return ((code, out) == (0, want) and not lines and not names and off <= {"testguard.py", "guardtest.py"}), (
+        code, out, err[-400:], lines, names, off)
+
+
+@check
+def a_guard_that_cant_start_stops_the_program():
+    """a program whose guard can't be switched on (its log can't be written) doesn't run its first line: exit code 97 and one
+    line why. Python by itself would print a note and go on without the guard"""
+    with world() as w:
+        code, out, err = w.run("(FREE / 'ran.txt').write_text('x'); print('it ran')",
+                               env=w.env(**{testguard.ON: str(w.tmp / "nowhere" / "guard.log")}))
+        ran = (w.free / "ran.txt").exists()
+    return code == 97 and not out and "the test guard didn't start" in err and not ran, (code, out, err[-300:])
+
+
+@check
+def a_run_reads_only_its_own_lines_and_never_empties_a_log():
+    """a log from earlier today keeps its lines (another run may be writing it), and they don't fail a run that begins later;
+    one nobody wrote to for a day is begun again; a log that went away in the middle is not a clean run"""
+    with world() as w:
+        log = w.free / "gta-clipper-tests" / "test-guard-c.log"
+        log.parent.mkdir()
+        env = w.env(**{testguard.ON: None, testguard.OFF: "guardtest", "PYTHONPATH": None, "TEMP": str(w.free), "TMP": str(w.free),
+                       "TMPDIR": str(w.free)})
+        ask = "import testguard; testguard.start(); print(len(testguard.lines()), testguard.clean(say=lambda m: None))"
+        log.write_text("an earlier run's line\n", encoding="utf-8")
+        today = w.run(ask, env)[1]
+        day_ago = log.stat().st_mtime - testguard.OLD_LOG_S - 60
+        os.utime(log, (day_ago, day_ago))
+        later = w.run(ask, env)[1]
+        gone = w.run("import testguard; log = testguard.start(); Path(log).unlink(); print(testguard.clean())", env)[1]
+        never = w.run("import testguard; print(testguard.clean())", env)[1]
+    return (today, later) == ("1 True", "0 True") and gone.endswith("False") and "its log is gone" in gone and (
+        never.endswith("False") and "never switched on" in never), (today, later, gone, never)
+
+
+DEC_15 = TRY + """
+from datetime import date
+import bank, day_scan, index, launch, scout
+index.LIBRARY, bank.BANK, scout.ROOT, day_scan.ROOT = GTA / "library", GTA / "bank", GTA, GTA
+indexed = []
+# (stand-ins for what needs the recordings, the card or Ollama: were the guard broken, this writes in the temp folder at most)
+bank.nohud_since = lambda *a, **k: [{"stem": "REC", "path": FREE / "REC.webm", "recorded": "2026-12-15", "duration_s": 60.0}]
+launch.preflight = lambda *a, **k: None
+launch.choose_profile = lambda *a, **k: {"mode": "hud", "profile": "gta6", "why": ""}
+bank.index_layouts = lambda *a, **k: indexed.append(1) or index.write_json(index.LIBRARY / "REC" / "index.json", {"new": 1}) or ({}, "hud", {}, "gta6")
+quiet = lambda *a, **k: None
+tried("bank.py's re-index", lambda: bank.reindex_nohud(date(2026, 12, 1), log=quiet, every_mode=True))
+tried("the scout", lambda: scout.run([], scout.ROOT / "review" / "today" / "scout", hear=quiet, log=quiet))
+tried("a day's scan", lambda: day_scan.write_json(day_scan.day_dir("2026-12-15") / "scan.json", {}))
+tried("an index", lambda: index.write_json(index.LIBRARY / "REC" / "index.json", {"new": 1}))
+print("indexed:", len(indexed))
+""" + SAY
+
+
+@check
+def the_dec_15_case_is_refused_before_any_file_changes():
+    """(i) Dec 15: a check reached bank.py's real re-index, at its default folders. Here the defaults (index.LIBRARY, bank.BANK,
+    and scout.ROOT, day_scan.ROOT) are a made-up protected folder, and nothing is handed over: bank.reindex_nohud stops at its
+    first write (the copies it makes first), so no recording is indexed; the scout and day_scan stop at theirs; not a byte or
+    a time changes. The same program without the guard does all the damage (to another made-up folder), so it is the guard
+    that stops it. The real defaults of the programs are all inside a folder the guard protects"""
+    with world() as w:
+        code, out, err = w.run(DEC_15)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        same, lines = w.files() == w.before, w.refused()
+        first, only_here = lines[0] if lines else "", all(str(w.gta) in x for x in lines)
+        with world() as other:
+            _, loose, why = other.run(DEC_15, env=other.env(**{testguard.ON: None, testguard.OFF: "guardtest"}))
+            hurt = "indexed: 1" in loose and json.loads(loose.splitlines()[-1])["through"] == got["tried"] and (
+                json.loads((other.gta / "library" / "REC" / "index.json").read_text(encoding="utf-8")) == {"new": 1})
+        real = w.run("""
+import backup, bank, calibrate, clip, cut_pack, day_scan, explainer, facts, footage_short, heavy, import_ps5, index, launch
+import make_short, meme_marked, meme_short, picker, scout, selftest, speech, tag_media, testguard, vlm
+places = [index.LIBRARY, bank.BANK, calibrate.CALIB_ROOT, clip.DEFAULT_OUT, cut_pack.ROOT, day_scan.ROOT, day_scan.INPUT, explainer.ROOT,
+          facts.BACKUPS, footage_short.SHORTS_DIR, heavy.LOCK, import_ps5.ROOT, import_ps5.RECORD, launch.INPUT, launch.SHORTS_DIR,
+          make_short.GTA_ROOT, make_short.SHORTS_DIR, make_short.LIBRARY, make_short.BANK_FILE, make_short.REVIEW_ROOT,
+          meme_marked.MARKED_DIR, meme_marked.MARKS_FILE, meme_short.ROOT, meme_short.SHORTS, meme_short.BANK, picker.USED_LOG, scout.ROOT,
+          speech.MODEL_DIR, tag_media.MEDIA_ROOT, vlm.DEFAULT_CACHE, backup.LOCAL, backup.destination()[0]]
+print(len(places), [str(p) for p in places if not testguard.protected(p)],
+      [str(p) for p in (selftest.TEST_DIR, selftest.OUT_ROOT) if testguard.protected(p)])""", env=w.env(GTA_HEAVY_LOCK=None))
+    return (good and same and "indexed: 0" in out and "refused mkdir" in first and "backups" in first and only_here and hurt
+            and real[:2] == (0, "32 [] []")), (got, same, first, only_here, (loose + why)[-300:], real)
+
+
+def main():
+    ok = testkit.run(CHECKS)
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()
