@@ -9,11 +9,19 @@ Standard library only, so every suite can import it under either Python.
 
 A suite run on its own (python explainertest.py) runs every check, as it always has: the tier is "full" unless
 run_tests.py sets GTA_TEST_TIER to "quick" (the checks not tagged full) or "ci" (the quick ones that need nothing).
+
+Importing this switches the test guard on (testguard.py, Dec 16): from then on nothing in this process, or in a program it
+starts, can change the owner's real folders. Only tests import it.
 """
 import os
 import pathlib
+import sys
 import tempfile
 from contextlib import contextmanager
+
+import testguard
+
+testguard.start()
 
 TIERS = ("quick", "full", "ci")
 NEEDS = {"kokoro": "the Kokoro voice model (C:\\AI\\gta\\models\\kokoro)",
@@ -112,15 +120,24 @@ def verdict(got):
 
 def run(checks, limit=900):
     """The one loop every suite's main() runs (G#5c): each check of this tier, a PASS or FAIL line with its docstring
-    (and why it failed), then the RESULT line run_tests.py reads. A check that raises fails. Returns whether all passed."""
-    ok, chosen = True, selected(checks)
+    (and why it failed), then the RESULT line run_tests.py reads. A check that raises fails, and so does one that tried to
+    change the owner's real folders, whatever it returned: the test guard refused that (Dec 16). Returns whether all
+    passed."""
+    ok, chosen, suite = True, selected(checks), pathlib.Path(sys.argv[0] or "python").stem
     for fn in chosen:
+        before, was = len(testguard.lines()), testguard.at(f"{suite}: {fn.__name__}")
         try:
             good, why = verdict(fn())
         except Exception as e:           # a missing function or field is a failure of this check, not of the run
             good, why = False, f"  ({type(e).__name__}: {e})"
+        finally:
+            testguard.at(was)
+        refused = testguard.lines()[before:]
+        if refused and testguard.State.refuse:
+            good, why = False, f"  (TEST GUARD: {refused[0].split(' | ', 1)[-1]}; {len(refused)} in all)" + why
         ok &= good
         print(f"  {'PASS' if good else 'FAIL'} {fn.__name__}: {' '.join((fn.__doc__ or '').split())}{why[:limit]}",
               flush=True)
+    ok &= testguard.clean()              # also what was refused outside the checks, or by a program that outlived one
     print(f"RESULT: {'PASS' if ok else 'FAIL'} ({len(chosen)} checks)", flush=True)
     return ok

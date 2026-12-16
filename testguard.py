@@ -1,0 +1,377 @@
+"""The test guard: while tests run, nothing writes, renames, moves or deletes anything in the owner's real folders.
+Standard library only. docs/test-guard.md says why (Dec 15: a broken check re-indexed the real library) and what it can't see.
+
+Protected: C:\\AI\\gta, C:\\AI\\gta-backups and backup.py's destination. Reading is allowed. The one exception is heavy.py's
+lock (LOCK and its ".stale" marker), so a test run and a real job still never run at once.
+
+It is off unless GTA_TEST_GUARD (the log file) is set, and production never sets it. run_tests.py switches it on for a whole
+run; testkit.py, hudtest.py and selftest.py for a suite run on its own. From then on Python reports every file operation
+here first (sys.addaudithook; a hook can't be taken out again), and one under a protected folder raises
+PermissionError("test guard: refused ..."). Each refusal is also a line in the log, because code often catches OSError and
+goes on: a run whose log has a line fails.
+
+A Python program a test starts inherits it: testguard_site is on its PYTHONPATH, and Python imports the sitecustomize.py in
+there before the program's first line. One started without it (its environment cut down, or -I, -E, -S) is refused. Other
+programs can't be watched from inside, so they are judged by their command line: ffmpeg by what it would write.
+"""
+import ntpath
+import os
+import re
+import sys
+import threading
+
+ON = "GTA_TEST_GUARD"              # the log file; the guard is on when this is set
+ROOTS = "GTA_TEST_GUARD_ROOTS"     # more protected folders (backup.py's destination; guardtest's made-up one)
+WHERE = "GTA_TEST_GUARD_WHERE"     # the check that runs now, for the log's lines
+OFF = "GTA_TEST_GUARD_OFF"         # "guardtest": a Python program may start without the guard (only guardtest.py's check
+                                   # that nothing is refused without it; another file that names this fails guardtest)
+LOG_ONLY = "GTA_TEST_GUARD_LOG_ONLY"
+HERE = os.path.dirname(os.path.abspath(__file__))
+SITE = os.path.join(HERE, "testguard_site")
+PROTECTED = (r"C:\AI\gta", r"C:\AI\gta-backups")
+LOCK = r"C:\AI\gta\_heavy_job.json"          # heavy.LOCK (guardtest checks that they are the same)
+LOCK_NAME = "_heavy_job.json"
+
+WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC | getattr(os, "O_TEMPORARY", 0)
+WRITE_ACCESS = 0x40000000 | 0x10000000 | 0x00010000 | 0x2 | 0x4 | 0x10 | 0x100     # GENERIC_WRITE, GENERIC_ALL, DELETE,
+                                                                                  # FILE_WRITE_DATA and the like
+# event: (what the log calls it, the arguments that are changed, whether the name itself goes: then a link isn't followed,
+# and a folder that holds a protected one counts too)
+EVENTS = {
+    "os.rename": ("rename", (0, 1), True), "os.remove": ("delete", (0,), True), "os.rmdir": ("delete", (0,), True),
+    "os.mkdir": ("mkdir", (0,), False), "os.truncate": ("truncate", (0,), False), "os.utime": ("utime", (0,), False),
+    "os.chmod": ("chmod", (0,), False), "os.chown": ("chown", (0,), False), "os.chflags": ("chflags", (0,), False),
+    "os.link": ("link", (0, 1), False), "os.symlink": ("symlink", (1,), False),
+    "shutil.copyfile": ("copy to", (1,), False), "shutil.copymode": ("chmod", (1,), False),
+    "shutil.copystat": ("utime", (1,), False), "shutil.copytree": ("copy to", (1,), False),
+    "shutil.move": ("move", (0, 1), True), "shutil.rmtree": ("delete", (0,), True), "shutil.chown": ("chown", (0,), False),
+    "shutil.make_archive": ("write", (0,), False), "shutil.unpack_archive": ("write", (1,), False),
+    "tempfile.mkstemp": ("write", (0,), False), "tempfile.mkdtemp": ("mkdir", (0,), False),
+    # (shutil.copy2 and Path.copy on Windows raise only this one)
+    "_winapi.CopyFile2": ("copy to", (1,), False), "_winapi.CreateJunction": ("symlink", (1,), False),
+}
+PROGRAMS = ("subprocess.Popen", "os.system", "os.startfile", "os.startfile/2", "os.spawn", "os.exec", "os.posix_spawn")
+PYTHON = re.compile(r"^(python[\d.]*w?|pyw?)$")
+DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+NO_FILE = ("-", "nul", "/dev/null", "pipe:")
+FILTER_FILE = re.compile(r"(?:^|[:=,;\]])(?:file|result|stats_file|log_path|destfile)='?"
+                         r"((?:[A-Za-z]:(?=[\\/]))?[^:,;\[\]']+)")
+
+
+class State:
+    """This process's guard."""
+    log = None                     # the log file once it is on
+    refuse = True
+    roots = ()                     # (as given, the spellings of it that paths are compared with)
+    locks = ()
+    mark = 0                       # the log's lines before this process began
+    told = set()                   # (where, what, path) already in the log: code that tries again says it once
+
+
+_busy = threading.local()          # set while the hook itself works: its own file operations aren't looked at
+
+
+# --- Paths ---
+
+def plain(path, folder=None):
+    """path as one text to compare: whole (from folder, else the working folder), without "..", a \\\\?\\ in front, or a
+    difference in letter case or slashes. A Windows path reads the same on another system (GitHub's could be Linux)."""
+    text = os.fsdecode(path)
+    if text[:4] in ("\\\\?\\", "\\\\.\\", "//?/", "//./", "\\??\\"):
+        if text[4:8].upper() in ("UNC\\", "UNC/"):
+            text = "\\\\" + text[8:]
+        elif text[5:6] == ":":
+            text = text[4:]
+    if os.name != "nt" and DRIVE.match(text):
+        return ntpath.normcase(ntpath.normpath(text))
+    return os.path.normcase(os.path.abspath(os.path.join(folder, text) if folder else text))
+
+
+def spellings(path, folder=None, entry=False):
+    """The texts a path may be known by: as it is written, and where it really is (a link, a junction, a short name like
+    GTA-BA~1). entry: the name itself is changed, so a link there is the link, not what it points to."""
+    whole = plain(path, folder)
+    if whole.startswith("\\\\.\\"):                          # a device or a pipe (NUL): looking at it would open it
+        return (whole,)
+    if entry and (os.path.islink(whole) or getattr(os.path, "isjunction", lambda p: False)(whole)):
+        head, name = os.path.split(whole)
+        real = os.path.join(os.path.realpath(head), name)
+    else:
+        real = os.path.realpath(whole)
+    real = plain(real)
+    return (whole,) if real == whole else (whole, real)
+
+
+def inside(text, root):
+    return text == root or text.startswith(root.rstrip("\\/") + ("\\" if "\\" in root else os.sep))
+
+
+def protected(path, folder=None, entry=False):
+    """The protected folder that a change to path would change, or None. entry (a rename, a delete): a folder that holds a
+    protected one counts as well."""
+    texts = spellings(path, folder, entry)
+    for given, roots in State.roots:
+        if any(inside(t, r) or entry and inside(r, t) for t in texts for r in roots):
+            return given
+    return None
+
+
+# --- Other programs ---
+
+def words_of(command):
+    """A command line's words. Windows Python hands the hook one text, split here by Windows' own rules."""
+    if not isinstance(command, (str, bytes, os.PathLike)):
+        return [os.fsdecode(w) for w in command]
+    text = os.fsdecode(command)
+    if os.name != "nt":
+        return [text]
+    import ctypes
+    shell, kernel = ctypes.WinDLL("shell32"), ctypes.WinDLL("kernel32")
+    shell.CommandLineToArgvW.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
+    shell.CommandLineToArgvW.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    n = ctypes.c_int()
+    got = shell.CommandLineToArgvW(text, ctypes.byref(n))
+    if not got:
+        raise OSError(f"test guard: can't read the command line {text[:200]}")
+    try:
+        return [got[k] for k in range(n.value)]
+    finally:
+        kernel.LocalFree(ctypes.cast(got, ctypes.c_void_p))
+
+
+def ffmpeg_writes(words):
+    """The files an ffmpeg command line may write: its last word, any other whole path that isn't an input (a second output,
+    -progress, -passlogfile), each output of a tee, and the files its filters write (metadata=print:file=, vidstab's
+    result=, stats_file=). An output in the middle that is named without its folder isn't seen: where ffmpeg runs is
+    checked for that."""
+    out = []
+    for k, word in enumerate(words[1:], 1):
+        before = words[k - 1]
+        if before in ("-i", "-attach") or before.startswith(("-/", "-filter_complex_script", "-filter_script")):
+            continue
+        parts = [re.sub(r"^\[[^\]]*\]", "", p) for p in word.split("|")] if word.startswith("[") and "|" in word else [word]
+        for part in parts:
+            part = re.sub(r"^(?:[A-Za-z][A-Za-z0-9+]+:)+(?://(?=/))?/?(?=[A-Za-z]:[\\/])", "", part)       # file:C:/..., file:///C:/...
+            if (k == len(words) - 1 or os.path.isabs(part) or DRIVE.match(part)) and not part.lower().startswith(NO_FILE):
+                out.append(part)
+        out += FILTER_FILE.findall(re.sub(r"\\+:", ":", word))
+    return out
+
+
+def unguarded(words, env):
+    """Why a Python program started like this would run without the guard, or None."""
+    env = {str(k).upper(): v for k, v in (os.environ if env is None else env).items()}
+    if env.get(OFF) == "guardtest":
+        return None
+    if not env.get(ON):
+        return f"{ON} isn't in its environment"
+    if plain(SITE) not in [plain(p) for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]:
+        return f"{SITE} isn't on its PYTHONPATH"
+    if not {plain(given) for given, _ in State.roots} <= {plain(r) for r in (*PROTECTED, *extra_roots(env))}:
+        return f"{ROOTS} lost a folder in its environment"
+    skip = False
+    for word in words[1:]:
+        if skip:
+            skip = False
+            continue
+        if not word.startswith("-") or word == "-":
+            break
+        letters = word[1:]
+        if letters[0] in "XW":
+            skip = len(letters) == 1
+            continue
+        if word.startswith("--"):
+            continue
+        flags = re.split("[cm]", letters)[0]
+        if set(flags) & set("IES"):
+            return f"{word} leaves PYTHONPATH out"
+        if flags != letters:
+            break
+    return None
+
+
+def names_a_root(words):
+    """The protected folder that is named anywhere in these words, or None."""
+    text = " ".join(words).replace("/", "\\").lower() + " "
+    for given, roots in State.roots:
+        for r in roots:
+            at = text.find(r.replace("/", "\\").lower())
+            while at >= 0:
+                if text[at + len(r)] in "\\ \"'":
+                    return given
+                at = text.find(r.replace("/", "\\").lower(), at + 1)
+    return None
+
+
+def program(event, args):
+    """(what, which) to refuse about starting a program, or None."""
+    executable, cwd, env = None, None, None
+    if event == "subprocess.Popen":
+        executable, command, cwd, env = args
+    elif event == "os.spawn":
+        executable, command, env = args[1:4]
+    elif event in ("os.exec", "os.posix_spawn"):
+        executable, command, env = args[:3]
+    else:
+        command = args[0]
+    words = words_of(command)
+    if not words:
+        return None
+    name = re.sub(r"\.exe$", "", re.split(r"[\\/]", os.fsdecode(executable or words[0]).lower())[-1])
+    if PYTHON.match(name):
+        why = unguarded(words, env)
+        return (f"a Python program without the guard ({why}):", " ".join(words)[:200]) if why else None
+    if name == "ffprobe":
+        for k, word in enumerate(words[1:], 1):
+            if words[k - 1] == "-o" and protected(word, cwd):
+                return "ffprobe output", word
+        return None
+    here = os.getcwd() if cwd is None else os.fsdecode(cwd)
+    if protected(here):
+        return f"{name} running in", here
+    if name == "ffmpeg":
+        return next((("ffmpeg output", w) for w in ffmpeg_writes(words) if protected(w, cwd)), None)
+    if names_a_root(words):
+        return f"{name}, which can't be watched, with", " ".join(words)[:200]
+    return None
+
+
+# --- The hook ---
+
+def judge(event, args):
+    """(what, path) to refuse, or None: what one event would change under a protected folder."""
+    if event == "open":
+        path, _, flags = args
+        if not isinstance(flags, int) or not flags & WRITE_FLAGS:
+            return None
+        what, targets, entry = "write", (path,), False
+    elif event == "_winapi.CreateFile":
+        if not args[1] & WRITE_ACCESS:
+            return None
+        what, targets, entry = "write", args[:1], False
+    elif event == "sqlite3.connect":
+        text = os.fsdecode(args[0])
+        if text in ("", ":memory:") or text.startswith("file:") and "mode=ro" in text:
+            return None
+        what, targets, entry = "write", (re.sub(r"^file:/*(?=[A-Za-z]:)", "", text),), False
+    elif event in PROGRAMS:
+        return program(event, args)
+    else:
+        what, which, entry = EVENTS[event]
+        targets = [args[k] for k in which]
+    for path in targets:
+        if path is None or isinstance(path, int):              # an open file: it was judged when it was opened
+            continue
+        if "\0" in os.fsdecode(path):                          # no path at all: Python says so itself
+            continue
+        if not protected(path, entry=entry):
+            continue
+        if what == "mkdir" and os.path.isdir(path):            # mkdir(exist_ok=True) of a folder that is there: no change
+            continue
+        if what in ("write", "delete") and set(spellings(path)) & set(State.locks):
+            continue                                           # heavy.py's lock: the one exception
+        return what, os.fsdecode(path)
+    return None
+
+
+WATCHED = frozenset(EVENTS) | frozenset(PROGRAMS) | {"open", "_winapi.CreateFile", "sqlite3.connect"}
+
+
+def hook(event, args, watched=WATCHED, flags=WRITE_FLAGS):
+    """Every audit event of this process. An error in here isn't caught: it stops the operation, which is the safe side."""
+    if event not in watched or event == "open" and isinstance(args[2], int) and not args[2] & flags:
+        return                                                 # (a read, by far the most: nothing to look at)
+    if State is None or State.log is None or getattr(_busy, "on", False):      # (None: Python is shutting down)
+        return
+    _busy.on = True
+    try:
+        bad = judge(event, args)
+        if bad:
+            note(*bad)
+    finally:
+        _busy.on = False
+    if bad and State.refuse:
+        raise PermissionError(f"test guard: refused {bad[0]} {bad[1]}")
+
+
+def note(what, path):
+    """A line in the log for a refusal, once for each check, operation and path."""
+    key = (os.environ.get(WHERE, "before the first check"), what, path)
+    if key in State.told:
+        return
+    State.told.add(key)
+    program_ = os.path.basename((getattr(sys, "argv", None) or ["?"])[0]) or "?"
+    line = f"{key[0]} | {program_} ({os.getpid()}) | {'refused' if State.refuse else 'saw'} {what} {path}"
+    fd = os.open(State.log, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0))
+    try:
+        os.write(fd, (" ".join(line.split()) + "\n").encode("utf-8", "replace"))
+    finally:
+        os.close(fd)
+
+
+# --- On, and what it saw ---
+
+def extra_roots(env):
+    return [p for p in (env.get(ROOTS) or "").split(os.pathsep) if p]
+
+
+def default_log():
+    """%TEMP%\\gta-clipper-tests\\test-guard.log for a run of run_tests.py, test-guard-<suite>.log for a suite on its own."""
+    import tempfile
+    name = os.path.splitext(os.path.basename(sys.argv[0] or "python"))[0]
+    return os.path.join(tempfile.gettempdir(), "gta-clipper-tests",
+                        "test-guard.log" if name == "run_tests" else f"test-guard-{name.strip('-') or 'python'}.log")
+
+
+def start(log=None):
+    """Switch the guard on, in this process and for every program it starts; returns the log. With GTA_TEST_GUARD set already
+    (a run is on), that run's log and folders are used. Else the log is made new, and backup.py's destination (looked up
+    once, here) joins the protected folders. Again in the same process: nothing more happens."""
+    if State.log:
+        return State.log
+    if not os.environ.get(ON):
+        import backup
+        log = os.path.abspath(log or default_log())
+        os.makedirs(os.path.dirname(log), exist_ok=True)
+        open(log, "w").close()
+        os.environ[ROOTS] = os.pathsep.join([*extra_roots(os.environ), str(backup.destination()[0])])
+        os.environ["PYTHONPATH"] = os.pathsep.join([SITE, *filter(None, [os.environ.get("PYTHONPATH")])])
+        os.environ[ON] = log
+    roots = [*PROTECTED, *extra_roots(os.environ)]
+    State.roots = tuple((r, tuple(dict.fromkeys(spellings(r)))) for r in dict.fromkeys(roots))
+    lock = os.environ.get("GTA_HEAVY_LOCK") or LOCK              # as heavy.py reads it
+    State.locks = tuple(s + end for s in spellings(lock) for end in ("", ".stale")) if plain(lock).endswith(LOCK_NAME) else ()
+    State.refuse = not os.environ.get(LOG_ONLY)
+    State.log = os.environ[ON]
+    State.mark = len(lines())
+    sys.addaudithook(hook)
+    return State.log
+
+
+def lines():
+    """Every line of the log so far."""
+    try:
+        with open(State.log or os.environ[ON], encoding="utf-8", errors="replace") as f:
+            return f.read().splitlines()
+    except (FileNotFoundError, KeyError):
+        return []
+
+
+def at(check):
+    """The log's next lines are this check's, here and in the programs it starts. Returns what it was."""
+    was = os.environ.pop(WHERE, None)
+    if check is not None:
+        os.environ[WHERE] = check
+    return was
+
+
+def clean(say=print):
+    """Whether nothing was refused since this process began; if something was, its lines are said. A suite's last word."""
+    new = lines()[State.mark:]
+    if new:
+        say(f"TEST GUARD: {len(new)} change(s) to the owner's real folders {'refused' if State.refuse else 'seen'} "
+            f"(log: {State.log}):")
+        for line in new:
+            say("  " + line)
+    return not new or not State.refuse

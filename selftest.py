@@ -21,6 +21,8 @@ import sys
 import time
 from pathlib import Path
 
+import testguard
+
 HERE = Path(__file__).resolve().parent
 TEST_DIR = Path(r"C:\AI\gta\test")
 VIDEO = TEST_DIR / "synthetic_test_3min.mp4"
@@ -66,6 +68,7 @@ def ffprobe_clip(ffprobe, path):
 
 
 def main():
+    testguard.start()                       # nothing here, nor clip.py, may write in the owner's real folders (Dec 16)
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     args = sys.argv[1:]
     regen = "--regen" in args
@@ -118,6 +121,7 @@ def main():
                         "-i", str(run_dir / c["file"]), "-frames:v", "1", str(png)], check=True)
     print(f"Frames: {frames}")
     print(f"clip.py wall time: {wall:.1f} s; its own timing: {scores['timing_s']}")
+    ok &= testguard.clean()
     print("RESULT: " + ("PASS" if ok else "FAIL"))
     sys.exit(0 if ok else 1)
 

@@ -21,6 +21,10 @@ changed); then both are timed once and the faster one is used for the whole run,
 the suites' own PATH, or the installed one as it is. The suites get the choice in fastff.CHECKED, so the programs they
 start don't time it again. Nothing else on the PC changes.
 
+The test guard (testguard.py, Dec 16) is on for the whole run: no suite, and no program a suite starts, can change anything
+in the owner's real folders (C:\\AI\\gta, C:\\AI\\gta-backups, backup.py's destination). What it refused is in
+test-guard.log beside the suites' logs, and one line there fails the run.
+
 A suite can always be run on its own, and then runs every check:  .\\.venv-tts\\Scripts\\python.exe editortest.py
 """
 import argparse
@@ -37,6 +41,7 @@ from types import SimpleNamespace
 
 import fastff
 import heavy
+import testguard
 import testkit
 
 HERE = Path(__file__).resolve().parent
@@ -281,6 +286,10 @@ def main():
             print(f"    {line}", flush=True)
     total_s = time.perf_counter() - t0
     n, bad = sum(r.passed for r in results), failures(args.tier, results, bool(args.only), args.frozen)
+    if testguard.clean():                                # (it says each refusal, whatever the suite did with it)
+        print(f"Test guard: {len(testguard.lines())} line(s) in {testguard.State.log}")
+    else:
+        bad.append("the test guard")
     print(f"TOTAL: {n} checks passed in {len(results)} suites, {total_s / 60:.1f} min ({total_s:.0f} s)"
           + (f"; FAILED: {', '.join(bad)}" if bad else ""))
     if not args.only and args.tier != "ci" and not bad and not args.installed_ffmpeg and not args.frozen:
