@@ -35,6 +35,10 @@ The last line is `CHECK OK` (exit code 0), or `NOT READY (--check, nothing rende
 Run it with `.venv-tts`: the plan is explainer.py's. Under `.venv` it now ends NOT READY and says so, where it used to pass
 with a note.
 
+**Dec 16:** for a script with a `"series"` or another setting of that day (or with `--opening`), `--check` also reads the first 1.5 s
+of the opening footage and the seconds of each game-audio shot: ffmpeg decodes them and writes nothing ([series.md](series.md)).
+Any other script is checked as above, word for word.
+
 What still needs the render: the pacing, the safety question on the frames, and Whisper on the sound.
 
 Checks: `checktest.py`.

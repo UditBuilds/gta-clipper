@@ -36,7 +36,12 @@ how to test, and what not to touch.
    script.json` (`--check` renders nothing, runs beside any other job, and says what would be NOT READY:
    docs/light-check.md). Only facts the owner confirmed may be stated. Seconds of a recording the
    owner watched whose index label "cutscene" or "phone" is wrong go in the script's `"approved"` list, with the owner's
-   why (docs/cleanup-2026-12-01.md); never add one without the owner's word.
+   why (docs/cleanup-2026-12-01.md); never add one without the owner's word. The same goes for `"map": true` on an entry (Dec
+   16): it also lets the game's full-screen map through there, never a menu or a loading screen.
+   **Series, game audio, maps (Dec 16, docs/series.md):** `"series": "tests" | "mystery" | "cars" | "npc"` takes series.json's
+   settings where the script gives none (the owner tunes that file); `"audio": "game"` with `"seconds"` on a shot plays the game's
+   own sound with the voice silent; `--check` then prints every setting's origin and what the first 1.5 s show (`--opening` for any
+   script). Whisper misses much game speech: say "listen to it" for every game-audio shot.
    Check each line against the footage first: `.\.venv-tts\Scripts\python.exe cut_pack.py STEM FROM TO` or
    `cut_pack.py --script script.json` puts a cut's frames, HUD, words and labels in one folder (docs/cut-pack.md).
 4. The owner watches every Short and uploads it, then locks its footage:
