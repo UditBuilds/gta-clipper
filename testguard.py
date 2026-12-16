@@ -360,8 +360,10 @@ def start(log=None):
     """Switch the guard on, in this process and for every program it starts; returns the log. With GTA_TEST_GUARD set already
     (a run is on), that run's log and folders are used. Else backup.py's destination (looked up once, here) joins the
     protected folders, and the log is this program's own; it is added to, never emptied: another run may be using it, and
-    each run reads only the lines after its start. Again in the same process: nothing more happens."""
+    each run reads only the lines after its start. Again in the same process: only heavy.py's lock is looked up again (run_tests.py
+    --ci names its own after its imports)."""
     if State.log:
+        State.locks = lock_files(os.environ.get("GTA_HEAVY_LOCK") or LOCK)
         return State.log
     if not os.environ.get(ON):
         import backup

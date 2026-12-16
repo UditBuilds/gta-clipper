@@ -383,6 +383,39 @@ def a_refusal_the_code_catches_still_fails_the_run():
             and got["to temp"][:6] == (0, False, False, 0, False, False) and same), got
 
 
+# run_tests.py --ci as far as its first suite, which only says how the guard was then. BARE: it isn't on at the start.
+RUNNER_ALONE = BARE + """
+import json, types
+del os.environ["GTA_HEAVY_LOCK"]                        # (so --ci names its own, in FREE)
+if STUB:                                                # a testkit that doesn't switch the guard on when it is imported
+    sys.modules["testkit"] = types.ModuleType("testkit")
+    sys.modules["testkit"].TIERS = ("quick", "full", "ci")
+import run_tests, testguard
+def run_suite(s, env, log_file):
+    print(json.dumps([bool(testguard.State.log), env.get(testguard.ON) == testguard.State.log, testguard.SITE in env.get("PYTHONPATH", ""),
+                      [p for p in testguard.State.locks if testguard.protected(p)]]))
+    return types.SimpleNamespace(name=s.name, venv=s.venv, passed=1, failed=0, skipped=0, seconds=0.0, checks=[], problems=[], ok=True)
+run_tests.LOGS, run_tests.run_suite = FREE / "logs", run_suite
+run_tests.SUITES, run_tests.unlisted = [run_tests.suite("faketest", ".venv", 1)], lambda: []
+sys.argv = ["run_tests.py", "--ci", "--only", "faketest"]
+print(json.dumps(bool(testguard.State.log)))
+run_tests.main()
+"""
+
+
+@check
+def run_tests_switches_the_guard_on_itself():
+    """(review #12) run_tests.main() starts the guard, after --ci has named its own heavy lock: with a testkit that doesn't do it
+    on import the guard is on all the same before the first suite, and the suites' environment has it; with the real one
+    too, and then the real lock, which a --ci run doesn't use, is no longer an exception"""
+    got = {}
+    for stub in (True, False):
+        with world() as w:
+            code, out, err = w.run(f"STUB = {stub}" + RUNNER_ALONE, env=w.bare())
+            got[stub] = code, [json.loads(x) for x in out.splitlines() if x in ("true", "false") or x[:1] == "["], err[-300:]
+    return (got[True][:2] == (0, [False, [True, True, True, []]]) and got[False][:2] == (0, [True, [True, True, True, []]])), got
+
+
 @check
 def a_suite_run_on_its_own_is_guarded():
     """a suite started by hand, with no GTA_TEST_GUARD set, switches the guard on through testkit: the write is refused, the
