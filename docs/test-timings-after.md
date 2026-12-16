@@ -3,43 +3,47 @@
 Written by run_tests.py: each tier's part is replaced by its latest complete run. The seconds of a check that makes something other checks share (a render, a video) hold that too.
 
 <!-- quick -->
-## --quick: 715 checks in 5.0 min (Dec 11, 2026)
+## --quick: 834 checks in 5.6 min (Dec 16, 2026)
 
 | suite | interpreter | checks | seconds | slowest check |
 |---|---|---:|---:|---|
-| runnertest | .venv | 14/14 | 1.3 | a_check_that_returns_a_tuple_can_fail (0.8 s) |
+| runnertest | .venv | 14/14 | 0.9 | a_check_that_returns_a_tuple_can_fail (0.5 s) |
 | evaltest | .venv | 21/21 | 0.1 | touch_at_clip_end_is_not_a_hit (0.1 s) |
-| spreadtest | .venv | 8/8 | 0.3 | short_wall_splits_v9_not_v10 (0.1 s) |
-| vlmtest | .venv | 39/39 | 1.1 | stars_options_stop_clip_py_at_once (0.8 s) |
-| varietytest | .venv | 14/14 | 1.1 | repick_runs_on_cached_data_and_leaves_the_run_alone (0.8 s) |
-| banktest | .venv | 79/79 | 41.1 | prepare_picks_from_the_bank_and_needs_no_new_recording (3.6 s) |
-| memetest | .venv | 91/91 | 68.3 | a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4 (19.6 s) |
-| indextest | .venv | 57/57 | 8.0 | e2e_sheets_are_cut_at_the_right_times (1.9 s) |
-| shorttest | .venv | 83/83 | 96.1 | make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed (10.6 s) |
-| calibtest | .venv | 37/37 | 14.5 | gta6_stars_on_real_frames_and_the_robbery_camera_icon (6.8 s) |
+| spreadtest | .venv | 8/8 | 0.2 | v10_caps_the_chase_and_spreads (0.1 s) |
+| vlmtest | .venv | 39/39 | 0.7 | stars_options_stop_clip_py_at_once (0.4 s) |
+| varietytest | .venv | 14/14 | 0.6 | repick_runs_on_cached_data_and_leaves_the_run_alone (0.4 s) |
+| banktest | .venv | 106/106 | 40.1 | the_new_payoffs_go_all_the_way_to_a_pick (8.6 s) |
+| memetest | .venv | 99/99 | 48.4 | a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4 (13.3 s) |
+| indextest | .venv | 64/64 | 5.9 | e2e_sheets_are_cut_at_the_right_times (1.3 s) |
+| shorttest | .venv | 99/99 | 104.6 | make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed (7.5 s) |
+| calibtest | .venv | 37/37 | 14.3 | gta6_stars_on_real_frames_and_the_robbery_camera_icon (6.6 s) |
 | hooktest | .venv | 3/3 | 0.2 | a_normal_clip_run_still_needs_a_video (0.1 s) |
-| importtest | .venv | 11/11 | 0.5 | r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed (0.2 s) |
-| backuptest | .venv | 7/7 | 0.5 | it_keeps_the_14_newest_and_the_last_good_copy_and_touches_nothing_else (0.3 s) |
-| hudtest | .venv | 9/9 | 2.5 | test1 3 (0.5 s) |
-| footagetest | .venv-tts | 28/28 | 4.4 | a_finished_profile_is_never_written_again_by_hand_either (1.4 s) |
-| launchtest | .venv-tts | 47/47 | 6.4 | subtitle_sheets_cut_the_band_at_full_size (1.6 s) |
-| topictest | .venv-tts | 19/19 | 5.3 | a_full_screen_clip_has_its_inset_only_in_its_window (1.3 s) |
-| editortest | .venv-tts | 73/73 | 15.2 | render_punches_in_on_the_payoffs_shot_and_holds_it_over_the_replay (2.2 s) |
-| explainertest | .venv-tts | 75/75 | 35.1 | dec8_b_the_top_banner_is_up_from_frame_0_to_until_s_inside_the_safe_area (7.9 s) |
-| **all** | | **715** | **302.1** | |
+| importtest | .venv | 11/11 | 0.6 | r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed (0.2 s) |
+| backuptest | .venv | 8/8 | 0.8 | it_keeps_the_14_newest_and_the_last_good_copy_and_touches_nothing_else (0.5 s) |
+| guardtest | .venv | 13/13 | 2.4 | the_dec_15_case_is_refused_before_any_file_changes (0.5 s) |
+| cutpacktest | .venv-tts | 17/17 | 16.0 | a_pack_holds_every_file_and_pack_md_says_what_they_are (3.1 s) |
+| scouttest | .venv-tts | 19/19 | 8.8 | a_day_picks_its_files_by_the_time_in_their_names (3.2 s) |
+| hudtest | .venv | 9/9 | 2.4 | test1 3 (0.5 s) |
+| footagetest | .venv-tts | 29/29 | 5.3 | a_finished_profile_is_never_written_again_by_hand_either (1.4 s) |
+| launchtest | .venv-tts | 47/47 | 19.7 | a_failed_calibration_runs_the_whole_night_without_hud (7.9 s) |
+| topictest | .venv-tts | 19/19 | 5.3 | a_full_screen_clip_has_its_inset_only_in_its_window (1.2 s) |
+| editortest | .venv-tts | 73/73 | 15.7 | render_punches_in_on_the_payoffs_shot_and_holds_it_over_the_replay (2.4 s) |
+| checktest | .venv-tts | 10/10 | 6.6 | a_locked_shot_fails_the_check (1.6 s) |
+| explainertest | .venv-tts | 75/75 | 34.3 | dec8_b_the_top_banner_is_up_from_frame_0_to_until_s_inside_the_safe_area (7.9 s) |
+| **all** | | **834** | **334.1** | |
 
 Slowest checks:
 
-- 19.6 s memetest: a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4
-- 10.6 s shorttest: make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed
-- 8.8 s shorttest: dec1_1_approved_seconds_let_the_index_s_cutscene_and_phone_labels_through_inside_them_only
-- 8.1 s memetest: a_silent_a_humming_or_a_frozen_cut_is_not_a_live_start
-- 7.9 s shorttest: dec1b_a_inside_approved_seconds_the_safety_question_s_phone_and_cutscene_answers_are_flags
+- 13.3 s memetest: a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4
+- 8.6 s banktest: the_new_payoffs_go_all_the_way_to_a_pick
+- 7.9 s launchtest: a_failed_calibration_runs_the_whole_night_without_hud
 - 7.9 s explainertest: dec8_b_the_top_banner_is_up_from_frame_0_to_until_s_inside_the_safe_area
-- 6.8 s calibtest: gta6_stars_on_real_frames_and_the_robbery_camera_icon
-- 6.5 s memetest: a_full_bleed_render_has_its_caption_on_the_first_and_last_frames
-- 5.8 s shorttest: make_short_checks_the_owners_gameplay_like_footage_short_and_records_it_unlocked
-- 5.4 s memetest: a_letterbox_render_keeps_black_bars_and_the_caption_in_the_top_bar
+- 7.5 s shorttest: make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed
+- 6.6 s calibtest: gta6_stars_on_real_frames_and_the_robbery_camera_icon
+- 6.2 s shorttest: dec1b_a_inside_approved_seconds_the_safety_question_s_phone_and_cutscene_answers_are_flags
+- 6.1 s shorttest: dec1_1_approved_seconds_let_the_index_s_cutscene_and_phone_labels_through_inside_them_only
+- 6.0 s memetest: a_silent_a_humming_or_a_frozen_cut_is_not_a_live_start
+- 5.3 s shorttest: dec1_a_the_payoff_shot_and_every_shot_of_the_last_line_are_up_a_whole_second
 <!-- /quick -->
 
 <!-- full -->
