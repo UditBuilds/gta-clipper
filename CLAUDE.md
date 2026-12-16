@@ -61,7 +61,8 @@ on real data only when the owner says so. Never change, move or delete a recordi
 - **The test guard** (testguard.py, docs/test-guard.md): no test, and no program a test starts, can change anything under
   `C:\AI\gta`, `C:\AI\gta-backups` or backup.py's destination; reading works. Point a check that is refused at a temp folder.
 - Its log is `%TEMP%\gta-clipper-tests\test-guard.log` (a suite on its own: `test-guard-<suite>.log`); a new line fails the run.
-- Its one exception is heavy.py's lock (`C:\AI\gta\_heavy_job.json` and `.stale`). Never add another.
+- Its one exception is heavy.py's lock (`C:\AI\gta\_heavy_job.json` and `.stale`; guardtest's made-up folder, in temp, has its
+  own at its top). Never add another.
 - **Known gaps** (docs/test-guard.md, section 6): it stops accidents, not everything. It can't judge sqlite3 URIs; a relative path, a
   variable or a script in a cmd, PowerShell or robocopy command line; streams on the folder itself, `\\.\` and Volume paths, odd
   trailing dots; a sitecustomize.py found before ours; `_winapi.CreateProcess`; every form of ffmpeg's tee and of the files its
