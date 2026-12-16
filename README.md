@@ -4,8 +4,8 @@
   play, or confirm the facts a Short may state. The pipeline finds the footage, cuts it, captions it and checks it.
 - **How:** everything runs locally on one Windows laptop: ffmpeg, a local vision model (Qwen3-VL through Ollama),
   faster-whisper and the Kokoro voice, and many plain code rules that decide what may ship.
-- **Checked:** 853 automated checks, 846 of them in the laptop's full test run (7 more check only the frozen /launch),
-  and GitHub runs 773 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
+- **Checked:** 890 automated checks, 883 of them in the laptop's full test run (7 more check only the frozen /launch),
+  and GitHub runs 810 of them on every pull request. Nothing is uploaded automatically: I watch every Short and upload it myself.
 
 ## How it works
 
@@ -85,8 +85,8 @@ is weak evidence: 14 rated clips from 2 videos. Details in [eval/BASELINE.md, v8
 9,866. These are three posted Shorts, not a controlled test. The narrated Shorts that followed got 203-1,241 views,
 which is why the pipeline changed (below).
 
-**4. Tests:** 859 checks in the full run (about 12 min on the laptop; 866 with `--frozen`, which adds the suite that
-checks only the frozen /launch), 797 in the quick run, and 786 on GitHub's
+**4. Tests:** 883 checks in the full run (about 12 min on the laptop; 890 with `--frozen`, which adds the suite that
+checks only the frozen /launch), 821 in the quick run, and 810 on GitHub's
 Windows machines for every pull request. Before the ffmpeg fix below, 522 checks took 75.5 min.
 
 ## How it got here
@@ -174,7 +174,8 @@ Live entry points:
 | `bank.py` | the content bank: `build`, and `posted` / `rejected`, which only I run |
 | `index.py`, `library.py` | the footage index (the vision model's look every 6 s) and its search |
 | `clip.py` | HUD pixel rules and the action score; on its own, the October GTA V clipper |
-| `day_scan.py` | a day's new recordings, scanned for candidates I judge on one page |
+| `day_scan.py` | a day's footage, prepared for finding ideas: `scout` (`scout.py`) makes sheets of frames, words, labels and locks for each file |
+| `cut_pack.py` | one cut in detail, for checking what a Short says against the frames |
 | `launch.py` | /launch, frozen: `prepare` and `render` with engine v4 |
 
 Shared parts: `explainer.py`, `assemble.py`, `cutplan.py`, `steady.py`, `proof.py` (rendering); `truth.py`, `facts.py`,

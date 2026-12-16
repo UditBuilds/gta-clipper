@@ -9,7 +9,10 @@ finds and ranks candidates and shows them on one page the owner can judge fast; 
   .\\.venv\\Scripts\\python.exe day_scan.py look                      the vision model on each candidate's punch only
   .\\.venv\\Scripts\\python.exe day_scan.py sheets                    thumbnails for the review page
   .\\.venv\\Scripts\\python.exe day_scan.py overview STEM [STEM ...]   a frame every 10 s, 30 a sheet, to look at by eye
-  .\\.venv-tts\\Scripts\\python.exe day_scan.py transcribe STEM ...   Whisper over whole recordings (voice detector, beam 1)
+  .\\.venv-tts\\Scripts\\python.exe day_scan.py transcribe STEM ...   Whisper over whole recordings or saved clips (voice
+                                                                  detector, beam 1)
+  .\\.venv-tts\\Scripts\\python.exe day_scan.py scout --day 2026-12-12  the day's files as folders to read for ideas: sheets
+                                                                  of frames, the words, labels and locks (scout.py)
   .\\.venv\\Scripts\\python.exe day_scan.py page                      index.html from judged.json (what was seen)
 
 Cheap passes first: `measure` is the run /launch and the bank make of every recording (launch.run_clip into the bank's
@@ -37,12 +40,15 @@ PER_10_MIN = 6                  # at most this many spikes per 10 minutes of foo
 EDGE = 3.0                      # nothing in the first or last 3 s (the PS5's own start and end)
 
 
-def video_of(stem):
-    for ext in (".webm", ".mp4"):
-        p = INPUT / f"{stem}{ext}"
-        if p.is_file():
-            return p
-    raise SystemExit(f"ERROR: no recording {stem} in {INPUT}")
+def video_of(stem, folders=None):
+    """A recording in input; folders: where to look instead, in that order."""
+    folders = folders or (INPUT,)
+    for folder in folders:
+        for ext in (".webm", ".mp4"):
+            p = folder / f"{stem}{ext}"
+            if p.is_file():
+                return p
+    raise SystemExit(f"ERROR: no recording {stem} in {' or '.join(str(d) for d in folders)}")
 
 
 def day_dir(day):
@@ -178,11 +184,19 @@ def hear_cmd(day, log=print):
     return scan
 
 
-def transcribe_cmd(stems, day, log=print):
-    """Whisper over each whole recording, cheaply: the voice detector skips the stretches with no speech and the beam is 1
-    (speech.words, which checks finished Shorts, keeps beam 5 and no detector). The lines, in the recording's seconds, go
-    to transcripts\\<stem>.json. NPC dialogue is the funny candidates' best signal and the spikes miss it."""
+def heard_in(video):
+    """([(start, end, word)], the sound's seconds) of a whole file, heard cheaply: the voice detector skips the stretches
+    with no speech and the beam is 1 (speech.words, which checks finished Shorts, keeps beam 5 and no detector)."""
     import speech
+    sound = speech.audio(video)
+    segments, _ = speech.load().transcribe(sound, language="en", word_timestamps=True, vad_filter=True, beam_size=1,
+                                           condition_on_previous_text=False)
+    return [(w.start, w.end, w.word.strip()) for s in segments for w in (s.words or [])], round(len(sound) / 16000, 1)
+
+
+def transcribe_cmd(stems, day, log=print):
+    """Whisper over each whole recording in input or saved clip in marked (Dec 16) (heard_in). The lines, in the file's
+    seconds, go to transcripts\\<stem>.json. NPC dialogue is the funny candidates' best signal and the spikes miss it."""
     tdir = day_dir(day) / "transcripts"
     tdir.mkdir(parents=True, exist_ok=True)
     import meme_marked
@@ -192,14 +206,11 @@ def transcribe_cmd(stems, day, log=print):
         if out.is_file():
             continue
         t = time.perf_counter()
-        sound = speech.audio(video_of(stem))
-        segments, _ = speech.load().transcribe(sound, language="en", word_timestamps=True, vad_filter=True, beam_size=1,
-                                               condition_on_previous_text=False)
-        words = [(w.start, w.end, w.word.strip()) for s in segments for w in (s.words or [])]
+        words, seconds = heard_in(video_of(stem, (INPUT, ROOT / "marked")))
         lines = meme_marked.lines_of(words)
         for ln in lines:
             ln["text"] = meme_short.censor(ln["text"])
-        write_json(out, {"stem": stem, "seconds": round(len(sound) / 16000, 1), "lines": lines,
+        write_json(out, {"stem": stem, "seconds": seconds, "lines": lines,
                          "took_s": round(time.perf_counter() - t, 1)})
         log(f"  {stem}: {len(lines)} lines in {time.perf_counter() - t:.0f} s")
 
@@ -444,12 +455,20 @@ def page_cmd(day, log=print):
 
 def main(argv=None):
     import fastff
-    fastff.use()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=("measure", "spikes", "hear", "transcribe", "look", "sheets", "overview", "page"))
-    ap.add_argument("stems", nargs="*")
-    ap.add_argument("--day", default=time.strftime("%Y-%m-%d"))
+    ap.add_argument("what", choices=("measure", "spikes", "hear", "transcribe", "look", "sheets", "overview", "page", "scout"))
+    ap.add_argument("stems", nargs="*", help="file names; scout: of recordings or saved clips, instead of --day")
+    ap.add_argument("--day", help="the review folder's day, YYYY-MM-DD (default today); scout: the day the files ended on")
+    ap.add_argument("--every", type=float, help="scout: a frame every so many seconds (default 2)")
+    ap.add_argument("--out", help="scout: its folder (default C:\\AI\\gta\\review\\<today>\\scout)")
     a = ap.parse_args(argv)
+    if a.what == "scout":
+        import scout                     # not at the top: it needs .venv-tts, and this file runs under .venv too
+        return scout.command(a.stems, a.day, scout.EVERY_S if a.every is None else a.every, a.out)
+    if a.every is not None or a.out:
+        ap.error("--every and --out are scout's")
+    a.day = a.day or time.strftime("%Y-%m-%d")
+    fastff.use()
     import heavy
     heavy.main_guard(f"day_scan.py {a.what}")
     t = time.perf_counter()

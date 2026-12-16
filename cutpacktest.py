@@ -73,6 +73,16 @@ def put_index(root, stem, path, segments, profile="gta6_bigmap", seconds=75.0):
     write_json(lib, data)
 
 
+def video(path, seconds, start=0.0, more=()):
+    """A made-up recording that tells its own time (above), from second `start` on. more: other arguments for the encoder."""
+    bars = (f"color=black:s={W}x{H}:r=30:d={seconds}[k];color=white:s={W}x180:r=30:d={seconds}[p];"
+            f"color=white:s={W}x180:r=30:d={seconds}[q];[k][p]overlay=x='-{W}+(t+{start})*8':y=0:eval=frame[a];"
+            f"[a][q]overlay=x='-{W}+mod(t+{start}+0.0001,1)*{W}':y=180:eval=frame,format=yuv420p[v]")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=f=440:r=16000:d={seconds}",
+                    "-filter_complex", bars, "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast",
+                    "-crf", "16", *more, "-c:a", "aac", "-t", str(seconds), str(path)], check=True)
+
+
 _made = {}
 
 
@@ -85,13 +95,6 @@ def gta():
     for name in ("input", "marked", "shorts", "bank", "library", "review", "import-unsure", "usb-drop", "heldout"):
         (root / name).mkdir()
 
-    def video(path, seconds, start=0.0):
-        bars = (f"color=black:s={W}x{H}:r=30:d={seconds}[k];color=white:s={W}x180:r=30:d={seconds}[p];"
-                f"color=white:s={W}x180:r=30:d={seconds}[q];[k][p]overlay=x='-{W}+(t+{start})*8':y=0:eval=frame[a];"
-                f"[a][q]overlay=x='-{W}+mod(t+{start}+0.0001,1)*{W}':y=180:eval=frame,format=yuv420p[v]")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=f=440:r=16000:d={seconds}",
-                        "-filter_complex", bars, "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast",
-                        "-crf", "16", "-c:a", "aac", "-t", str(seconds), str(path)], check=True)
     rec = root / "input" / f"{REC}.mp4"
     video(rec, 75)
     video(root / "marked" / f"{CUT}.mp4", 30, 35.0)
@@ -203,14 +206,15 @@ def the_time_stamped_on_a_frame_is_that_frames_second():
             == ["0:12.3", "0:59.9", "1:00.0", "10:05.4"]), miss
 
 
-def stamp_misses(text, size, at, spots):
-    """How many pixels of each spot (a picture's part from `at` on) differ from `text` drawn there alone."""
+def stamp_misses(text, size, at, spots, wide=3):
+    """How many pixels of each spot (a picture's part from `at` on, `wide` times the letters' size wide) differ from `text`
+    drawn there alone."""
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=black:s={TW}x{TH}", "-vf",
                         f"drawtext=fontfile='{cut_pack.FONT}':fontsize={size}:fontcolor=white:box=1:boxcolor=black@0.75:"
                         f"boxborderw=5:x={at[0]}:y={at[1]}:text='{text.replace(':', chr(92) + ':')}'", "-frames:v", "1",
                         str(Path(tmp) / "s.png")], check=True)
-        part = (slice(at[1], at[1] + round(size * 0.75)), slice(at[0], at[0] + 3 * size))
+        part = (slice(at[1], at[1] + round(size * 0.75)), slice(at[0], at[0] + wide * size))
         want = picture(Path(tmp) / "s.png")[part] > 150
     return [int((want ^ (spot[part] > 150)).sum()) for spot in spots]
 
