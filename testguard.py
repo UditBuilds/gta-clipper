@@ -244,11 +244,21 @@ def program(event, args):
 
 # --- The hook ---
 
+def writes(mode, flags, to_write=WRITE_FLAGS):
+    """Whether an "open" event opens its file to write. Python's open gives a mode and flags, os.open no mode, and a file
+    that C code opens (ssl's keylog_filename) a mode and flags 0: one of the two is enough. Neither: taken for a write."""
+    if isinstance(flags, int) and flags & to_write:
+        return True
+    if mode is None:
+        return not isinstance(flags, int)
+    return any(letter in mode for letter in "wax+")
+
+
 def judge(event, args):
     """(what, path) to refuse, or None: what one event would change under a protected folder."""
     if event == "open":
-        path, _, flags = args
-        if not isinstance(flags, int) or not flags & WRITE_FLAGS:
+        path, mode, flags = args
+        if not writes(mode, flags):
             return None
         what, targets, entry = "write", (path,), False
     elif event == "_winapi.CreateFile":
@@ -283,9 +293,9 @@ def judge(event, args):
 WATCHED = frozenset(EVENTS) | frozenset(PROGRAMS) | {"open", "_winapi.CreateFile", "sqlite3.connect"}
 
 
-def hook(event, args, watched=WATCHED, flags=WRITE_FLAGS):
+def hook(event, args, watched=WATCHED, writes=writes):
     """Every audit event of this process. An error in here isn't caught: it stops the operation, which is the safe side."""
-    if event not in watched or event == "open" and isinstance(args[2], int) and not args[2] & flags:
+    if event not in watched or event == "open" and not writes(args[1], args[2]):
         return                                                 # (a read, by far the most: nothing to look at)
     if State is None or State.log is None or getattr(_busy, "on", False):      # (None: Python is shutting down)
         return

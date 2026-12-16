@@ -157,6 +157,31 @@ tried("sqlite", lambda: sqlite3.connect(GTA / "new.db"))
 
 
 @check
+def a_file_that_c_code_opens_is_judged_by_its_mode():
+    """(review #8) Python's own open says in its flags that it writes; a file that C code opens (ssl's key log) comes with a mode
+    and flags 0, and the guard took that for a read. Any of w, a, x, + in the mode is a write, whatever the flags, and so
+    is an open that says neither; "rb" with flags 0 and os.open to read stay allowed, and so does a key log in temp"""
+    with world() as w:
+        code, out, err = w.run(TRY + """
+import ssl, sys
+keys = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+tried("ssl's key log", lambda: setattr(keys, "keylog_filename", str(NEW)))
+for mode in ("w", "ab", "x", "r+"):
+    for flags in (0, None):
+        tried(f"{mode}, flags {flags}", lambda: sys.audit("open", str(OLD), mode, flags))
+tried("neither", lambda: sys.audit("open", str(OLD), None, None))
+for mode, flags in (("rb", 0), ("r", None), (None, os.O_RDONLY)):
+    sys.audit("open", str(OLD), mode, flags)
+keys.keylog_filename = str(FREE / "keys.txt")
+print("reads and temp work:", (FREE / "keys.txt").is_file())
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        same, lines = w.files() == w.before, w.refused()
+    return (good and same and "reads and temp work: True" in out and len(got["tried"]) == 10 and names_in(lines) == got["tried"]), (
+        got, same, lines[:2])
+
+
+@check
 def however_the_path_is_written():
     """another letter case, the other slashes, "..", a relative path and, on Windows, \\\\?\\ in front, a short name
     (ALONGF~1) and a junction that leads there are all the same folder; C:\\AI\\gta-clipper is not C:\\AI\\gta"""

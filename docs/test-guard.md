@@ -152,3 +152,14 @@ underneath for the real folders: no program in the tests ever runs without one.
   guarded, so it works during a run.
 - **A network path to the same disk** (`\\localhost\C$\AI\gta`).
 - **`posted_topics.json` and `facts.json`:** in the repo, so not protected (section 1).
+
+## 7. The review of PR 68 (Dec 16): what it found, and the deliberate breaks
+
+A read-only review (Gemini) found gaps in the guard; each was looked up in the code before anything changed, and each got a
+check in guardtest.py first. "Failed on" is what the check was seen to fail on: the code as it was, or a line put back on
+purpose after the fix. Every one passed again with the fix in. Names, sizes and times of the real folders were compared
+before and after the breaks.
+
+| review | what was wrong | check | failed on | then |
+|---|---|---|---|---|
+| #8 | a file that C code opens (`ssl`'s `keylog_filename`) was taken for a read: Python reports `("open", path, "ab", 0)`. The review had the flags as None; they are the number 0, so `hook()` let it through before `judge()` saw it | `a_file_that_c_code_opens_is_judged_by_its_mode` | the old code: all 10 ways went through, ssl's log was written | passed |
