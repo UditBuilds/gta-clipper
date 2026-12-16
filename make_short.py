@@ -19,7 +19,8 @@ The script is an explainer.py script with a few more settings:
   "approved"     [{"file": "input/....webm", "from_s": 148, "to_s": 161, "why": "my crash in the crash cam"}]: seconds of
                  your recording you watched whose index label "cutscene" or "phone" is wrong. Inside them only, those two
                  labels, and the safety question's phone and cutscene answers (Dec 1 b), are let through as flags; a menu,
-                 map or loading screen never is, and every other check still runs (Dec 1)
+                 map or loading screen never is, and every other check still runs (Dec 1). With "map": true in it as well
+                 (Dec 16) the game's full-screen map is let through there too, where the index's own line calls it a map
 
 What it does, in order, stopping at the first step that finds a problem:
   1. checks the title, description, hashtags and word count, and every line's facts against facts.json (facts.py);
@@ -822,6 +823,24 @@ APPROVED_ONLY = ("only the index's \"cutscene\" and \"phone\" labels and the saf
                  "answers are let through (as flags), in these seconds only; menus, maps, loading screens, the safety "
                  "question's other answers, the footage locks, the never-shown rules and the blood and swearing checks "
                  "still run")
+# "map": true on an approval (Dec 16): the seconds show the game's full-screen map (where a rare car is). The index has one
+# label, menu_map, for maps, menus, shops and the weapon wheel alike, and the safety question one answer ("menu or map"), so
+# the label alone can't say which: a menu is never let through by it. What tells them apart is the model's own words: the
+# index's line for those seconds, and the safety answer's note, must speak of a map and of nothing in NOT_A_MAP. Of the
+# index's 121 menu_map stretches on Dec 16, 37 hold seconds that pass; the rest are menus, shops and the weapon wheel.
+# The safety question's note passed on 8 of 9 looks at real maps (one had the story list open over it) and on 0 of 4 at menus.
+MAP_LABEL, MAP_ANSWER = "menu_map", "menu_or_map"
+MAP_WORD = re.compile(r"\bmaps?\b", re.IGNORECASE)
+NOT_A_MAP = re.compile(r"\b(menus?|paus\w+|studio|settings?|inventory|wardrobe|sav(e|es|ed|ing)|load(s|ed|ing)?)\b", re.IGNORECASE)
+APPROVED_MAP = ("in these seconds only, the index's \"cutscene\" and \"phone\" labels and the safety question's phone and cutscene "
+                "answers are let through (as flags), and so is the game's map, where the index's own line and the safety "
+                "question's note call it a map; menus, loading screens, the safety question's other answers, the footage "
+                "locks, the never-shown rules and the blood and swearing checks still run")
+
+
+def reads_as_map(text):
+    """Whether the model's words for some seconds say they show the game's map, and no menu."""
+    return bool(MAP_WORD.search(str(text or ""))) and not NOT_A_MAP.search(str(text or ""))
 
 
 def clock(seconds):
@@ -830,12 +849,18 @@ def clock(seconds):
 
 
 def approval_line(x):
-    return f"{x['file']} {clock(x['from_s'])}-{clock(x['to_s'])} ({x['from_s']:g}-{x['to_s']:g} s): {x['why']}"
+    return (f"{x['file']} {clock(x['from_s'])}-{clock(x['to_s'])} ({x['from_s']:g}-{x['to_s']:g} s"
+            + (", a map" if x.get("map") else "") + f"): {x['why']}")
+
+
+def approval_means(x):
+    """What an approval lets through, in words."""
+    return APPROVED_MAP if x.get("map") else APPROVED_ONLY
 
 
 def approvals_of(script, root=None):
-    """(approvals, problems) of the script's "approved" list. Each approval is {"file", "from_s", "to_s", "why"} and
-    nothing else (never a bare true): a footage file the script shows, its seconds (148 or "2:28"), from_s before to_s,
+    """(approvals, problems) of the script's "approved" list. Each approval is {"file", "from_s", "to_s", "why"}, with
+    "map": true when its seconds show the game's map (Dec 16), and nothing else (never a bare true): a footage file the script shows, its seconds (148 or "2:28"), from_s before to_s,
     and why in words. Returned as {file, from_s, to_s (floats), why, path (footage_path, for matching)}. A problem stops
     the Short before anything renders."""
     raw = script.get("approved")
@@ -848,7 +873,10 @@ def approvals_of(script, root=None):
     out, problems = [], []
     for n, a in enumerate(raw, 1):
         where = f"approved[{n}]"
-        if not isinstance(a, dict) or set(a) != set(APPROVED_KEYS):
+        if isinstance(a, dict) and "map" in a and a["map"] is not True:
+            problems.append(f"{where}: map is true (these seconds show the game's full-screen map) or left out")
+            continue
+        if not isinstance(a, dict) or set(a) - {"map"} != set(APPROVED_KEYS):
             problems.append(f"{where} must be {how}, and nothing else: {json.dumps(a, ensure_ascii=False)[:160]}")
             continue
         file, why = a["file"], a["why"]
@@ -868,7 +896,7 @@ def approvals_of(script, root=None):
             problems += [f"{where}: {b}" for b in bad]
             continue
         out.append({"file": file, "from_s": float(lo), "to_s": float(hi), "why": why.strip(),
-                    "path": footage_path(file, root)})
+                    "path": footage_path(file, root), **({"map": True} if "map" in a else {})})
     return out, problems
 
 
@@ -876,22 +904,42 @@ def approvals_text(approved):
     """claims.txt's part on the owner's approvals ("" when there are none)."""
     if not approved:
         return ""
-    return ("\nAPPROVED BY YOU (" + APPROVED_ONLY + ")\n" + "".join(f"  {approval_line(x)}\n" for x in approved))
+    return "".join(f"\nAPPROVED BY YOU ({means})\n" + "".join(f"  {approval_line(x)}\n" for x in approved if approval_means(x) == means)
+                   for means in dict.fromkeys(map(approval_means, approved)))
 
 
-def approved_index(idx, spans):
+def map_lines(idx, segment, a, b):
+    """What the index's model wrote about the part a..b of a menu_map segment: its sheets' lines there, or the segment's own
+    when it has none. A sheet that calls those seconds something else no Short may show is said as that label."""
+    import index
+    every = float(idx.get("every") or (idx.get("settings") or {}).get("every_s") or 6.0)
+    there = [s for s in idx.get("sheets") or [] if float(s["t"]) < b - 1e-6 and a + 1e-6 < float(s["t"]) + every]
+    lines = [str(s.get("notable") or "") if s.get("activity", MAP_LABEL) == MAP_LABEL else f"({s['activity']})" for s in there
+             if s.get("activity", MAP_LABEL) in index.NEVER_USE]
+    return lines or [str(n.get("text") or "") for n in segment.get("notable") or []]
+
+
+def approved_index(idx, spans, maps=()):
     """A copy of a recording's index in which the parts of its "cutscene" and "phone" segments inside spans ([(from_s,
     to_s)], the recording's seconds) count as usable. Nothing else changes: a menu or loading screen is never usable, and
-    footage_short.clean() keeps its 0.5 s guard wherever a label goes on past a span's edge."""
+    footage_short.clean() keeps its 0.5 s guard wherever a label goes on past a span's edge.
+    maps (Dec 16): the spans approved with "map": true. Inside them a menu_map segment is usable where every line of the
+    index for those seconds reads as a map (map_lines, reads_as_map), sheet by sheet; a menu in between stays never usable."""
     edges = sorted({t for span in spans for t in span})
+    sheets = {float(s["t"]) for s in idx.get("sheets") or []} if maps else set()
     segments = []
     for s in idx.get("segments") or []:
-        if not (s.get("never_use") and s.get("activity") in APPROVED_LABELS):
+        as_map = bool(maps) and s.get("activity") == MAP_LABEL
+        if not (s.get("never_use") and (s.get("activity") in APPROVED_LABELS or as_map)):
             segments.append(s)
             continue
-        cuts = [s["start_s"]] + [t for t in edges if s["start_s"] < t < s["end_s"]] + [s["end_s"]]
+        cuts = [s["start_s"]] + [t for t in (sorted({*edges, *sheets}) if as_map else edges)
+                                 if s["start_s"] < t < s["end_s"]] + [s["end_s"]]
         for x, y in zip(cuts, cuts[1:]):
-            inside = any(a - 1e-6 <= x and y <= b + 1e-6 for a, b in spans)
+            inside = any(a - 1e-6 <= x and y <= b + 1e-6 for a, b in (maps if as_map else spans))
+            if as_map and inside:
+                lines = map_lines(idx, s, x, y)
+                inside = bool(lines) and all(map(reads_as_map, lines))
             segments.append(dict(s, start_s=x, end_s=y, never_use=not inside, **({"approved": True} if inside else {})))
     return dict(idx, segments=segments)
 
@@ -977,7 +1025,13 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                "every": float((idx or {}).get("every") or ((idx or {}).get("settings") or {}).get("every_s") or 6.0)}
         # The owner's approvals of this file, in the recording's seconds (a cut's shifted like its spans)
         mine = [(x["from_s"] + shift, x["to_s"] + shift, x) for x in approved if x["path"] == footage_path(f, root)]
-        view = approved_index(idx, [(lo, hi) for lo, hi, _ in mine]) if idx is not None and mine else idx
+        maps = [(lo, hi) for lo, hi, x in mine if x.get("map")]
+        view = approved_index(idx, [(lo, hi) for lo, hi, _ in mine], maps) if idx is not None and mine else idx
+        labels = "cutscene, phone and map" if maps else "cutscene and phone"
+        told = lambda a, b: "" if not maps else "".join(
+            f"; the index says of {library.hms(max(s['start_s'], a))}-{library.hms(min(s['end_s'], b))}: "
+            + " / ".join(map(repr, map_lines(idx, s, max(s["start_s"], a), min(s["end_s"], b)))) + ", and only what reads as a map is let "
+            "through" for s in idx.get("segments") or [] if s.get("activity") == MAP_LABEL and s["start_s"] < b and a < s["end_s"])
         for s in spans if stem else []:
             a, b = float(s["start_s"]) + shift, float(s["end_s"]) + shift
             where = (f"line {s['line']}: {stem if shift else path.name} {library.hms(a)}-{library.hms(b)} ({s['what']}"
@@ -985,12 +1039,13 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
             if idx is not None and not footage_short.clean(view, a - pad, b + pad):
                 not_ready.append(f"{where} is not clean footage in the index: a cutscene, menu, phone call or loading "
                                  f"screen is in it or within {footage_short.GUARD_S:g} s"
-                                 + ("; your approval lets only the cutscene and phone labels through, inside its seconds "
-                                    "only (" + "; ".join(approval_line(x) for _, _, x in mine) + ")" if mine else ""))
+                                 + (f"; your approval lets only the {labels} labels through, inside its seconds "
+                                    "only (" + "; ".join(approval_line(x) for _, _, x in mine) + ")" if mine else "")
+                                 + told(a - pad, b + pad))
             elif view is not idx and not footage_short.clean(idx, a - pad, b + pad):
                 # the same pad as the clean check (Gemini #11, Dec 14): a label let through inside the pad is flagged too
                 g = footage_short.GUARD_S + pad
-                flags.append(f"APPROVED: {where} has the index's cutscene or phone label in it or within {g:g} s, let "
+                flags.append(f"APPROVED: {where} has the index's {labels.replace(' and ', ' or ')} label in it or within {g:g} s, let "
                              "through by your approval: "
                              + "; ".join(approval_line(x) for lo, hi, x in mine if lo < b + g and a - g < hi))
             # ...and a cut's own name at its own seconds too: a lock written under a saved clip's name before Dec 13
@@ -1029,12 +1084,18 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                 inside = [x for x, _ in ok]
                 rest = [x for x in sheets if not any(x is y for y in inside)]
                 not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(rest, safety.BLOCKING))]
+                # A sheet inside a map approval whose own note reads as a map: "menu or map" is a flag there too (Dec 16)
+                shows_map = [x for x, by in ok if any(y.get("map") for y in by) and reads_as_map(x["answer"].get("note"))]
                 not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(
-                    inside, tuple(k for k in safety.BLOCKING if k not in APPROVED_SAFETY)))]
+                    [x for x in inside if not any(x is y for y in shows_map)],
+                    tuple(k for k in safety.BLOCKING if k not in APPROVED_SAFETY)))]
+                not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(
+                    shows_map, tuple(k for k in safety.BLOCKING if k not in (*APPROVED_SAFETY, MAP_ANSWER))))]
                 flags += [f"APPROVED: {where}: the safety question saw {what} at {library.hms(x['from_s'])}-"
                           f"{library.hms(x['to_s'])}, inside seconds you approved, so a flag, not a block: "
                           + "; ".join(approval_line(y) for y in by) + ". Look at it"
-                          for x, by in ok for _, _, what in safety.found([x], APPROVED_SAFETY)]
+                          for x, by in ok for _, _, what in safety.found([x], (*APPROVED_SAFETY, *(
+                              [MAP_ANSWER] if any(x is y for y in shows_map) else [])))]
                 not_ready += [f"{where}: never shown: {w}" for w in safety.never_shown(rec, sheets, a, b)]
                 flags += [f"BLOOD at {path.name} {library.hms(x)}-{library.hms(y)}: look at it"
                           for x, y, _ in safety.found(sheets, ("blood_or_gore",))]
@@ -1409,7 +1470,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     log(f"  Checks passed: {result['words']} spoken words, {len({f['id'] for c in result['claims'] for f in c['facts']})} "
         f"facts used, {sum(1 for p in result['picks'] if p['picked'])} pictures picked")
     for x in result["approved"]:          # the owner's approved seconds, before anything renders (Dec 1)
-        log(f"  APPROVED by you: {approval_line(x)}. {APPROVED_ONLY[0].upper()}{APPROVED_ONLY[1:]}")
+        means = approval_means(x)
+        log(f"  APPROVED by you: {approval_line(x)}. {means[0].upper()}{means[1:]}")
     payoff = result["payoff"]
     log(f"  Opening: payoff first, {payoff['flash_s']:g} s of {Path(payoff['file']).name} at {payoff['at']} at 0:00, "
         "no loop ending" if payoff["used"] else "  Opening: the old one (line 1's own shots); see the NO PAYOFF BEAT "
@@ -1447,7 +1509,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             run_log["payoff_first"]["closing"] = {**payoff["closing"], "shown_from_s": (own[-1] if own else {}).get(
                 "source_start_s"), "shown_s": (own[-1] if own else {}).get("seconds")}
         if result["approved"]:                # the owner's approved seconds (Dec 1), in the one log.json
-            run_log["approved"] = [{**{k: x[k] for k in APPROVED_KEYS}, "labels": list(APPROVED_LABELS)}
+            run_log["approved"] = [{**{k: x[k] for k in APPROVED_KEYS}, "labels": [*APPROVED_LABELS, *([MAP_LABEL] if x.get("map")
+                                                                                                     else [])]}
                                    for x in result["approved"]]
         if settings:                          # the series and every setting's value and origin (Dec 16)
             run_log["series"] = {"name": settings["series"], "settings": settings["settings"]}

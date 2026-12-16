@@ -698,6 +698,133 @@ def a_real_render_lets_the_game_speak():
             and abs(log["durations"]["video_s"] - log["durations"]["voice_s"]) < 0.1), (piece, tone, music, inside, seen, log["game_shots"])
 
 
+# --- Step 3: the owner's map approvals ---
+
+MAP_LINE, MENU_LINE = "Player views map with location markers and shop info.", "Player views weapon stats in inventory menu."
+WHY_MAP = "I opened the map to show where the car is"
+
+
+def sheet(t, line, activity="menu_map"):
+    return {"t": t, "notable": line, "activity": activity}
+
+
+def map_world(tmp, sheets=(sheet(6.0, MAP_LINE), sheet(12.0, MAP_LINE)), label="menu_map", notable=()):
+    """game_world whose index calls 6-18 s a menu_map (or another label), with these sheets there."""
+    return game_world(tmp, segments=[("on_foot", 0.0, 6.0), {"activity": label, "start_s": 6.0, "end_s": 18.0, "notable": [
+        {"t": 6.0, "text": t} for t in notable]}, ("on_foot", 18.0, 30.0)], sheets=list(sheets))
+
+
+def map_script(at=8.0, seconds=2.0, spans=((6.0, 18.0),), **more):
+    """A script whose second line shows the map at `at`, with an approval of each span (more: its other keys)."""
+    approved = [{"file": FILE, "from_s": a, "to_s": b, "why": WHY_MAP, **more} for a, b in spans]
+    return game_script([shot(1), shot(3)], [shot(at, seconds), shot(21)], [shot(23)], [shot(25)], **({"approved": approved} if approved else {}))
+
+
+@check
+def a_map_is_shown_only_where_the_owner_approved_it_as_one():
+    """the index calls 6-18 s menu_map and its lines say it is a map. --check on a shot at 8-10 s: NOT READY with no approval
+    and with one that doesn't say map; with "map": true over 6-18 s it passes, and says so (APPROVED by you, and a FLAG); over
+    6-9.5 s, which ends inside the shot, or 6-10.2 s, under half a second after it, it is NOT READY"""
+    cases = {"none": dict(spans=()), "plain": {}, "map": dict(map=True), "short": dict(map=True, spans=((6.0, 9.5),)),
+             "close": dict(map=True, spans=((6.0, 10.2),))}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = map_world(tmp)
+        got = {k: game_check(root, map_script(**how)) for k, how in cases.items()}
+    return ([k for k, g in got.items() if g["ready"]] == ["map"]
+            and all("is not clean footage in the index" in got[k]["last"] and "line 2" in got[k]["last"] for k in ("none", "plain", "short", "close"))
+            and "your approval lets only the cutscene and phone labels through" in got["plain"]["last"]
+            and "your approval lets only the cutscene, phone and map labels through" in got["short"]["last"]
+            and "FLAG: APPROVED: line 2" in got["map"]["text"] and "cutscene, phone or map label" in got["map"]["text"]
+            and "APPROVED by you" in got["map"]["text"] and "a map): " + WHY_MAP in got["map"]["text"]
+            and "menus, loading screens" in got["map"]["text"]), {k: g["last"] for k, g in got.items()}
+
+
+@check
+def a_menu_or_a_loading_screen_is_never_let_through_as_a_map():
+    """all of it under an approval with "map": true over the whole 6-18 s, each NOT READY: the weapon menu, the pause menu's map
+    tab, a menu whose line doesn't say what it is, no line at all, a loading screen (the label, or a sheet of the stretch), a shot
+    that runs from the map into the menu after it, and one that stops 0.3 s before that menu. The reason quotes the index's
+    line. A shot on the map part alone passes, and so does a stretch with no sheets whose own line says map"""
+    two = lambda second: (sheet(6.0, MAP_LINE), sheet(12.0, second))
+    worlds = {"weapons": dict(sheets=two(MAP_LINE)[:0] + (sheet(6.0, MENU_LINE), sheet(12.0, MENU_LINE))),
+              "pause": dict(sheets=(sheet(6.0, "Mission pause menu with map and mission options visible"),)),
+              "unsaid": dict(sheets=(sheet(6.0, "Player stands near parked cars."),)), "no line": dict(sheets=()),
+              "loading": dict(label="loading"), "loading sheet": dict(sheets=(sheet(6.0, MAP_LINE), sheet(6.0, "A black screen.", "loading"))),
+              "into": dict(sheets=two(MENU_LINE)), "near": dict(sheets=two(MENU_LINE)), "map part": dict(sheets=two(MENU_LINE)),
+              "own line": dict(sheets=(), notable=[MAP_LINE])}
+    at = {"into": 11.0, "near": 9.7}
+    got = {}
+    for name, how in worlds.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            got[name] = game_check(map_world(tmp, **how), map_script(at.get(name, 8.0), map=True))
+    bad = [k for k in worlds if k not in ("map part", "own line")]
+    return (all(got[k]["ready"] is False and "line 2: " in got[k]["last"] and "is not clean footage in the index" in got[k]["last"] for k in bad)
+            and got["map part"]["ready"] is True and got["own line"]["ready"] is True
+            and repr(MENU_LINE) in got["weapons"]["last"] and repr(MENU_LINE) in got["into"]["last"] and "'(loading)'" in got["loading sheet"]["last"]), (
+        {k: g["last"] for k, g in got.items()})
+
+
+@check
+def the_words_that_tell_a_map_from_a_menu_hold_on_real_lines():
+    """reads_as_map on lines the index really wrote (Dec 16): the maps pass; the weapon wheel, the wardrobe, the shops, the save
+    screen, the photo studio, the pause menu and a map tab picked in a menu don't"""
+    maps = ("Player views map with tattoo parlor marker highlighted.", "Player navigates map with mission options and delivery tasks.",
+            "Player views map of Vice-Dale County and surrounding islands.", "Player sets destination on map near VCIA waterway.",
+            "Player views map with locations and options for style and thrift shops.", "Player views map with mission markers and a security alert.")
+    menus = ("Player changes outfits in wardrobe menu.", "Player switches longarms in weapon menu, no action taken.",
+             "Player in Photo Studio viewing map with blurred game background.", "Menu screen with map selected, blurred gameplay background",
+             "Mission pause menu with map and mission options visible", "Player reviews dialogue and maps in pause menu.",
+             "Game save menu displayed with multiple save slots and mission summaries.", "Player views gun skins in a shop menu with price and stats.",
+             "Game paused at mission end with menu options visible", "Player views collectible cards at pawn shop with staff present.",
+             "Player in menu, selecting Map option in VI game interface.", "", None)
+    return (all(map(make_short.reads_as_map, maps)) and not any(map(make_short.reads_as_map, menus))), (
+        [m for m in maps if not make_short.reads_as_map(m)], [m for m in menus if make_short.reads_as_map(m)])
+
+
+@check
+def map_is_true_or_left_out():
+    """an approval's "map" that is false, "yes" or 1, or any key but map beyond the four, stops the Short; "map": true still needs its
+    why and its seconds; an approval without it is read exactly as before"""
+    read = lambda **change: make_short.approvals_of(map_script(**change))
+    wrong = {repr(v): read(map=v) for v in (False, "yes", 1, None)}
+    other = read(map=True, by="owner")
+    no_why = make_short.approvals_of({**map_script(), "approved": [{"file": FILE, "from_s": 6, "to_s": 18, "why": " ", "map": True}]})
+    good, plain_one = read(map=True), read()
+    return (all(got == [] and "map is true" in why[0] for got, why in wrong.values()) and other[0] == [] and "nothing else" in other[1][0]
+            and no_why[0] == [] and "why says" in no_why[1][0] and good[1] == [] and good[0][0]["map"] is True
+            and plain_one[1] == [] and set(plain_one[0][0]) == {"file", "from_s", "to_s", "why", "path"}), (wrong, other, no_why, good, plain_one)
+
+
+@check
+def the_render_lets_a_map_through_by_the_same_rule():
+    """gameplay_checks of a render, with a stand-in for the safety question that says "menu or map" over the shot: inside a map
+    approval it is a flag when its note says map, and blocks when the note says menu, when it also sees a loading screen or a
+    cutscene outside the approval's word, or under an approval without map; posted footage under a map approval still blocks, and
+    log.json and claims.txt say what was let through"""
+    run_log = {"visuals": [{"line": 2, "source": f"{FILE}@8", "start_s": 9.0, "seconds": 2.0, "source_start_s": 8.0}]}
+    says = lambda note, **more: {s: {"note": note, "menu_or_map": True, **more} for s in (8.0, 9.0)}
+    cases = {"map": (says(MAP_LINE), True, None), "menu": (says(MENU_LINE), True, None), "loading": (says(MAP_LINE, loading_or_black=True), True, None),
+             "plain": (says(MAP_LINE), False, None), "posted": (says(MAP_LINE), True, checktest.lock(8.5, 9.0))}
+    got = {}
+    for name, (answers, as_map, used) in cases.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            root = map_world(tmp)
+            if used:
+                (root / "shorts" / "_used_footage.json").write_text(json.dumps(used), encoding="utf-8")
+            approved = make_short.approvals_of(map_script(**({"map": True} if as_map else {})), root)[0]
+            got[name] = make_short.gameplay_checks(
+                copy.deepcopy(run_log), [FILE], Path(tmp) / "short.mp4", root, root / "shorts", "me", library_dir=root / "library",
+                bank_file=root / "bank" / "content_bank.json", log=lambda *a: None, approved=approved,
+                checker=lambda game: shorttest.GameChecker(answers), hear=lambda p: {"early": [], "later": []})
+    stop = {k: " ".join(g[0]) for k, g in got.items()}
+    flags = " ".join(got["map"][1])
+    text = make_short.approvals_text(make_short.approvals_of(map_script(map=True))[0])
+    return (stop["map"] == "" and "the safety question saw menu or map" in flags and "menu or map" in stop["menu"]
+            and "loading or black screen" in stop["loading"] and "menu or map" in stop["plain"] and "not clean" in stop["plain"]
+            and "posted or rejected" in stop["posted"] and "(" + make_short.APPROVED_MAP + ")" in text and WHY_MAP in text
+            and make_short.APPROVED_ONLY not in text), (stop, flags, text)
+
+
 def main():
     heavy.main_guard("seriestest.py")     # one heavy job at a time: it makes tiny videos with ffmpeg
     sys.exit(0 if testkit.run(CHECKS) else 1)
