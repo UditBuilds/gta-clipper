@@ -14,6 +14,8 @@ The script is an explainer.py script with a few more settings:
   "topic", "topic_score": {"score": 1-5, "why": "..."}   how much the topic matters to every player (under 3 warns)
   each line:  "facts": ["release-date"]   the facts.json IDs that line states, or [] for none
   each shot:  "query": "swamp airboat", "region": "Grassrivers"   instead of "file" (see picker.py)
+  "series"       "tests", "mystery", "cars" or "npc": series.json's settings for that kind of Short, where the script
+                 doesn't give its own (Dec 16, series.py, docs/series.md)
   "approved"     [{"file": "input/....webm", "from_s": 148, "to_s": 161, "why": "my crash in the crash cam"}]: seconds of
                  your recording you watched whose index label "cutscene" or "phone" is wrong. Inside them only, those two
                  labels, and the safety question's phone and cutscene answers (Dec 1 b), are let through as flags; a menu,
@@ -60,6 +62,7 @@ from pathlib import Path
 import facts as facts_file
 import fastff
 import picker
+import series
 import tag_media
 
 GTA_ROOT = Path(r"C:\AI\gta")
@@ -76,7 +79,8 @@ WORDS_TARGET = (55, 200)                  # outside it warns; since Dec 6 the sa
 WORDS_LIMIT = (55, 200)                   # outside it nothing renders (Dec 6, the owner: from 115, for 18-60 s Shorts;
                                           # Dec 1: from 85)
 OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
-            "closing_s", "approved")      # settings explainer.py doesn't know
+            "closing_s", "approved",      # settings explainer.py doesn't know
+            "series", "part", "length_s", "closing_line")             # ...and the series's (series.py, Dec 16)
 MIN_TOPIC_SCORE = 3
 # Payoff first (Nov 30; the owner's rule after Gemini's review of Nov 29: open on the action). A beat marked "payoff": true
 # is the shot that shows the result the Short promises (the "+11%" notice, the stars gone); "payoff_at" is when in the
@@ -420,7 +424,13 @@ def squeezed_by_flash(run_log):
 def check_script(script, facts, tags, recent=None, allow_weak=False, today=None, allow_stale=False, root=None):
     """Every check that needs no render. Returns a dict: problems, warnings, claims, picks, resolved (the script
     explainer.py gets: its own settings and nothing else, every query now a file), stale (the time-sensitive facts it
-    uses that were checked more than 3 days before today: a problem, or only a warning with allow_stale)."""
+    uses that were checked more than 3 days before today: a problem, or only a warning with allow_stale), script (the
+    script with its series's settings in it, the same object when it uses none) and settings (how each was chosen, or
+    None: series.apply, Dec 16). A series or a setting that can't be used is a ShortError."""
+    try:
+        script, settings = series.apply(script)
+    except series.SeriesError as e:
+        raise ShortError(f"series: {e}") from None
     problems = title_problems(script.get("title")) + upload_problems(script)
     warnings = []
     words = spoken_words(script)
@@ -476,7 +486,7 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
         warnings.append(NO_PAYOFF)
     return {"problems": problems + fact_problems + pick_problems + payoff["problems"] + approval_problems,
             "warnings": warnings + fact_warnings + pick_warnings, "claims": claims, "picks": picks, "resolved": resolved,
-            "words": words, "stale": stale, "payoff": payoff, "approved": approved}
+            "words": words, "stale": stale, "payoff": payoff, "approved": approved, "script": script, "settings": settings}
 
 
 def upload_text(script):
@@ -1092,6 +1102,12 @@ def length_check(words, speed, limits):
     return [], [f"the Short may be too {'long' if over else 'short'} by its word count: {text}"] if over or under else [], text
 
 
+def length_limits(settings):
+    """(shortest, longest) seconds of a Short whose script or series says so ("length_s", Dec 16), or None."""
+    chosen = (settings or {}).get("settings", {}).get("length_s")
+    return tuple(chosen["value"]) if chosen else None
+
+
 def planned_log(resolved, root, rate):
     """What a render's log.json would say is on screen, estimated without the voice: {"visuals": [...]} with the keys
     gameplay_checks reads. Each line is as long as its words at `rate` words a second; the rest is explainer.py's own plan
@@ -1127,7 +1143,8 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
                 ".venv-tts\\Scripts\\python.exe"]
     resolved = result["resolved"]
     speed = float(resolved.get("speed", explainer.DEFAULT_SPEED))
-    bad, warnings, text = length_check(result["words"], speed, (explainer.MIN_TOTAL_S, explainer.MAX_TOTAL_S))
+    bad, warnings, text = length_check(result["words"], speed, length_limits(result["settings"])
+                                       or (explainer.MIN_TOTAL_S, explainer.MAX_TOTAL_S))
     log(f"  Length, estimated: {text}")
     for warning in warnings:
         log(f"  WARNING: {warning}")
@@ -1312,6 +1329,10 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
                               today, allow_stale, root)
     except (facts_file.FactsError, tag_media.TagError, picker.PickError) as e:
         raise ShortError(str(e)) from None
+    given, script = script, result["script"]       # with its series's settings in it (Dec 16); script.json keeps the given
+    settings = result["settings"]
+    for line in series.report_lines(settings) if settings else []:
+        log(line)
     if not tags:
         result["warnings"].append("no pictures are tagged yet: run tag_media.py so shots can ask for pictures")
     for pick in result["picks"]:
@@ -1347,7 +1368,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         (out / "NOT-POSTABLE.txt").write_text(NOT_POSTABLE, encoding="utf-8")
     else:
         start_render(out)
-    (out / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
+    (out / "script.json").write_text(json.dumps(given, indent=2, ensure_ascii=False), encoding="utf-8")
     resolved_path = out / "script_resolved.json"
     resolved_path.write_text(json.dumps(result["resolved"], indent=2, ensure_ascii=False), encoding="utf-8")
     write_upload(out, script)
@@ -1369,6 +1390,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         if result["approved"]:                # the owner's approved seconds (Dec 1), in the one log.json
             run_log["approved"] = [{**{k: x[k] for k in APPROVED_KEYS}, "labels": list(APPROVED_LABELS)}
                                    for x in result["approved"]]
+        if settings:                          # the series and every setting's value and origin (Dec 16)
+            run_log["series"] = {"name": settings["series"], "settings": settings["settings"]}
         # Not ready until every check below has passed (Dec 15): a run that stops in between leaves no Short that looks
         # ready (write_verdict writes what the checks said)
         run_log["ready"], run_log["not_ready"] = False, [UNFINISHED]
@@ -1398,6 +1421,10 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     if not pacing["length_ok"]:
         not_ready.append(f"it is {pacing['length_s']:.1f} s long; the target is {pacing['target_s'][0]}-"
                          f"{pacing['target_s'][1]} s (cut or add words, or change the speed, 1.1 at most)")
+    limits = length_limits(settings)
+    if limits and pacing["length_ok"] and not limits[0] <= pacing["length_s"] <= limits[1]:     # its own range (Dec 16)
+        not_ready.append(f"it is {pacing['length_s']:.1f} s long; its length_s is {limits[0]:g}-{limits[1]:g} s (from: "
+                         f"{settings['settings']['length_s']['from']})")
     not_ready += pacing["warnings"]
     if payoff["used"]:
         not_ready += opening_problems(run_log, payoff, root) + hook_line_problems(run_log, result["resolved"], payoff)

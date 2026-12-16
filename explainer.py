@@ -103,6 +103,9 @@ MAX_MUSIC_VOLUME = 2.0               # music_volume: 1 is the level above, 0.5 i
 # GAME_UNDER_LU under the voice while it speaks and rises GAME_LIFT_DB in its pauses (the same dip as the music's,
 # deeper), with a short fade at each cut so no cut clicks. The loop ending's repeat of the first shot stays silent.
 GAME_LUFS, GAME_LIFT_DB, GAME_FADE_S = -27.0, 7.0, 0.04
+# A game-audio shot (Dec 16, "audio": "game"): the footage's own sound is what you hear, with the voice silent over it.
+# The script's "game_music" says what the music does meanwhile: "duck" (far down) or "cut" (gone); a shot may say its own.
+GAME_MUSIC = ("duck", "cut")
 # Sound effects, made here from noise and sine waves. A whoosh peaks on the cut when a line starts or a pan begins; a
 # hit lands on a card. Not on every cut. All are cut above 8 kHz: they don't need it, and it keeps them off the voice's
 # "s" sounds. The levels are measured as loudness under the voice (explainertest.py checks them).
@@ -279,7 +282,8 @@ SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_asp
              "sound", "seconds", "follows", "min_seconds"}
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
-               "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner"}
+               "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner", "game_music",
+               "game_shot_volume"}
 OFF_CENTRE = 0.1                     # a subject further than this from the crop's middle gets zooms only, never a drift
 PAN_BLUR = 0.14                      # a pan's motion blur, as a share of its step per frame: a camera's half-open shutter
 
@@ -859,6 +863,16 @@ def load_script(path, root):
         problems.append(f"game_volume is how loud the footage's own sound is next to normal: 1 is normal, 0.5 quieter, "
                         f"up to {MAX_MUSIC_VOLUME:g} louder")
         game_volume = 1.0
+    game_music = script.get("game_music", GAME_MUSIC[0])
+    if game_music not in GAME_MUSIC:
+        problems.append("game_music is duck (the music goes far down under a game-audio shot) or cut (it stops there)")
+        game_music = GAME_MUSIC[0]
+    shot_volume = script.get("game_shot_volume", 1.0)
+    if (isinstance(shot_volume, bool) or not isinstance(shot_volume, (int, float))
+            or not 0 < shot_volume <= MAX_MUSIC_VOLUME):
+        problems.append(f"game_shot_volume is how loud a game-audio shot's own sound is next to normal: 1 is normal, 0.5 "
+                        f"quieter, up to {MAX_MUSIC_VOLUME:g} louder")
+        shot_volume = 1.0
     grade = script.get("grade", True)
     if not isinstance(grade, bool):
         problems.append("grade is true (a little more contrast and colour, and a soft vignette) or false (none)")
@@ -943,7 +957,8 @@ def load_script(path, root):
             "open_card": open_card.strip().upper() if open_card else None, "music": music,
             "music_volume": float(music_volume), "sfx": sfx, "lines": parsed, "layout": layout,
             "caption_style": caption_style, "grade": grade, "notes": notes, "end_pill": pill,
-            "game_volume": float(game_volume), "loop_ending": loop_ending, "top_banner": top_banner}
+            "game_volume": float(game_volume), "loop_ending": loop_ending, "top_banner": top_banner,
+            "game_music": game_music, "game_shot_volume": float(shot_volume)}
 
 
 def parse_top_banner(value):
@@ -1340,7 +1355,8 @@ def find_music(root, name):
 
 
 def parse_music(value, root):
-    """The music setting as None (no music), "auto" or a file's path, and a problem to report (or None)."""
+    """The music setting as None (no music), "auto", a file's path or a folder's (Dec 16: pick_music takes one of its
+    tracks, as "auto" does of the music folder's), and a problem to report (or None)."""
     if value is None or value is False:
         return None, None
     if isinstance(value, str) and value.strip().lower() == "auto":
@@ -1348,6 +1364,9 @@ def parse_music(value, root):
     if not isinstance(value, str) or not value.strip():
         return None, f'music is a file in {root / MUSIC_DIR}, "auto" to pick one from there, or null for none'
     path = find_music(root, value.strip())
+    folder = next((p for p in (root / MUSIC_DIR / value.strip(), root / value.strip()) if p.is_dir()), None)
+    if path is None and folder is not None:
+        return (folder, None) if music_tracks(root, folder) else (None, f"music: {folder} has no audio files in it")
     if path is None:
         return None, f"music file not found: {value!r} is in neither {root / MUSIC_DIR} nor {root}"
     if stream_of(probe(path), "audio") is None:
@@ -1365,9 +1384,9 @@ def kokoro_voices():
         return tuple(sorted(voices.files))
 
 
-def music_tracks(root):
-    """Every file in the music folder that has audio, by name."""
-    folder = root / MUSIC_DIR
+def music_tracks(root, folder=None):
+    """Every file in the music folder (or another one) that has audio, by name."""
+    folder = folder or root / MUSIC_DIR
     if not folder.is_dir():
         return []
     return sorted((p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in MUSIC_EXTS
@@ -1376,10 +1395,12 @@ def music_tracks(root):
 
 def pick_music(choice, root, seconds, seed):
     """The track to use, and how it was chosen. "auto" picks from the music folder, the same one each time for the same
-    title, and prefers a track long enough to play without looping. None if there is no music."""
-    if choice != "auto":
+    title, and prefers a track long enough to play without looping. A folder is picked from in the same way. None if
+    there is no music."""
+    folder = choice if isinstance(choice, Path) and choice.is_dir() else None
+    if choice != "auto" and folder is None:
         return choice, ("named in the script" if choice else None)
-    tracks = music_tracks(root)
+    tracks = music_tracks(root, folder)
     if not tracks:
         return None, None
     long_enough = [p for p in tracks if float(probe(p).get("format", {}).get("duration", 0)) >= seconds]

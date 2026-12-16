@@ -84,6 +84,7 @@ SUITES = [
     suite("storytest", ".venv-tts", 7, frozen=True),        # /launch's story rules and gate (Dec 1: frozen)
     suite("editortest", ".venv-tts", 83),
     suite("checktest", ".venv-tts", 10),                     # make_short.py --check without a render (Dec 15)
+    suite("seriestest", ".venv-tts", 8),                     # series.json, game-audio shots, map approvals (Dec 16 d)
     suite("explainertest", ".venv-tts", 112),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
@@ -121,6 +122,7 @@ for _tier in MINIMUM:
                                          # banktest 5)
     MINIMUM[_tier] += 13                 # + of Dec 16 b (the test guard: guardtest)
     MINIMUM[_tier] += 16                 # + of Dec 16 c (the review of PR 68: guardtest)
+    MINIMUM[_tier] += 8                  # + of Dec 16 d (the series: seriestest)
 
 
 def chosen(tier, only=None, frozen=False):
