@@ -114,3 +114,35 @@ sizes and times of all 75,483 files and folders under the protected folders were
 `C:\AI\gta\test`; it was there already, so nothing was written this time. Both are now in
 `%TEMP%\gta-clipper-tests\selftest`, and the checks on them are the same ones. No other suite, and no model that was loaded
 (Whisper, Kokoro), wrote anything there.
+
+## 5. The guard (`testguard.py`)
+
+- **On:** `run_tests.py` switches it on for the whole run, testkit for a suite run on its own (hudtest and selftest do it
+  themselves). It is off unless `GTA_TEST_GUARD` is set; no program sets that or names the guard (guardtest checks it).
+- **In this process:** `sys.addaudithook`. A change under a protected folder raises `PermissionError("test guard: refused
+  <what> <path>")` before it happens. A path is compared as written and as it really is: another letter case, `/`, `..`,
+  `\\?\`, a relative path, a short name (`GTA-BA~1`) or a junction makes no difference. `mkdir` of a folder that is there
+  passes, because it changes nothing (heavy.py does that to `C:\AI\gta` each time).
+- **In a Python program a test starts:** `testguard_site\sitecustomize.py`, through `PYTHONPATH`. If the guard can't start,
+  the program stops (exit code 97). One that would start without it (environment cut down, `-I`, `-E`, `-S`) isn't started.
+- **ffmpeg:** judged by its command line: the last word, any other whole path that isn't an input, what its filters write,
+  and the folder it runs in. Any other program with a protected folder in its command line isn't started.
+- **The log:** `%TEMP%\gta-clipper-tests\test-guard.log` (a suite on its own: `test-guard-<suite>.log`): when, the check, the
+  program, what and where. A check with a new line fails, whatever it returned, and so does the run.
+- **The exception:** `_heavy_job.json` and its `.stale` marker, to write and delete. Nothing else.
+
+`guardtest.py` checks all of it on a made-up folder in temp (13 checks, on GitHub too: that job runs on Windows). Its Dec 15
+check runs the same code twice: with the guard it stops at its first write, without it the made-up library is overwritten.
+
+## 6. What it can't see
+
+- **A program that isn't Python, ffmpeg or ffprobe and hides where it writes:** a script file it reads, a path put together
+  from variables. No test starts one today.
+- **An ffmpeg output in the middle of its command line that is named without its folder** and points out of the folder it
+  runs in (`..\gta\x.mp4`, then another output). Nothing in the repo does that.
+- **Native code inside Python:** a library that opens files by itself (onnxruntime, ctranslate2, PyAV), and ctypes calls. The
+  log-only run's comparison of the disk showed none.
+- **Programs that were running already:** Ollama writes where it likes. The nightly backup (23:45) isn't a test and isn't
+  guarded, so it works during a run.
+- **A network path to the same disk** (`\\localhost\C$\AI\gta`).
+- **`posted_topics.json` and `facts.json`:** in the repo, so not protected (section 1).
