@@ -341,6 +341,30 @@ for flags in (["-I"], ["-E"], ["-S"], ["-u", "-Es"], ["-X", "utf8", "-I"]):
 
 
 @check
+def python_s_options_are_read_as_python_reads_them():
+    """(review #2) -I, -E or -S leaves the guard out wherever Python would find it: in one word with others, and after an option
+    whose value is a word of its own (-uW ignore, -X utf8, --check-hash-based-pycs always). A value that only looks like
+    one (-uWError), and what comes after the program's name or -c, is no option: those programs run"""
+    with world() as w:
+        code, out, err = w.run(TRY + START + """
+for flags in ("-uW ignore -I", "-W ignore -E", "-uX utf8 -S", "-BuE", "--check-hash-based-pycs always -I", "-uWError -I", "-X utf8 -uIc pass"):
+    tried(flags, lambda: start(*flags.split()))
+def runs(*words):
+    try:
+        return subprocess.run([sys.executable, *words], capture_output=True).returncode == 0
+    except PermissionError:
+        return "refused"
+print(json.dumps([runs(*words) for words in (
+    ("-uWError", "-c", "pass"), ("-W", "ignore", "-c", "pass", "-I"), ("-uc", "pass", "-E"), ("-Xutf8", "plain.py", "ok.txt", "-S"),
+    ("--check-hash-based-pycs", "always", "plain.py", "ok.txt", "-I"))]))
+""" + SAY)
+        good, got = nothing_went_through(out) if code == 0 else (False, err)
+        lines = w.refused()
+    return (good and json.loads(out.splitlines()[0]) == [True] * 5 and names_in(lines) == got["tried"]
+            and all("leaves PYTHONPATH out" in x for x in lines)), (got, out[:200], lines)
+
+
+@check
 def an_ffmpeg_output_there_is_refused():
     """(c) ffmpeg isn't started when its last word is under a protected folder, nor when a second output, a file: address, a
     tee, -progress or a filter's own file (metadata=print:file=, vidstab's result=) is, nor when it runs in one (index.py

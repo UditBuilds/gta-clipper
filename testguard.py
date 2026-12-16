@@ -198,25 +198,25 @@ def lost(env):
 
 
 def leaves_it_out(words):
-    """Why Python with these options wouldn't load the guard, or None."""
-    skip = False
-    for word in words[1:]:
-        if skip:
-            skip = False
-            continue
-        if not word.startswith("-") or word == "-":
-            break
-        letters = word[1:]
-        if letters[0] in "XW":
-            skip = len(letters) == 1
-            continue
+    """Why Python with these options wouldn't load the guard, or None. Read as Python reads them: letter by letter, up to the
+    program's name, -c or -m; W, X and --check-hash-based-pycs take a value, the rest of the word or else the next one."""
+    rest = iter(words[1:])
+    for word in rest:
+        if not word.startswith("-") or word in ("-", "--"):
+            return None
         if word.startswith("--"):
+            if word == "--check-hash-based-pycs":
+                next(rest, None)
             continue
-        flags = re.split("[cm]", letters)[0]
-        if set(flags) & set("IES"):
-            return f"{word} leaves PYTHONPATH out"
-        if flags != letters:
-            break
+        for k, letter in enumerate(word[1:], 2):
+            if letter in "IES":
+                return f"{word} leaves PYTHONPATH out"
+            if letter in "cm":
+                return None
+            if letter in "WX":
+                if k == len(word):
+                    next(rest, None)
+                break
     return None
 
 
