@@ -155,7 +155,8 @@ def a_screenshot_is_placed_in_the_recording_that_holds_its_time():
 @check
 def scout_shows_the_owner_marks_and_the_series_in_a_file_and_in_a_cut_of_it():
     """scout.tag_marks: a recording's screenshot and series lines in its own seconds; for a cut of it that starts at 40 s, the
-    same in the cut's seconds (the screenshot at 0:10.0); with no series_tags.json, nothing (a scout made before stays done)"""
+    same in the cut's seconds (the screenshot at 0:10, scout's m:ss); with no series_tags.json, nothing (a scout made before stays
+    done)"""
     with tempfile.TemporaryDirectory() as tmp:
         root = world(tmp)
         shots = Path(tmp) / "Screenshots"
@@ -165,26 +166,27 @@ def scout_shows_the_owner_marks_and_the_series_in_a_file_and_in_a_cut_of_it():
         series_tags.command(root / "bank", root / "library", [shots], log=lambda *a: None)
         own = scout.tag_marks(DAY1, 80.0, {"kind": "recording"}, root)
         cut = scout.tag_marks("Grand Theft Auto VI_20261216115959", 30.0, {"kind": "cut", "recording": DAY1, "from_s": 40.0}, root)
-    return (bare == {} and own["owner"][0].startswith("0:50.0: your PS5 screenshot") and len(own["series"]) == 4
-            and cut["owner"][0].startswith("0:10.0") and len(cut["series"]) == 1 and cut["series"][0].startswith("0:02.0-0:14.0: tests")), (bare, own, cut)
+    return (bare == {} and own["owner"][0].startswith("0:50: your PS5 screenshot") and len(own["series"]) == 4
+            and cut["owner"][0].startswith("0:10: your PS5 screenshot") and len(cut["series"]) == 1
+            and cut["series"][0].startswith("0:02-0:14: tests")), (bare, own, cut)
 
 
 @check
 def scout_series_keeps_only_the_files_with_that_series():
-    """scout --series npc: of the day's two files only the one with an npc moment is kept, the other is a note; with no
+    """scout --series cars: of the day's two files only the one with a cars moment is kept, the other is a note; with no
     series_tags.json, or a series that isn't one, it stops before anything is written"""
     files = [{"stem": DAY1, "path": f"C:\\made-up\\{DAY1}.webm", "length": 80.0}, {"stem": DAY2, "path": f"C:\\made-up\\{DAY2}.webm", "length": 60.0}]
     errors = {}
     with tempfile.TemporaryDirectory() as tmp:
         root = world(tmp)
-        for name, why in (("no tags", "npc"), ("wrong", "npcs")):
+        for name, why in (("no tags", "cars"), ("wrong", "carz")):
             if name == "wrong":
                 series_tags.command(root / "bank", root / "library", [Path(tmp) / "none"], log=lambda *a: None)
             try:
                 errors[name] = scout.by_series(files, why, root)
             except cut_pack.PackError as e:
                 errors[name] = f"PackError: {e}"
-        keep, notes = scout.by_series([dict(f, path=str(root / "input" / Path(f["path"]).name)) for f in files], "npc", root)
+        keep, notes = scout.by_series([dict(f, path=str(root / "input" / Path(f["path"]).name)) for f in files], "cars", root)
     return ([f["stem"] for f in keep] == [DAY1] and len(notes) == 1 and DAY2 in notes[0] and "bank.py tags" in errors["no tags"]
             and "one of" in errors["wrong"]), (keep, notes, errors)
 

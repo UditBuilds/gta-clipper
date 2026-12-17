@@ -610,7 +610,8 @@ def parse_beat(raw, root):
                             "y": BANNER_Y}
     elif beat == "lockon":
         need("file", "box")
-        visual = parse_shot_object({k: v for k, v in rest.items() if k not in ("box", "label")} | {"layout": "full"}, root)
+        visual = parse_shot_object({k: v for k, v in rest.items() if k not in ("box", "label", "zoom_max")} | {"layout": "full"},
+                                   root)
         visual["lock"] = parse_lock(raw, visual)
         visual["source"] += " (lock-on)"
     elif beat == "compare":
