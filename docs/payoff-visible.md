@@ -57,7 +57,19 @@ Off for `mystery` and `npc`.
 4:5 card with a circle. Review render only (its footage is posted, so it is NOT READY by design):
 `C:\AI\gta\review\2026-12-17\proof-stars`.
 
-(Results below, after the render.)
+**The render (Dec 17, 22:3x): READY as a review render, nothing recorded.** The cop line's last shot is a deep lock-on at
+18.3-20.1 s of the Short:
+
+- **zoom 1.96x** (of 3x allowed): the stars box is 244 px of the recording wide, and at 1.96x it fills the 900 px safe width
+  (852 px on screen with its outline). So the zoom stopped at the box's width, not at 3x.
+- **at its end the screen shows 303x538 px of the recording, each 3.57 screen px.** The star is a clear white star about 30 px
+  across on a 1080x1920 screen (in Part 3's 4:5 card it was a few pixels).
+- Above the picture's top edge the screen shows the dimmed, blurred copy: no black bars.
+- The box holds all six star slots and only one star is lit, so most of the box is grass. A box round the one slot (or a
+  `"stars_1"` part in hud_regions.json) would zoom to 3x: each recording pixel about 5.5 screen px, softer. The owner decides
+  which looks better.
+
+Frames: `C:\AI\gta\review\2026-12-17\proof-stars\short.mp4` at 18.3-20.1 s.
 
 ## Checks
 
