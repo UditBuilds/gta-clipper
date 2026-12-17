@@ -83,7 +83,8 @@ WORDS_LIMIT = (55, 200)                   # outside it nothing renders (Dec 6, t
                                           # Dec 1: from 85)
 OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
             "closing_s", "approved",      # settings explainer.py doesn't know
-            "series", "part", "length_s", "closing_line")             # ...and the series's (series.py, Dec 16)
+            "series", "part", "length_s", "closing_line",             # ...and the series's (series.py, Dec 16)
+            "line_payoff_full")                                        # (Dec 17 b)
 MIN_TOPIC_SCORE = 3
 # Payoff first (Nov 30; the owner's rule after Gemini's review of Nov 29: open on the action). A beat marked "payoff": true
 # is the shot that shows the result the Short promises (the "+11%" notice, the stars gone); "payoff_at" is when in the
