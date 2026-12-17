@@ -23,10 +23,10 @@ YouTube's buttons. `"zoom_max"` (1.1-3) over 1.6 makes it a deep lock-on (videos
 
 A lock-on without `zoom_max` is placed and drawn exactly as before.
 
-## 2. Named HUD regions: `"region": "stars"`
+## 2. Named HUD regions: `"hud": "stars"`
 
 ```json
-{"beat": "lockon", "file": "input/Grand Theft Auto VI_20261212151310.webm", "at": "1:07.3", "region": "stars"}
+{"beat": "lockon", "file": "input/Grand Theft Auto VI_20261212151310.webm", "at": "1:07.3", "hud": "stars"}
 ```
 
 `hud_regions.json` names parts of GTA 6's HUD, the same names for both layouts (gta6, the small minimap, to Dec 4; gta6_bigmap
@@ -38,8 +38,9 @@ from Dec 5):
 | `notification` | 1496, 944, 400, 108 | the box at the bottom right where the game says what you earned ("Strength Workout +11%"), measured on one frame (`_20261128123932` at 18:29.0) |
 
 make_short.py turns the name into the box of the recording's own layout (its index's profile; with no index, by its date), in
-the video's own pixels, and gives it `"zoom_max": 3` unless the beat says its own. A name the layout hasn't got, a region with a
-`box`, a region on a shot that isn't a lock-on, and a recording indexed without its HUD (gta6_nohud) are problems.
+the video's own pixels, and gives it `"zoom_max": 3` unless the beat says its own. A name the layout hasn't got, a `hud` with a
+`box`, a `hud` on a shot that isn't a lock-on, and a recording indexed without its HUD (gta6_nohud) are problems. The key is
+`hud`, not `region`: a shot's `"region"` is the picker's (a Rockstar picture's place, `"region": "Vice City"`), and stays so.
 
 **Why not in profiles\*.json:** the index keeps each recording's HUD samples with the SHA-256 of its profile's bytes
 (`index.pass_fields_of`). One more key there and the next `bank.py build` would read every recording's HUD again.
@@ -52,7 +53,7 @@ Off for `mystery` and `npc`.
 
 ## 4. The proof: Part 3's cop line with the stars locked on
 
-`examples/payoff-visible/part3-cop-stars.json` is Part 3 as posted, but the cop line ends on `"region": "stars"` instead of the
+`examples/payoff-visible/part3-cop-stars.json` is Part 3 as posted, but the cop line ends on `"hud": "stars"` instead of the
 4:5 card with a circle. Review render only (its footage is posted, so it is NOT READY by design):
 `C:\AI\gta\review\2026-12-17\proof-stars`.
 
