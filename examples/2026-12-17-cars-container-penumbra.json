@@ -36,7 +36,8 @@
         "own-container-car-map"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:03.0", "focus": 0.5, "seconds": 2.6}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:01.5", "focus": 0.45, "seconds": 1.6},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:04.0", "focus": 0.55}
       ],
       "green": ["RACE TRACK"],
       "red": []
