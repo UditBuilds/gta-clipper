@@ -196,7 +196,7 @@ def a_script_with_nothing_new_is_left_alone():
 
 @check
 def check_prints_every_setting_and_where_it_came_from():
-    """a script of a made-up series that gives its own music_volume and length_s: --check prints all nine settings, each with
+    """a script of a made-up series that gives its own music_volume and length_s: --check prints all ten settings, each with
     its value and script, series or default; the made-up script that asked for nothing new gets none of it"""
     script = plain(series="mine", music_volume=1.3, length_s=[18, 40])
     with series_file(mine=SERIES), tempfile.TemporaryDirectory() as tmp:
@@ -205,7 +205,8 @@ def check_prints_every_setting_and_where_it_came_from():
     want = {"top_banner": ('"I TESTED THIS"', "series"), "music": ("null", "series"), "music_volume": ("1.3", "script"),
             "length_s": ("[18, 40]", "script"), "payoff_flash_s": ("1.5", "series"),
             "closing_line": ('"Comment what I should test next."', "series"), "caption_style": ('"v4"', "series"),
-            "game_music": ('"cut"', "series"), "game_shot_volume": ("1.0", "default")}
+            "game_music": ('"cut"', "series"), "game_shot_volume": ("1.0", "default"),
+            "line_payoff_full": ("false", "default")}           # Dec 17 b: the tenth setting
     found = {k: [x for x in lines if x.startswith(k + " ")] for k in want}
     return (got["ready"] is True and "Series: mine (a made-up one)" in lines
             and set(want) == set(series.DEFAULTS)
@@ -1373,6 +1374,170 @@ def the_mystery_music_folder_is_there_with_tracks():
     folder = explainer.parse_music(series.load_series("mystery")["music"], make_short.GTA_ROOT)
     return (isinstance(folder[0], Path) and folder[0].is_dir() and folder[1] is None
             and len(explainer.music_tracks(make_short.GTA_ROOT, folder[0])) >= 1), folder
+
+
+# --- Payoffs people can see (Dec 17 b, Part B): deep lock-ons, named HUD regions, line_payoff_full ---
+
+def stars_recording(tmp):
+    """A made-up 1280x720 recording: a dark gradient with a red square of 30x30 px whose top-right corner is 8 px from the
+    picture's top-right corner (where GTA 6 draws its stars), and a tone."""
+    path = Path(tmp) / "stars.mkv"
+    explainer.ffmpeg(["-f", "lavfi", "-i", "gradients=s=1280x720:r=30:d=8:c0=0x203040:c1=0x305060:speed=0.02", "-f", "lavfi", "-i",
+                      "sine=f=400:r=48000:d=8", "-filter_complex", "[0:v]drawbox=x=1242:y=8:w=30:h=30:color=red:t=fill[v]",
+                      "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-g", "30",
+                      "-c:a", "pcm_s16le", "-t", "8", path])
+    return path
+
+
+def deep_lock(root, box, **more):
+    """explainer.py's reading of a one-shot lock-on on input/stars.mkv (a script of four lines; the lock-on ends line 2)."""
+    beat = {"beat": "lockon", "file": "input/stars.mkv", "at": "2", "box": box, **more}
+    return loaded(game_script([shot(1), shot(3)], [shot(2), beat], [shot(6)], [shot(13)]), root)["lines"][1]["visuals"][-1]
+
+
+@check
+def a_deep_lock_on_brings_a_region_at_the_edge_into_the_safe_area():
+    """a lock-on of a region 8 px under the picture's top right: refused as before without zoom_max (it can't reach the safe
+    area by 1.6x); with "zoom_max": 3 it is placed: zoomed past 1.6x and no more than 3, the box inside the safe area at its end,
+    its middle at CENTRE_X across, and how many of the recording's pixels the screen shows; zoom_max over 3, or on a picture,
+    is refused"""
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        (root / "input" / "stars.mkv").write_bytes(stars_recording(tmp).read_bytes())
+        explainer.ffmpeg(["-f", "lavfi", "-i", "testsrc=s=1280x720:r=1", "-frames:v", "1", root / "input" / "p.png"])
+        explainer.probe.cache_clear()
+        for name, box, more in (("plain", [1236, 2, 42, 42], {}), ("deep", [1236, 2, 42, 42], {"zoom_max": 3}),
+                                ("over", [1236, 2, 42, 42], {"zoom_max": 3.5})):
+            try:
+                got[name] = deep_lock(root, box, **more)
+            except explainer.ScriptError as e:
+                got[name] = str(e)
+        try:
+            loaded(game_script([shot(1), shot(3)], [shot(2), {"beat": "lockon", "file": "input/p.png", "box": [600, 300, 80, 80],
+                                                             "zoom_max": 2.5}], [shot(6)], [shot(13)]), root)
+            picture = "it went on"
+        except explainer.ScriptError as e:
+            picture = str(e)
+    deep = got["deep"] if isinstance(got["deep"], dict) else {}
+    lock = deep.get("lock") or {}
+    end = explainer.lock_rect(lock, lock["zoom"] + 4 * explainer.LOCK_CREEP_PER_S) if lock.get("zoom") else (0, 0, 0, 0)
+    report = explainer.lock_report(deep) if deep and hasattr(explainer, "lock_report") else ""
+    return (isinstance(got["plain"], str) and "safe area" in got["plain"] and lock.get("deep") is True
+            and explainer.LOCK_ZOOM_MAX < lock["zoom"] <= 3.0 and explainer.SAFE_LEFT <= end[0] - explainer.LOCK_EDGE
+            and end[0] + end[2] + explainer.LOCK_EDGE <= explainer.W - explainer.SAFE_RIGHT
+            and explainer.SAFE_TOP <= end[1] - explainer.LOCK_EDGE and end[1] + end[3] <= explainer.SAFE_BOTTOM
+            and abs(end[0] + end[2] / 2 - explainer.CENTRE_X) < 2 and "screen shows" in (report or "")
+            and isinstance(got["over"], str) and "zoom_max" in got["over"] and "video" in picture), (
+        got.get("plain"), lock, end, report, got.get("over"), picture)
+
+
+@check
+def a_deep_lock_on_shows_its_region_big_in_the_middle_and_no_black():
+    """render_segment of that deep lock-on (1.5 s, the real filters and encoder): on its last frame the red square is near where
+    place_deep_lock put the box, as large as the zoom makes it, and no edge of the frame is black: what lies past the picture's
+    top and right is its own blurred copy"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        (root / "input" / "stars.mkv").write_bytes(stars_recording(tmp).read_bytes())
+        explainer.probe.cache_clear()
+        visual = deep_lock(root, [1236, 2, 42, 42], zoom_max=3)
+        frames = 45
+        slot = {"line": 1, "start": 0, "end": frames, "frames": frames, "visual": visual, "start_s": 2.0, "grade": False}
+        explainer.assign_motions([slot], "deep")
+        explainer.assign_backgrounds([slot])
+        out = Path(tmp) / "seg.mp4"
+        explainer.render_segment(slot, out, explainer.pick_encoder()[1])
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-sseof", "-0.1", "-i", str(out), "-frames:v", "1", "-f", "rawvideo",
+                              "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+    img = np.frombuffer(raw, np.uint8).reshape(explainer.H, explainer.W, 3).astype(int)
+    red = (img[..., 0] > 150) & (img[..., 1] < 80) & (img[..., 2] < 80)
+    ys, xs = np.nonzero(red)
+    lock = visual["lock"]
+    want = explainer.lock_rect(lock, explainer.lock_zoom(lock, frames - 1, frames))
+    middle = (xs.mean(), ys.mean()) if len(xs) else (0, 0)
+    edges = [img[:8].mean(), img[-8:].mean(), img[:, :8].mean(), img[:, -8:].mean()]
+    side = float(np.sqrt(red.sum()))
+    return (len(xs) > 1000 and abs(middle[0] - (want[0] + want[2] / 2)) < 30 and abs(middle[1] - (want[1] + want[3] / 2)) < 30
+            and side > 30 * lock["px_per_source_px"] * 0.8 and min(edges) > 6), (middle, want, side, lock.get("px_per_source_px"), edges)
+
+
+@check
+def the_hud_regions_have_the_same_names_in_both_gta_6_layouts():
+    """hud_regions.json names the stars and the notification for gta6 and gta6_bigmap, the same names in both, each a box
+    inside the profiles' frame; the stars hold the stars' own box of each profile (profiles\\*.json, unchanged: their bytes key
+    the index's saved HUD samples)"""
+    path = HERE / "hud_regions.json"
+    regions = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    frame = regions.get("frame")
+    stars = {n: json.loads((HERE / "profiles" / f"{n}.json").read_text(encoding="utf-8"))["stars"]["box"] for n in ("gta6", "gta6_bigmap")}
+    inside = lambda b: b[0] >= 0 and b[1] >= 0 and b[0] + b[2] <= frame[0] and b[1] + b[3] <= frame[1]
+    holds = lambda outer, inner: (outer[0] <= inner[0] and outer[1] <= inner[1] and outer[0] + outer[2] >= inner[0] + inner[2]
+                                  and outer[1] + outer[3] >= inner[1] + inner[3])
+    return (frame == [1920, 1080] and set(regions.get("gta6", {})) == set(regions.get("gta6_bigmap", {})) >= {"stars", "notification"}
+            and all(inside(b) for n in ("gta6", "gta6_bigmap") for b in regions[n].values())
+            and all(holds(regions[n]["stars"], stars[n]) for n in stars)), (regions, stars)
+
+
+@check
+def a_lock_on_names_a_hud_region_instead_of_pixels():
+    """"region": "stars" on a lock-on: make_short gives explainer.py the box of the recording's own layout (its index's profile),
+    in the video's pixels (1280x720 here, from the 1920x1080 frame), and zoom_max 3 unless the beat gives its own; an unknown
+    region lists the names, a region with a box, a region on a full shot and a recording indexed without its HUD are problems;
+    the script as given is not changed"""
+    path = HERE / "hud_regions.json"
+    regions = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"gta6_bigmap": {"stars": [0, 0, 0, 0]}}
+    script = lambda **beat: game_script([shot(1), shot(3)], [shot(2), {"beat": "lockon", "file": FILE, "at": "5", **beat}], [shot(6)], [shot(13)])
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        check = lambda s, where=root: make_short.check_script(s, facts_file.load_facts(), {}, root=where)
+        given = script(region="stars")
+        kept = copy.deepcopy(given)
+        good = check(given)
+        mine = check(script(region="notification", zoom_max=2.2))
+        bad = {"unknown": check(script(region="minimapp")), "both": check(script(region="stars", box=[1, 1, 20, 20])),
+               "full": check(game_script([shot(1), shot(3)], [shot(2), shot(5, region="stars")], [shot(6)], [shot(13)]))}
+        nohud = game_world(Path(tmp) / "nohud")
+        index = nohud / "library" / REC / "index.json"
+        data = json.loads(index.read_text(encoding="utf-8"))
+        data["profile"]["name"] = "gta6_nohud"
+        index.write_text(json.dumps(data), encoding="utf-8")
+        bad["nohud"] = check(script(region="stars"), nohud)
+    beat = good["resolved"]["lines"][1]["beats"][-1]
+    want = [round(v * k) for v, k in zip(regions["gta6_bigmap"]["stars"], (1280 / 1920, 720 / 1080, 1280 / 1920, 720 / 1080))]
+    words = {"unknown": "notification", "both": "box", "full": "lockon", "nohud": "gta6_nohud"}
+    return (good["problems"] == [] and beat.get("box") == want and beat.get("zoom_max") == 3.0 and "region" not in beat
+            and mine["resolved"]["lines"][1]["beats"][-1].get("zoom_max") == 2.2 and given == kept
+            and all(any(words[k] in p for p in g["problems"]) for k, g in bad.items())), (
+        good["problems"], beat, want, {k: g["problems"] for k, g in bad.items()})
+
+
+@check
+def line_payoff_full_stops_a_line_that_ends_on_a_card():
+    """series.json's tests and cars have line_payoff_full on, mystery and npc off. On, --check stops a script whose line 2 ends on
+    a 4:5 card, naming the line; a line that ends on a full-screen shot or a lock-on passes; off (npc), the card passes"""
+    entries = {n: series.load_series(n) for n in ("tests", "cars", "mystery", "npc")}
+    card = {"beat": "card", "file": FILE, "at": "5", "card_aspect": "4:5"}
+    lock = {"beat": "lockon", "file": FILE, "at": "5", "box": [1100, 20, 120, 60], "zoom_max": 3}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        explainer.ffmpeg(["-f", "lavfi", "-i", "sine=f=200:d=60", root / "music" / "track.wav"])
+        run = lambda name, last: game_check(root, game_script([shot(1), shot(3)], [shot(2), last], [shot(6)], [shot(13)], series=name))
+        got = {"card": run("tests", card), "full": run("tests", shot(5)), "lock": run("tests", lock), "npc": run("npc", card)}
+    stopped = lambda g: "line_payoff_full" in (g["error"] or g["last"]) and "line 2" in (g["error"] or g["last"])
+    return ([entries[n].get("line_payoff_full") for n in ("tests", "cars", "mystery", "npc")] == [True, True, False, False]
+            and got["card"]["ready"] is False and stopped(got["card"])
+            and not any(stopped(got[k]) for k in ("full", "lock", "npc"))), {k: g["error"] or g["last"] for k, g in got.items()}
+
+
+@check
+def check_says_how_sharp_a_deep_lock_on_is():
+    """--check prints a line for each deep lock-on: its zoom and how many of the recording's pixels the screen shows at its end"""
+    lock = {"beat": "lockon", "file": FILE, "at": "5", "box": [1100, 20, 120, 60], "zoom_max": 3}
+    with tempfile.TemporaryDirectory() as tmp:
+        got = game_check(game_world(tmp), game_script([shot(1), shot(3)], [shot(2), lock], [shot(6)], [shot(13)]))
+    lines = [x for x in got["text"].splitlines() if "Lock-on" in x]
+    return (len(lines) == 1 and "screen shows" in lines[0] and "px of the recording" in lines[0]), (lines, got["last"])
 
 
 def main():
