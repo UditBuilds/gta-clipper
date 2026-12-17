@@ -1948,7 +1948,17 @@ def rel(path, bank_dir):
     return quote(Path(os.path.relpath(path, bank_dir)).as_posix())
 
 
-def moment_html(m, bank, bank_dir):
+def tags_html(tag):
+    """A moment's series candidates and the owner's marks from series_tags.json (bank.py tags, Dec 17), or ""."""
+    if not tag:
+        return ""
+    series = "; ".join(f"{name} ({', '.join(why)})" for name, why in (tag.get("series") or {}).items())
+    marks = "; ".join(tag.get("marks") or [])
+    return ((f'<p class="why">Series: {esc(series)}</p>' if series else "")
+            + (f'<p class="why"><b>Your mark: {esc(marks)}</b></p>' if marks else ""))
+
+
+def moment_html(m, bank, bank_dir, tag=None):
     lib = Path(bank["library"])
     pos = ("0% 0%", "100% 0%", "0% 100%", "100% 100%")
     video = rel(m["path"], bank_dir)
@@ -1973,7 +1983,7 @@ def moment_html(m, bank, bank_dir):
             f'<div class="pics">{pics}</div>'
             f'<p class="why">{esc(m["video"][-14:])} {clock(m["start_s"])}-{clock(m["end_s"])}, peak {clock(m["peak_s"])} '
             f'({esc(m["peak_by"])}) &middot; payoff: {esc(m["payoff"]["why"])} &middot; {m["score"]:.1f} points</p>'
-            f'<p class="why">Label: {esc(label["why"])}</p>{qs}{repeats}'
+            f'<p class="why">Label: {esc(label["why"])}</p>{qs}{repeats}{tags_html(tag)}'
             f'<details><summary>Mark it ({esc(m["id"])})</summary>'
             f'<p>Posted: <code>{esc(posted)}</code> <button data-copy="{esc(posted)}">Copy</button></p>'
             f'<p>Rejected: <code>{esc(rejected)}</code> <button data-copy="{esc(rejected)}">Copy</button></p></details>'
@@ -1981,6 +1991,8 @@ def moment_html(m, bank, bank_dir):
 
 
 def page_text(bank, bank_dir):
+    import series_tags                       # what bank.py tags wrote (Dec 17), shown on each moment; nothing when it hasn't run
+    tags = {x["id"]: x for x in (series_tags.read(bank_dir) or {}).get("moments") or []}
     t = bank["totals"]
     cells = [(t["shelves"][k], SHELVES[k] + (f" ({t['unsure'][k]} unsure)" if t["unsure"][k] else "")) for k in SHELVES]
     cells += [(f"{t['covered_s'] / 60:.0f} of {t['recorded_s'] / 60:.0f}", "minutes of footage in the bank, of all recorded "
@@ -1995,9 +2007,11 @@ def page_text(bank, bank_dir):
         rows = sorted((m for m in bank["moments"] if m["shelf"] == k), key=rank_key)
         calm = [m for m in rows if quiet(m)]
         shelves += (f'<section id="{k}"><h2>{esc(title)} ({len(rows)})</h2><p class="soft">{blurb[k]}</p>'
-                    + ("".join(moment_html(m, bank, bank_dir) for m in rows if not quiet(m)) or "<p>Nothing yet.</p>")
+                    + ("".join(moment_html(m, bank, bank_dir, tags.get(m["id"])) for m in rows if not quiet(m))
+                       or "<p>Nothing yet.</p>")
                     + (f"<details><summary>{len(calm)} calm stretches (driving, walking, boats, flying: nothing happens, "
-                       "good as background)</summary>" + "".join(moment_html(m, bank, bank_dir) for m in calm) + "</details>"
+                       "good as background)</summary>" + "".join(moment_html(m, bank, bank_dir, tags.get(m["id"])) for m in calm)
+                       + "</details>"
                        if calm else "") + "</section>")
     return PAGE.format(built=esc(bank["built"].replace("T", " ")), recordings=len(bank["recordings"]),
                        totals="".join(f"<div><b>{esc(n)}</b>{esc(what)}</div>" for n, what in cells),
