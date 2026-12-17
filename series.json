@@ -9,7 +9,8 @@
     "closing_line": "Comment what I should test next.",
     "caption_style": "word",
     "game_music": "duck",
-    "game_shot_volume": 1.0
+    "game_shot_volume": 1.0,
+    "line_payoff_full": true
   },
   "mystery": {
     "about": "creepy side quests and 3 AM finds: the sound is the content",
@@ -21,7 +22,8 @@
     "closing_line": "Tell me what you think it was.",
     "caption_style": "v4",
     "game_music": "cut",
-    "game_shot_volume": 1.2
+    "game_shot_volume": 1.2,
+    "line_payoff_full": false
   },
   "cars": {
     "about": "where a rare car is, with a map shot",
@@ -33,7 +35,8 @@
     "closing_line": "Comment which car I should find next.",
     "caption_style": "word",
     "game_music": "duck",
-    "game_shot_volume": 0.8
+    "game_shot_volume": 0.8,
+    "line_payoff_full": true
   },
   "npc": {
     "about": "how the people of GTA 6 react, in their own voices",
@@ -45,6 +48,7 @@
     "closing_line": "Comment who I should bother next.",
     "caption_style": "word",
     "game_music": "cut",
-    "game_shot_volume": 1.0
+    "game_shot_volume": 1.0,
+    "line_payoff_full": false
   }
 }

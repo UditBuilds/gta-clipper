@@ -19,6 +19,7 @@ The settings, under the names a script uses for them:
   caption_style     word, phrase or v4
   game_music        "duck" or "cut": what the music does under a game-audio shot (explainer.py); a shot may say its own
   game_shot_volume  how loud a game-audio shot's own sound is: 1 is normal, up to 1.5 (Dec 17; it was 2)
+  line_payoff_full  true: each line's last shot, its payoff, is full screen or a lock-on, never a card (Dec 17 b)
 
 A top_banner's text and a closing_line may hold {n}: the script's "part". The filled words are checked like any others, so
 the number needs a confirmed fact behind it, as "Part 1" and "Part 2" had (facts.py).
@@ -39,11 +40,12 @@ CAPTION_STYLES = ("word", "phrase", "v4") # explainer.CAPTION_STYLES
 GAME_MUSIC = ("duck", "cut")              # explainer.GAME_MUSIC
 # Each setting's value when neither the script nor its series gives one: what the tools did before there were series
 DEFAULTS = {"top_banner": None, "music": None, "music_volume": 1.0, "length_s": list(LENGTH_S), "payoff_flash_s": 2.0,
-            "closing_line": None, "caption_style": "word", "game_music": "duck", "game_shot_volume": 1.0}
+            "closing_line": None, "caption_style": "word", "game_music": "duck", "game_shot_volume": 1.0,
+            "line_payoff_full": False}
 ABOUT = "about"                           # a series's own line on what it is for; not a setting
 CLOSING = "{closing_line}"                # in a line's "say": the closing line's words go here
 PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
-NEW_SCRIPT_KEYS = ("series", "part", "length_s", "closing_line", "game_music", "game_shot_volume")
+NEW_SCRIPT_KEYS = ("series", "part", "length_s", "closing_line", "game_music", "game_shot_volume", "line_payoff_full")
 NEW_SHOT_KEYS = ("audio", "game_music", "caption")
 
 
@@ -79,6 +81,8 @@ def setting_problem(key, value):
         return None if value in CAPTION_STYLES else f"is {', '.join(CAPTION_STYLES)}"
     if key == "game_music":
         return None if value in GAME_MUSIC else f"is {' or '.join(GAME_MUSIC)}"
+    if key == "line_payoff_full":
+        return None if isinstance(value, bool) else "is true (each line's last shot is full screen or a lock-on) or false"
     return f"is not a setting; the settings are {', '.join(DEFAULTS)}"
 
 

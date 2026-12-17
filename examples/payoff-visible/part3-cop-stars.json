@@ -1,0 +1,209 @@
+{
+  "topic": "PROOF ONLY, not for posting (Dec 17, Part B): Part 3 as posted, but the cop line's last shot is a deep lock-on on the stars (hud \"stars\") instead of the 4:5 card with a circle",
+  "topic_score": {
+    "score": 4,
+    "why": "four quick things any player can try in the open world, each shown start to result in the owner's own footage"
+  },
+  "title": "4 Things I TESTED in GTA 6 Part 3",
+  "description": "I tested 4 things in GTA 6 on PS5: a bomb on a gas pump, driving on four shot tyres, a car through a wall of boxes, and tapping a cop car. All my own gameplay. Comment what I should test next.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.0,
+  "music": "auto",
+  "sfx": true,
+  "caption_style": "v4",
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "Can you blow up a gas station in GTA 6? I stuck a bomb on the pump to find out.",
+      "facts": [
+        "own-four-tests-part-3",
+        "own-gas-pump-bomb-station-stands"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261211161242.webm",
+          "at": "2:00.2",
+          "focus": 0.42,
+          "seconds": 1.7
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261211161242.webm",
+          "at": "2:02.6",
+          "focus": 0.42
+        }
+      ],
+      "green": [
+        "BOMB"
+      ],
+      "red": []
+    },
+    {
+      "say": "But first, I shot all four tyres on this car… and it still drove away.",
+      "facts": [
+        "own-four-tyres-shot-still-drives"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261212151858.webm",
+          "at": "0:36.0",
+          "focus": 0.44,
+          "seconds": 1.0
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261212151858.webm",
+          "at": "0:44.3",
+          "focus": 0.47,
+          "seconds": 0.9
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261212151858.webm",
+          "at": "0:46.9",
+          "focus": 0.43,
+          "seconds": 0.9
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261212151858.webm",
+          "at": "1:09.8",
+          "focus": 0.53
+        }
+      ],
+      "green": [
+        "FOUR TYRES"
+      ],
+      "red": []
+    },
+    {
+      "say": "Then I broke open this shutter… and it was just boxes. So I drove the same car straight into them… and found a crate of rifle ammo.",
+      "facts": [
+        "own-shutter-boxes-crate-rifle-ammo"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261212151858.webm",
+          "at": "2:26.9",
+          "focus": 0.5,
+          "seconds": 2.8
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261212151858.webm",
+          "at": "3:04.7",
+          "focus": 0.5,
+          "seconds": 2.2
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261212151858.webm",
+          "at": "3:28.1",
+          "focus": 0.62,
+          "seconds": 1.2
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261212151858.webm",
+          "at": "3:30.9",
+          "focus": 0.84
+        }
+      ],
+      "green": [
+        "RIFLE AMMO"
+      ],
+      "red": []
+    },
+    {
+      "say": "I tapped a cop car with mine… and one star started blinking.",
+      "facts": [
+        "own-cop-car-tap-blinking-star"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261212151310.webm",
+          "at": "1:05.2",
+          "focus": 0.48,
+          "seconds": 1.75
+        },
+        {
+          "beat": "lockon",
+          "file": "input/Grand Theft Auto VI_20261212151310.webm",
+          "at": "1:07.3",
+          "hud": "stars"
+        }
+      ],
+      "green": [
+        "BLINKING"
+      ],
+      "red": []
+    },
+    {
+      "say": "Now, back to that bomb on the pump… I got in my car, hit detonate… and boom. But the gas station? Still standing. Comment what I should test for Part 4.",
+      "facts": [
+        "own-four-tests-part-3",
+        "own-gas-pump-bomb-station-stands"
+      ],
+      "beats": [
+        {
+          "beat": "lockon",
+          "file": "input/Grand Theft Auto VI_20261211161242.webm",
+          "at": "2:00.4",
+          "box": [
+            845,
+            498,
+            170,
+            150
+          ],
+          "label": "BOMB"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261211161242.webm",
+          "at": "2:06.8",
+          "focus": 0.45,
+          "seconds": 1.0
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261211161242.webm",
+          "at": "2:14.35",
+          "focus": 0.66,
+          "seconds": 2.65,
+          "payoff": true,
+          "payoff_at": "2:15.2"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261211161242.webm",
+          "at": "2:17.4",
+          "focus": 0.5,
+          "seconds": 1.25
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261211161242.webm",
+          "at": "2:19.9",
+          "focus": 0.52,
+          "seconds": 2.1
+        }
+      ],
+      "green": [
+        "STILL STANDING"
+      ],
+      "red": [
+        "BOOM"
+      ]
+    }
+  ]
+}

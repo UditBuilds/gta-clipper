@@ -84,7 +84,7 @@ SUITES = [
     suite("storytest", ".venv-tts", 7, frozen=True),        # /launch's story rules and gate (Dec 1: frozen)
     suite("editortest", ".venv-tts", 83),
     suite("checktest", ".venv-tts", 10),                     # make_short.py --check without a render (Dec 15)
-    suite("seriestest", ".venv-tts", 47),                    # series.json, game-audio shots, map approvals (Dec 16 d, 17)
+    suite("seriestest", ".venv-tts", 53),                    # series.json, game-audio shots, map approvals, deep lock-ons (Dec 16 d, 17)
     suite("explainertest", ".venv-tts", 112),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
@@ -124,6 +124,7 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 16                 # + of Dec 16 c (the review of PR 68: guardtest)
     MINIMUM[_tier] += 27                 # + of Dec 16 d (the series, game-audio shots, map approvals, the opening report: seriestest)
     MINIMUM[_tier] += 18                 # + of Dec 17 (the review of PR 69: seriestest)
+    MINIMUM[_tier] += 6                  # + of Dec 17 b (payoffs people can see: seriestest)
 MINIMUM["quick"] += 1                    # + of Dec 17: seriestest's look at the real music folder needs C:\AI\gta (not on GitHub)
 
 

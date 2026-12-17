@@ -83,7 +83,8 @@ WORDS_LIMIT = (55, 200)                   # outside it nothing renders (Dec 6, t
                                           # Dec 1: from 85)
 OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
             "closing_s", "approved",      # settings explainer.py doesn't know
-            "series", "part", "length_s", "closing_line")             # ...and the series's (series.py, Dec 16)
+            "series", "part", "length_s", "closing_line",             # ...and the series's (series.py, Dec 16)
+            "line_payoff_full")                                        # (Dec 17 b)
 MIN_TOPIC_SCORE = 3
 # Payoff first (Nov 30; the owner's rule after Gemini's review of Nov 29: open on the action). A beat marked "payoff": true
 # is the shot that shows the result the Short promises (the "+11%" notice, the stars gone); "payoff_at" is when in the
@@ -167,6 +168,117 @@ def game_audio_s(script):
 def beats_of(line):
     raws = line.get("beats", line.get("visuals")) if isinstance(line, dict) else None
     return raws if isinstance(raws, list) else []
+
+
+# --- Named HUD regions and line_payoff_full (Dec 17 b, Part B: payoffs people can see on a phone) ---
+
+HUD_REGIONS = Path(__file__).resolve().parent / "hud_regions.json"
+REGION_ZOOM_MAX = 3.0                     # explainer.LOCK_DEEP_MAX: a named region is zoomed to as deep as a lock-on may go
+BIG_MINIMAP_FROM = "20261205"             # library.LAYOUTS: gta6 (the small minimap) to Dec 4, gta6_bigmap from Dec 5
+
+
+def hud_regions():
+    """hud_regions.json: {"frame": [w, h], <layout>: {<name>: [x, y, w, h]}}. ShortError when it can't be read."""
+    try:
+        data = json.loads(HUD_REGIONS.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ShortError(f"can't read {HUD_REGIONS.name}: {e}") from None
+    return data
+
+
+def layout_of(file, root):
+    """The HUD layout (profile name) of a footage file's recording: its index's, or, with no index, by its date (gta6 to Dec 4,
+    gta6_bigmap from Dec 5)."""
+    place = footage_place(file, root)
+    idx = read_index(Path(root) / "library" / place["recording"] / "index.json") if place["recording"] else None
+    if idx is not None:
+        return str((idx.get("profile") or {}).get("name"))
+    day = re.search(r"_(\d{8})\d{6}", Path(str(file)).stem)
+    return None if not day else "gta6" if day.group(1) < BIG_MINIMAP_FROM else "gta6_bigmap"
+
+
+def video_size(path):
+    """(width, height) of a video's picture, by ffprobe, or None."""
+    try:
+        got = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of",
+                              "csv=p=0", str(path)], capture_output=True, text=True, timeout=60).stdout.strip().split(",")
+        return int(got[0]), int(got[1])
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+HUD_KEY = "hud"                           # a lock-on's named part of the HUD ("region" is the picker's: "Vice City")
+
+
+def resolve_regions(script, root):
+    """(the script with each lock-on's "hud" turned into its "box", problems). "hud": "stars" names a part of GTA 6's HUD
+    (hud_regions.json) instead of pixels: the box of the recording's own layout, scaled from the regions' frame to the video's
+    size, and "zoom_max" REGION_ZOOM_MAX unless the beat gives its own. The script given is not changed; one with no "hud"
+    comes back as the very same object. A shot's "region" is the picker's (a picture's place, such as "Vice City")."""
+    lines = script.get("lines") if isinstance(script.get("lines"), list) else []
+    if not any(isinstance(b, dict) and HUD_KEY in b for line in lines for b in beats_of(line)):
+        return script, []
+    script, problems, data = copy.deepcopy(script), [], hud_regions()
+    frame = data.get("frame") or [1920, 1080]
+    for n, line in enumerate(script["lines"]):
+        beats = beats_of(line)
+        for i, beat in enumerate(beats):
+            if not isinstance(beat, dict) or HUD_KEY not in beat:
+                continue
+            where, name, file = f"line {n + 1}, shot {i + 1}", beat[HUD_KEY], beat.get("file")
+            if beat.get("beat") != "lockon":
+                problems.append(f"{where}: hud names a part of the HUD for a lock-on (\"beat\": \"lockon\") to zoom to")
+                continue
+            if "box" in beat:
+                problems.append(f"{where}: a lock-on takes a hud part or a box, not both")
+                continue
+            path = footage_path(file, root)
+            layout = layout_of(file, root) if path else None
+            regions = data.get(layout) if layout else None
+            if not isinstance(regions, dict):
+                have = ", ".join(k for k, v in data.items() if isinstance(v, dict))
+                problems.append(f"{where}: {Path(str(file)).name} is read as {layout or 'no layout'}, which has no HUD regions in "
+                                f"{HUD_REGIONS.name} ({have} have)")
+                continue
+            if name not in regions:
+                problems.append(f"{where}: there is no HUD region {name!r}; {layout} has {', '.join(regions)}")
+                continue
+            size = video_size(path)
+            if size is None:
+                problems.append(f"{where}: {Path(str(file)).name} can't be read for its size")
+                continue
+            scale = (size[0] / frame[0], size[1] / frame[1])
+            box = [round(v * scale[k % 2]) for k, v in enumerate(regions[name])]
+            beats[i] = {**{k: v for k, v in beat.items() if k != HUD_KEY}, "box": box,
+                        "zoom_max": beat.get("zoom_max", REGION_ZOOM_MAX)}
+    return script, problems
+
+
+def payoff_shape(beat):
+    """What a line's last shot is when it is not full screen or a lock-on (line_payoff_full), or None."""
+    if isinstance(beat, dict) and (beat.get("beat") in ("full", "lockon") or ("beat" not in beat and beat.get("layout") == "full")):
+        return None
+    if isinstance(beat, dict):
+        kind = beat.get("beat") or ("a text card" if "card" in beat else "a framed picture")
+        aspect = f" {beat['card_aspect']}" if beat.get("card_aspect") else ""
+        return f"a{aspect} {kind}" if beat.get("beat") else kind
+    return "a text card" if isinstance(beat, str) and beat.startswith("card:") else "a picked picture"
+
+
+def line_payoff_problems(script, settings):
+    """With line_payoff_full on (the script's or its series's), each line's last shot is its payoff: full screen or a lock-on,
+    never a card a phone shrinks (Part 3, Dec 16: the stars in a 4:5 card)."""
+    chosen = ((settings or {}).get("settings") or {}).get("line_payoff_full") or {}
+    if chosen.get("value") is not True:
+        return []
+    out = []
+    for n, line in enumerate(script.get("lines") if isinstance(script.get("lines"), list) else [], 1):
+        beats = beats_of(line)
+        shape = payoff_shape(beats[-1]) if beats else "no shot"
+        if shape:
+            out.append(f"line {n}: its last shot (its payoff) is {shape}; line_payoff_full is on (from: {chosen.get('from')}): end "
+                       "the line on a full-screen shot (\"beat\": \"full\") or a lock-on")
+    return out
 
 
 def payoff_plan(script):
@@ -444,7 +556,9 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
         script, settings = series.apply(script)
     except series.SeriesError as e:
         raise ShortError(f"series: {e}") from None
-    problems = title_problems(script.get("title")) + upload_problems(script)
+    script, region_problems = resolve_regions(script, root or GTA_ROOT)        # Dec 17 b
+    problems = (title_problems(script.get("title")) + upload_problems(script) + region_problems
+                + line_payoff_problems(script, settings))
     warnings = []
     words = spoken_words(script)
     if not WORDS_LIMIT[0] <= words <= WORDS_LIMIT[1]:
@@ -1243,7 +1357,7 @@ def planned_log(resolved, root, rate):
                          and s["frames"] != round((s["visual"].get("seconds") or 0) * explainer.FPS),
                          "follows": bool(s["visual"].get("follows")), "sound": bool(s["visual"].get("sound")),
                          **explainer.game_shot_keys(s)} for s in slots],
-            "faults": faults}
+            "faults": faults, "locks": [r for line in script["lines"] for v in line["visuals"] for r in [explainer.lock_report(v)] if r]}
 
 
 def follows_problems(run_log):
@@ -1478,6 +1592,8 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     run_log = planned_log(resolved, root, word_rate(speed)[1])
     for line in opening_report(run_log, resolved, root, library_dir) if opening else []:
         log(line)
+    for line in run_log["locks"]:                         # Dec 17 b: how sharp a deep lock-on can be
+        log(f"  Lock-on, deep: {line}")
     heard, unsure = game_audio_checks(run_log, root)      # reads nothing when there is no game-audio shot (Dec 16)
     bad += run_log["faults"] + follows_problems(run_log) + heard
     for warning in unsure:
@@ -1849,6 +1965,11 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
                                   payoff.get("file"), payoff.get("at_s"), root)
         numbers.update({"payoff_first": run_log["payoff_first"], "ready": ready, "not_ready": not_ready})
         index.write_text(out / "opening.json", json.dumps(numbers, indent=1, ensure_ascii=False, default=str))
+    for v in run_log.get("visuals") or []:          # Dec 17 b: how sharp each deep lock-on came out
+        lock = v.get("lock") or {}
+        if lock.get("deep"):
+            log(f"  Lock-on, deep: line {v['line']}: {v.get('source')}: zoom {lock['zoom']}x; at its end the screen shows "
+                f"{lock['source_px'][0]}x{lock['source_px'][1]} px of the recording, each {lock['px_per_source_px']} screen px")
     log(f"Folder: {out}")
     for item in ("short.mp4", "script.json", "title.txt", "upload.txt", "claims.txt", "picks.jpg", "pacing.txt"):
         log(f"  {out / item}")
