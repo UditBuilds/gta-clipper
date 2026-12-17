@@ -26,7 +26,7 @@ none of them is checked and rendered exactly as before, and `--check` prints exa
 | `closing_line` | the words to end on | spoken where a line's `"say"` has `{closing_line}` |
 | `caption_style` | `word`, `phrase` or `v4` | |
 | `game_music` | what the music does under a game-audio shot | `duck` or `cut` |
-| `game_shot_volume` | how loud a game-audio shot's own sound is, 1 is normal | above 0, up to 2 |
+| `game_shot_volume` | how loud a game-audio shot's own sound is, 1 is normal | above 0, up to 1.5 (2 until Dec 17) |
 
 An unknown series, a setting that isn't one or a wrong value stops `--check` and says which.
 
@@ -44,7 +44,7 @@ They are a starting point, not a finding. Tune them in `series.json`; no code ch
 | series | banner (until) | music (volume) | length | flash | captions | game music |
 |---|---|---|---|---|---|---|
 | `tests` | TESTED IN GTA 6 (8 s) | auto (1.5) | 18-45 s | 2.0 s | word | duck |
-| `mystery` | GTA 6 MYSTERY (6 s) | Twin Lynches (0.6) | 20-50 s | 1.5 s | v4 | cut, game sound 1.2 |
+| `mystery` | GTA 6 MYSTERY (6 s) | the folder `music\mystery` (0.6) | 20-50 s | 1.5 s | v4 | cut, game sound 1.2 |
 | `cars` | RARE CAR LOCATION (8 s) | auto (1.5) | 18-40 s | 2.0 s | word | duck, game sound 0.8 |
 | `npc` | GTA 6 NPC REACTIONS (6 s) | auto (1.0) | 18-35 s | 1.5 s | word | cut |
 
@@ -61,15 +61,24 @@ They are a starting point, not a finding. Tune them in `series.json`; no code ch
 - **`"audio": "game"`** on a `full` or `card` shot of a video, with its `"seconds"` (1-5). The voice stops for exactly that long.
   The shot stands before or after all the line's other shots; the line needs another shot for its words.
 - **The sound** is brought to -16 LUFS (the voice is at -14), raised by 20 dB at most so near silence isn't turned into noise,
-  times `game_shot_volume`. No whoosh or hit of ours lands on the shot.
+  times `game_shot_volume` (1.5 at most), then its peaks are held under -3 dBFS (Dec 17): a crash is a few ms quieter, the rest of
+  the shot isn't touched, and it never reaches the mix's own limiter. No whoosh or hit of ours lands on the shot.
+- **The voice is silent over exactly its frames** (Dec 17). The silence is cut into the voice on whole frames, inside the pause
+  between the two lines, and the next line starts where the shot ends; so no breath before a first word and no end of a last word
+  is under the game's sound. After the render's filters, voice.wav is set to 0 there, and a trace over -60 dB stops the render.
 - **The music** (`game_music`, on the shot, the script or its series): `duck` takes it 8 dB below where it sits under the voice,
   `cut` stops it.
 - **Captions** pause. `"caption"` shows your own words for the shot instead: one or two lines (`|`), `*cyan*`, checked against the
   facts like any words on screen.
 - **Longer than 3 s** needs two shots, as the pacing check allows 3 s without a change: give the second `"follows": true` and
-  another framing. Their sound is one piece, with no gap at the cut.
+  another framing. Their sound is one piece, with no gap at the cut. A game-audio shot may only follow a shot whose length is
+  fixed (another game-audio shot, or one with its `"seconds"` that gets them): after a shot whose length is only estimated, where
+  its footage starts is known only after the render, so `--check` and the render refuse it (Dec 17).
+- **Captions** of a game-audio shot are letters, numbers and punctuation: an emoji, or anything else the caption font can't draw,
+  is refused (Dec 17; an emoji alone crashed).
 - **As the payoff:** its sound plays under the hook line in the opening flash. When the script ends on it, the closing shot the tool
-  adds runs on with the game's sound.
+  adds runs on with the game's sound; that shot starts where the flash's seconds end, so the payoff must be at least
+  `payoff_flash_s` long there, or the game's sound would jump (refused, Dec 17).
 
 Not the same as `"sound": true`, which plays the footage quietly *under* the voice.
 
@@ -80,10 +89,17 @@ Not the same as `"sound": true`, which plays the footage quietly *under* the voi
 - the crop cuts the game's own subtitles. `subtitle_crop.py` looks for the text in the shot's frames. A full-screen shot shows
   32 % of the frame's width, a 4:5 card 45 %, a 1:1 card 56 %, a 16:9 card all of it; "Oh look at you! Irresponsible. / I bet you're
   not even going to offer to pay!" is 36 % wide. On 480 looks at real footage it missed no subtitle I could see, and three times took
-  something else for one (water, a car's grille, grass). If it is wrong, a 16:9 card always passes.
+  something else for one (water, a car's grille, grass). If it is wrong, a 16:9 card always passes. Since Dec 17 a crop is judged on
+  its rows too (a lock-on that keeps the whole width but not the bottom of the frame cuts the subtitle as well), and frames that
+  can't be read (ffmpeg fails, or fewer than 2 come back) stop the shot: they are never "no subtitles".
 
-A faint sound and a shot over 3 s are warnings. Swearing is checked as before (Whisper on the finished Short, the subtitles in
-its first 7 s), but **Whisper misses a lot of game speech**, so listen to every game-audio shot yourself.
+A faint sound and a shot over 3 s are warnings; a render keeps them as `FLAG: GAME AUDIO` lines in safety.txt (Dec 17). Swearing is
+checked as before (Whisper on the finished Short, the subtitles in its first 7 s), but **Whisper misses a lot of game speech**, so:
+
+**Listen to it** (Dec 17). Every game-audio shot, and a payoff flash that plays its sound, gets a `FLAG: LISTEN` line: in `--check`
+(which runs no Whisper, and says so), and after a render in safety.txt and the printed lines, with how many words Whisper heard
+inside those seconds of the finished Short and which. "No words" says it is not the same as clean; no speech-to-text says nothing
+was checked. The flash's flag says the voice speaks over it, so a word count can't tell you what the game says there.
 
 ## 3. Map shots
 
@@ -96,8 +112,10 @@ next to the cutscene and phone labels any approval lets through.
 
 **A menu never is, even inside the approval.** The index has one label, `menu_map`, for maps, menus, shops and the weapon wheel, so
 the label can't say which it is. The words can: the index's own line for those seconds must say "map", and none of menu, pause,
-studio, settings, inventory, wardrobe, save or load. Of the 121 `menu_map` stretches in the index on Dec 16, 37 hold seconds that
-pass. When a shot is stopped, the reason quotes the line.
+studio, settings, inventory, wardrobe, save, load or the weapon wheel. "Mini-map" and "mini map" are the HUD's corner, so they don't
+count as the map (Dec 17). Of the 121 `menu_map` stretches in the index on Dec 16, 37 hold seconds that pass. When a shot is stopped,
+the reason quotes the line. Every look of the index that covers those seconds counts (Dec 17): one with another label whose line
+names a menu stops them too.
 
 At a render the safety question ("menu or map?") is a FLAG there by the same test on its note. On nine looks at real maps it passed
 eight; the ninth had the story list open over the map, which counts as a menu. Pick seconds with the plain map.
@@ -136,4 +154,4 @@ script that uses something above, it also reads the first 1.5 s of the opening f
 anything yet: a Short to post needs facts you confirmed. It starts at 19.0 s because the index calls the crash itself (14.0-18.5 s)
 a cutscene, and only you can approve that.
 
-Checks: `seriestest.py` (28).
+Checks: `seriestest.py` (47: 28 of Dec 16, 19 of the review of Dec 17, [build-day-2026-12-17.md](build-day-2026-12-17.md)).
