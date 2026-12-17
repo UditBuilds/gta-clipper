@@ -54,8 +54,9 @@ Off for `mystery` and `npc`.
 ## 4. The proof: Part 3's cop line with the stars locked on
 
 `examples/payoff-visible/part3-cop-stars.json` is Part 3 as posted, but the cop line ends on `"hud": "stars"` instead of the
-4:5 card with a circle. Review render only (its footage is posted, so it is NOT READY by design):
-`C:\AI\gta\review\2026-12-17\proof-stars`.
+4:5 card with a circle. Review render only: `C:\AI\gta\review\2026-12-17\proof-stars`. It came out READY because Part 3's
+footage isn't locked: `_used_footage.json` has its folder as "rendered", not "posted" (`bank.py posted` hasn't been run for it,
+Dec 17). Once it is, a re-render like this one is NOT READY for posted footage, as it should be.
 
 **The render (Dec 17, 22:3x): READY as a review render, nothing recorded.** The cop line's last shot is a deep lock-on at
 18.3-20.1 s of the Short:
