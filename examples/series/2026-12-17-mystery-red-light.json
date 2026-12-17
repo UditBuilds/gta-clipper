@@ -25,6 +25,7 @@
       ],
       "beats": [
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "0:47.6", "focus": 0.55, "seconds": 1.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "0:55.0", "focus": 0.5, "seconds": 1.3},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:24.8", "focus": 0.5}
       ],
       "green": [],
