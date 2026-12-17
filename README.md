@@ -177,10 +177,10 @@ Live entry points:
 | `meme_short.py`, `meme_marked.py` | meme Shorts: `marked` (my marks), `render`, `check`, `hear` (what is said), `find` (suggestions only) |
 | `make_short.py` | an info Short from a script and `facts.json`, with Rockstar's pictures or my own footage |
 | `series.json`, `series.py` | the settings each series of Shorts starts from (tests, mystery, cars, npc), and how a script overrides them |
-| `bank.py` | the content bank: `build`, and `posted` / `rejected`, which only I run |
+| `bank.py` | the content bank: `build`, and `posted` / `rejected`, which only I run; `tags` (`series_tags.py`) writes which series each moment could make, and why ([docs/series-tags.md](docs/series-tags.md)) |
 | `index.py`, `library.py` | the footage index (the vision model's look every 6 s) and its search |
 | `clip.py` | HUD pixel rules and the action score; on its own, the October GTA V clipper |
-| `day_scan.py` | a day's footage, prepared for finding ideas: `scout` (`scout.py`) makes sheets of frames, words, labels and locks for each file |
+| `day_scan.py` | a day's footage, prepared for finding ideas: `scout` (`scout.py`) makes sheets of frames, words, labels and locks for each file (`--series` keeps one series's files); `set <series>` puts every moment of a series, on every day, on one page |
 | `cut_pack.py` | one cut in detail, for checking what a Short says against the frames |
 | `launch.py` | /launch, frozen: `prepare` and `render` with engine v4 |
 
