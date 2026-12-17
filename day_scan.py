@@ -456,17 +456,24 @@ def page_cmd(day, log=print):
 def main(argv=None):
     import fastff
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=("measure", "spikes", "hear", "transcribe", "look", "sheets", "overview", "page", "scout"))
+    ap.add_argument("what", choices=("measure", "spikes", "hear", "transcribe", "look", "sheets", "overview", "page", "scout",
+                                     "set"))
     ap.add_argument("stems", nargs="*", help="file names; scout: of recordings or saved clips, instead of --day")
     ap.add_argument("--day", help="the review folder's day, YYYY-MM-DD (default today); scout: the day the files ended on")
     ap.add_argument("--every", type=float, help="scout: a frame every so many seconds (default 2)")
-    ap.add_argument("--out", help="scout: its folder (default C:\\AI\\gta\\review\\<today>\\scout)")
+    ap.add_argument("--out", help="scout: its folder (default C:\\AI\\gta\\review\\<today>\\scout); set: its folder (default "
+                                   "C:\\AI\\gta\\review\\sets\\<series>)")
+    ap.add_argument("--series", help="scout: only the files with a moment of this series (bank.py tags); set: the series, one of "
+                                     "tests, mystery, cars, npc, meme (Dec 17)")
     a = ap.parse_args(argv)
     if a.what == "scout":
         import scout                     # not at the top: it needs .venv-tts, and this file runs under .venv too
-        return scout.command(a.stems, a.day, scout.EVERY_S if a.every is None else a.every, a.out)
-    if a.every is not None or a.out:
-        ap.error("--every and --out are scout's")
+        return scout.command(a.stems, a.day, scout.EVERY_S if a.every is None else a.every, a.out, a.series)
+    if a.what == "set":
+        import scout
+        return scout.set_command(a.series or (a.stems[0] if a.stems else None), a.out)
+    if a.every is not None or a.out or a.series:
+        ap.error("--every, --out and --series are scout's and set's")
     a.day = a.day or time.strftime("%Y-%m-%d")
     fastff.use()
     import heavy

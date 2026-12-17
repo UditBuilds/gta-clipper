@@ -806,6 +806,7 @@ def blocked(m, rec, sheets):
     violence, a body with blood (safety.never_shown). The whole footage is checked again before anything is picked."""
     frames = [dict(s, file="", error=None) for s in sheets]
     inside = [s for s in frames if m["start_s"] - 1.0 <= s["from_s"] and s["to_s"] - s["every_s"] <= m["end_s"]]
+    inside = safety.dark_not_black(inside, rec["path"])[0]      # night gameplay isn't a loading or black screen (Dec 17)
     why = [what for _, _, what in safety.found(inside, safety.BLOCKING)]
     return list(dict.fromkeys(why)) + safety.never_shown(rec, frames, m["start_s"], m["end_s"])
 
@@ -1947,7 +1948,17 @@ def rel(path, bank_dir):
     return quote(Path(os.path.relpath(path, bank_dir)).as_posix())
 
 
-def moment_html(m, bank, bank_dir):
+def tags_html(tag):
+    """A moment's series candidates and the owner's marks from series_tags.json (bank.py tags, Dec 17), or ""."""
+    if not tag:
+        return ""
+    series = "; ".join(f"{name} ({', '.join(why)})" for name, why in (tag.get("series") or {}).items())
+    marks = "; ".join(tag.get("marks") or [])
+    return ((f'<p class="why">Series: {esc(series)}</p>' if series else "")
+            + (f'<p class="why"><b>Your mark: {esc(marks)}</b></p>' if marks else ""))
+
+
+def moment_html(m, bank, bank_dir, tag=None):
     lib = Path(bank["library"])
     pos = ("0% 0%", "100% 0%", "0% 100%", "100% 100%")
     video = rel(m["path"], bank_dir)
@@ -1972,7 +1983,7 @@ def moment_html(m, bank, bank_dir):
             f'<div class="pics">{pics}</div>'
             f'<p class="why">{esc(m["video"][-14:])} {clock(m["start_s"])}-{clock(m["end_s"])}, peak {clock(m["peak_s"])} '
             f'({esc(m["peak_by"])}) &middot; payoff: {esc(m["payoff"]["why"])} &middot; {m["score"]:.1f} points</p>'
-            f'<p class="why">Label: {esc(label["why"])}</p>{qs}{repeats}'
+            f'<p class="why">Label: {esc(label["why"])}</p>{qs}{repeats}{tags_html(tag)}'
             f'<details><summary>Mark it ({esc(m["id"])})</summary>'
             f'<p>Posted: <code>{esc(posted)}</code> <button data-copy="{esc(posted)}">Copy</button></p>'
             f'<p>Rejected: <code>{esc(rejected)}</code> <button data-copy="{esc(rejected)}">Copy</button></p></details>'
@@ -1980,6 +1991,8 @@ def moment_html(m, bank, bank_dir):
 
 
 def page_text(bank, bank_dir):
+    import series_tags                       # what bank.py tags wrote (Dec 17), shown on each moment; nothing when it hasn't run
+    tags = {x["id"]: x for x in (series_tags.read(bank_dir) or {}).get("moments") or []}
     t = bank["totals"]
     cells = [(t["shelves"][k], SHELVES[k] + (f" ({t['unsure'][k]} unsure)" if t["unsure"][k] else "")) for k in SHELVES]
     cells += [(f"{t['covered_s'] / 60:.0f} of {t['recorded_s'] / 60:.0f}", "minutes of footage in the bank, of all recorded "
@@ -1994,9 +2007,11 @@ def page_text(bank, bank_dir):
         rows = sorted((m for m in bank["moments"] if m["shelf"] == k), key=rank_key)
         calm = [m for m in rows if quiet(m)]
         shelves += (f'<section id="{k}"><h2>{esc(title)} ({len(rows)})</h2><p class="soft">{blurb[k]}</p>'
-                    + ("".join(moment_html(m, bank, bank_dir) for m in rows if not quiet(m)) or "<p>Nothing yet.</p>")
+                    + ("".join(moment_html(m, bank, bank_dir, tags.get(m["id"])) for m in rows if not quiet(m))
+                       or "<p>Nothing yet.</p>")
                     + (f"<details><summary>{len(calm)} calm stretches (driving, walking, boats, flying: nothing happens, "
-                       "good as background)</summary>" + "".join(moment_html(m, bank, bank_dir) for m in calm) + "</details>"
+                       "good as background)</summary>" + "".join(moment_html(m, bank, bank_dir, tags.get(m["id"])) for m in calm)
+                       + "</details>"
                        if calm else "") + "</section>")
     return PAGE.format(built=esc(bank["built"].replace("T", " ")), recordings=len(bank["recordings"]),
                        totals="".join(f"<div><b>{esc(n)}</b>{esc(what)}</div>" for n, what in cells),
@@ -2086,6 +2101,10 @@ def main():
     r.add_argument("what", help="the moment's id on the page")
     r.add_argument("--why", help="a few words")
     sub.add_parser("migrate", help="once: give every entry of _used_footage.json a status")
+    t = sub.add_parser("tags", help="read the bank and the index, write only bank\\series_tags.json: each moment's series "
+                                    "candidates with reasons, how bright it is, and the PS5 screenshots in it (Dec 17)")
+    t.add_argument("--screens", nargs="+", metavar="DIR", help="folders of PS5 screenshots (default: the stick's, and "
+                                                               "C:\\AI\\gta\\screenshots when it is there)")
     args = ap.parse_args()
     fastff.use()
     try:
@@ -2127,6 +2146,12 @@ def main():
             mark_posted(args.what, args.name, args.type, args.words, args.on, args.url, anyway=args.posted_anyway)
         elif args.do == "rejected":
             mark_rejected(args.what, args.why)
+        elif args.do == "tags":
+            import series_tags             # reads the bank and the index; writes series_tags.json alone (Dec 17)
+            try:
+                series_tags.command(BANK, index.LIBRARY, args.screens, log=log_line)
+            except series_tags.TagError as e:
+                raise BankError(str(e)) from None
         else:
             migrate()
     except (BankError, launch.LaunchError, index.IndexError_, safety.SafetyError, heavy.Busy) as e:

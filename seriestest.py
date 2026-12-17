@@ -1546,6 +1546,31 @@ def check_says_how_sharp_a_deep_lock_on_is():
     return (len(lines) == 1 and "screen shows" in lines[0] and "px of the recording" in lines[0]), (lines, got["last"])
 
 
+@check
+def an_approval_lets_the_banks_cutscene_through_as_it_lets_the_safety_questions():
+    """Dec 17 (found drafting Part 4): the bank's never-shown list keeps the safety question's answers; one whose reasons are
+    only the answers an approval lets through (cutscene, phone) is a flag for a shot wholly inside seconds the owner approved,
+    as the safety question's own answer there is (Dec 1 b). It still blocks with no approval, with one that covers part of
+    the shot, and for any other reason (a body and blood, a menu, a loading screen)"""
+    def run(why, spans):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = game_world(tmp)
+            (root / "bank" / "content_bank.json").write_text(json.dumps({"moments": [], "never_used": [
+                {"id": "1211-161242-0005", "video": REC, "start_s": 5.0, "end_s": 9.0, "why": why}]}), encoding="utf-8")
+            script = game_script([shot(1), shot(3)], [shot(6, 2.0), shot(21)], [shot(23)], [shot(25)])
+            if spans:
+                script["approved"] = [{"file": FILE, "from_s": a, "to_s": b, "why": "I watched it: Lucia talks to a stranger"}
+                                      for a, b in spans]
+            return game_check(root, script)
+    got = {"none": run(["cutscene"], ()), "approved": run(["cutscene"], ((4.0, 10.0),)), "phone": run(["phone on screen"], ((4.0, 10.0),)),
+           "part": run(["cutscene"], ((7.0, 10.0),)), "body": run(["a body at 0:06 and blood at 0:07"], ((4.0, 10.0),)),
+           "menu": run(["menu or map"], ((4.0, 10.0),)), "both": run(["cutscene", "loading or black screen"], ((4.0, 10.0),))}
+    blocked = lambda g: g["ready"] is False and "the bank never shows 1211-161242-0005" in g["last"]
+    return (blocked(got["none"]) and got["approved"]["ready"] is True and "the bank never shows" in got["approved"]["text"]
+            and "FLAG: APPROVED" in got["approved"]["text"] and got["phone"]["ready"] is True
+            and all(blocked(got[k]) for k in ("part", "body", "menu", "both"))), {k: g["last"] for k, g in got.items()}
+
+
 def main():
     heavy.main_guard("seriestest.py")     # one heavy job at a time: it makes tiny videos with ffmpeg
     sys.exit(0 if testkit.run(CHECKS) else 1)

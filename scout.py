@@ -43,6 +43,7 @@ import meme_marked
 import meme_short
 import safety
 import saved_clips
+import series_tags
 
 ROOT = cut_pack.ROOT
 HEAR = None                               # what hears a whole file: None is Whisper (day_scan.heard_in)
@@ -289,10 +290,36 @@ def marks_of(stem, path, length, place, inputs, root, lib=None):
     locks = cut_pack.lock_spans(idx, 0.0, length, *inputs)
     labels = [{"kind": s["activity"] if s["activity"] in LABEL_BANDS else "never_use", "from_s": s["start_s"], "to_s": s["end_s"]}
               for s in segments if s.get("never_use")]
-    return {"profile": None if idx.get("segments") is None else (idx.get("profile") or {}).get("name") or "?",
-            "labels": [cut_pack.label_line(s, idx.get("origin")) for s in segments],
-            "locks": ([cut_pack.NO_ORIGIN] if place["kind"] == "none" else []) + [x["line"] for x in locks],
-            "spans": labels + [{k: x[k] for k in ("kind", "from_s", "to_s")} for x in locks if x["kind"] in LOCK_BANDS]}
+    out = {"profile": None if idx.get("segments") is None else (idx.get("profile") or {}).get("name") or "?",
+           "labels": [cut_pack.label_line(s, idx.get("origin")) for s in segments],
+           "locks": ([cut_pack.NO_ORIGIN] if place["kind"] == "none" else []) + [x["line"] for x in locks],
+           "spans": labels + [{k: x[k] for k in ("kind", "from_s", "to_s")} for x in locks if x["kind"] in LOCK_BANDS]}
+    return {**out, **tag_marks(stem, length, place, root)}
+
+
+def tagged_here(tags, stem, length, place):
+    """The tagged moments of series_tags.json in a file's own seconds: its own, or its recording's for a cut (shifted by where
+    the cut starts), each [from_s, to_s, moment]; and its screenshots, [second, row]."""
+    if not tags:
+        return [], []
+    rec, shift = (place.get("recording"), float(place.get("from_s") or 0)) if place.get("kind") == "cut" else (stem, 0.0)
+    moments = [(m["start_s"] - shift, m["end_s"] - shift, m) for m in tags.get("moments") or []
+               if m["video"] == rec and m["end_s"] - shift > 0 and m["start_s"] - shift < length and m.get("series")]
+    shots = [(s["second"] - shift, s) for s in tags.get("screenshots") or [] if s.get("in") == rec and 0 <= s["second"] - shift <= length]
+    return moments, shots
+
+
+def tag_marks(stem, length, place, root):
+    """{"owner": lines, "series": lines} from bank\\series_tags.json (bank.py tags, Dec 17): the owner's PS5 screenshots in this
+    file, and each moment's series candidates with their reasons; {} when there are none (a scout made before stays done)."""
+    moments, shots = tagged_here(series_tags.read(Path(root) / "bank"), stem, length, place)
+    out = {}
+    if shots:
+        out["owner"] = [f"{clock(t)}: your PS5 screenshot ({Path(s['file']).name}): you liked these seconds" for t, s in shots]
+    if moments:
+        out["series"] = [f"{clock(max(a, 0))}-{clock(min(b, length))}: " + "; ".join(f"{name}: {', '.join(why)}" for name, why in
+                                                                                   m["series"].items()) for a, b, m in moments]
+    return out
 
 
 def scout_text(path, length, place, marks, sheets, every, words):
@@ -314,6 +341,13 @@ def scout_text(path, length, place, marks, sheets, every, words):
     rows += ["", "## Locked, rejected and never shown", "",
              "LOCKED, REJECTED and NEVER SHOWN seconds can't be in a Short (matched by gameplay time, whatever file they name).", ""]
     rows += [f"- {x}" for x in dict.fromkeys(marks["locks"])] or ["- none"]
+    if marks.get("owner"):
+        rows += ["", "## Your marks", "", "Your PS5 screenshots, placed by their time (bank.py tags):", ""]
+        rows += [f"- {x}" for x in marks["owner"]]
+    if marks.get("series"):
+        rows += ["", "## Series candidates", "", "From bank.py tags (code rules on the bank's and the index's words, and the sheets' "
+                 "brightness): a hint where to look, not a verdict.", ""]
+        rows += [f"- {x}" for x in marks["series"]]
     rows += ["", "## The index's labels", "",
              "Made by the vision model and the HUD: a hint, not proof. NEVER USE: a cutscene, the phone, a menu or a loading "
              "screen." + pad, ""]
@@ -429,9 +463,28 @@ def run(files, out, every=EVERY_S, root=None, lib=None, hear=None, skipped=(), n
     return {"out": out, "rows": write([], seconds), "seconds": round(seconds, 1)}
 
 
-def command(stems, day=None, every=EVERY_S, out=None):
+def by_series(files, name, root=None):
+    """(the files with a moment series_tags.json tags `name`, notes on those left out). PackError with no tags or no such
+    series."""
+    tags = series_tags.read(Path(root or ROOT) / "bank")
+    if tags is None:
+        raise cut_pack.PackError("--series needs bank\\series_tags.json: run .\\.venv\\Scripts\\python.exe bank.py tags first")
+    if name not in series_tags.SERIES:
+        raise cut_pack.PackError(f"--series is one of {', '.join(series_tags.SERIES)}")
+    keep, notes = [], []
+    for f in files:
+        place = cut_pack.place_of(Path(f["path"]), root or ROOT)
+        moments, _ = tagged_here(tags, f["stem"], f["length"], place)
+        if any(name in m["series"] for _, _, m in moments):
+            keep.append(f)
+        else:
+            notes.append(f"{f['stem']}: no {name} moment in bank.py tags")
+    return keep, notes
+
+
+def command(stems, day=None, every=EVERY_S, out=None, series=None):
     """day_scan.py scout: the exit code. Everything that can be wrong with what was asked is said before the lock is taken
-    and before anything is written."""
+    and before anything is written. series (Dec 17): only the files with a moment of that series (bank.py tags)."""
     import speech
     try:
         if not EVERY_MIN <= every <= EVERY_MAX:
@@ -445,6 +498,9 @@ def command(stems, day=None, every=EVERY_S, out=None):
         folder = cut_pack.safe_out(out or ROOT / "review" / date.today().isoformat() / "scout", ROOT, mark=MARK)
         fastff.use()
         files, skipped, notes = pick(day, stems, ROOT)
+        if series:
+            files, left = by_series(files, series)
+            notes = [*notes, f"--series {series}: only files with a {series} moment (bank.py tags)", *left]
         for line in [f"left out: {s['name']}: {s['why']}" for s in skipped] + notes:
             print(f"  {line}")
         with heavy.job("day_scan.py scout"):
@@ -459,3 +515,91 @@ def command(stems, day=None, every=EVERY_S, out=None):
     print(f"Scout: {got['out'] / MARK} ({len(files)} file(s), {got['seconds'] / 60:.1f} min)"
           + (f"; FAILED: {', '.join(failed)}" if failed else ""))
     return 1 if failed else 0
+
+
+# --- A set across days (Dec 17, Part C): every moment of one series on one page ---
+
+SET_PICS = 3                              # pictures a moment: the bank's own (its peak and round it)
+TILE_AT = ("0% 0%", "100% 0%", "0% 100%", "100% 100%")      # where frame 0-3 of a 2x2 sheet is (bank.moment_html)
+
+
+def set_rows(tags, bank, name):
+    """The moments series_tags.json gives `name`, oldest file first, each with its bank entry (for its pictures and path)."""
+    by_id = {m["id"]: m for m in (bank or {}).get("moments") or []}
+    rows = [(m, by_id.get(m["id"], {})) for m in tags.get("moments") or [] if name in (m.get("series") or {})]
+    return sorted(rows, key=lambda r: (r[0]["video"][-14:], r[0]["start_s"]))
+
+
+def set_md(name, rows, tags):
+    """set.md: the set as text, for a reader (Gemini) with the page's pictures beside it."""
+    out = [f"# Every {name} moment (bank.py tags of {tags.get('made')})", "", f"Rule: {tags.get('rules', {}).get(name)}.",
+           "A hint where to look, not a verdict: open the file at the seconds. Statuses are the bank's (posted and rejected "
+           "footage is locked).", ""]
+    day = None
+    for m, b in rows:
+        stamp = meme_marked.stamp_of(m["video"] + ".webm")
+        if stamp and stamp.date() != day:
+            day = stamp.date()
+            out += ["", f"## {day:%a %d %b %Y}", ""]
+        light = m.get("light") or {}
+        out.append(f"- `{m['video']}` {clock(m['start_s'])}-{clock(m['end_s'])} [{m.get('status')}] {m.get('label') or ''}"
+                   + (f" (brightness {light['brightness']:g})" if light else "") + ": " + "; ".join(m["series"][name])
+                   + "".join(f"; {x}" for x in m.get("marks") or []))
+    return "\n".join(out) + "\n"
+
+
+def set_html(name, rows, tags, pics):
+    """index.html: a card a moment, its pictures, why it is in the set, its status."""
+    esc = lambda s: (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;"))
+    cards = []
+    for m, b in rows:
+        tiles = "".join(f'<div class="pic" title="{clock(p["t"])}" style="background-image:url(\'{esc(pics[k])}\');'
+                        f'background-position:{TILE_AT[p.get("frame", 0) % 4]}"></div>'
+                        for p in (b.get("pictures") or [])[:SET_PICS] for k in [(m["video"], p["sheet"])] if k in pics)
+        others = ", ".join(s for s in m["series"] if s != name)
+        cards.append(f'<article class="{esc(m.get("status"))}"><h3>{esc(m["video"][-14:])} {clock(m["start_s"])}-{clock(m["end_s"])} '
+                     f'<span class="chip">{esc(m.get("status"))}</span></h3><p>{esc(m.get("label") or "")}</p>'
+                     f'<div class="pics">{tiles}</div><ul>' + "".join(f"<li>{esc(x)}</li>" for x in m["series"][name])
+                     + "".join(f"<li><b>{esc(x)}</b></li>" for x in m.get("marks") or []) + "</ul>"
+                     + (f'<p class="soft">Also: {esc(others)}</p>' if others else "") + "</article>")
+    return ("<!doctype html><meta charset=utf-8><title>" + esc(f"Every {name} moment") + "</title><style>"
+            "body{font:15px system-ui;margin:20px;background:#111;color:#eee}article{border:1px solid #444;border-radius:8px;"
+            "padding:10px;margin:10px 0}article.posted,article.rejected{opacity:.45}.pics{display:flex;gap:6px}"
+            ".pic{width:240px;height:135px;background-size:200% 200%;border-radius:4px}.chip{font-size:12px;border:1px solid #777;"
+            "border-radius:10px;padding:1px 8px;margin-left:6px}.soft{color:#999}h3{margin:0 0 6px;font-size:15px}</style>"
+            f"<h1>Every {esc(name)} moment ({len(rows)})</h1><p class=soft>bank.py tags of {esc(tags.get('made'))}: "
+            f"{esc(tags.get('rules', {}).get(name))}. A hint where to look, not a verdict. Faded: posted or rejected (locked).</p>"
+            + "".join(cards))
+
+
+def set_command(name, out=None, root=None, log=print):
+    """day_scan.py set <series>: index.html and set.md of every moment of the series on every day, with the bank's pictures
+    copied beside them. Reads bank\\series_tags.json and the bank; writes only its folder (cut_pack.safe_out). Exit code."""
+    root = Path(root or ROOT)
+    try:
+        if name not in series_tags.SERIES:
+            raise cut_pack.PackError(f"set: the series is one of {', '.join(series_tags.SERIES)}")
+        tags = series_tags.read(root / "bank")
+        if tags is None:
+            raise cut_pack.PackError("set needs bank\\series_tags.json: run .\\.venv\\Scripts\\python.exe bank.py tags first")
+        bank = index.read_record(root / "bank" / "content_bank.json", "moments")
+        folder = cut_pack.safe_out(out or root / "review" / "sets" / name, root, mark="set.md")
+        rows = set_rows(tags, bank, name)
+        lib = Path((bank or {}).get("library") or root / "library")
+        (folder / "pics").mkdir(parents=True, exist_ok=True)
+        pics = {}
+        for m, b in rows:
+            for p in (b.get("pictures") or [])[:SET_PICS]:
+                src = lib / m["video"] / "frames" / p["sheet"]
+                name_ = f"{m['video'][-14:]}_{p['sheet']}"
+                if src.is_file() and (m["video"], p["sheet"]) not in pics:
+                    if not (folder / "pics" / name_).is_file():
+                        (folder / "pics" / name_).write_bytes(src.read_bytes())
+                    pics[(m["video"], p["sheet"])] = f"pics/{name_}"
+        index.write_text(folder / "index.html", set_html(name, rows, tags, pics))
+        index.write_text(folder / "set.md", set_md(name, rows, tags))
+    except (cut_pack.PackError, index.StateError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    log(f"Set: {folder / 'index.html'} ({len(rows)} {name} moment(s), {len(pics)} pictures)")
+    return 0

@@ -1132,6 +1132,7 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     used = saved_clips.lock_view(footage_short.load_used(shorts_dir), root, files=known)
     taken = ([tuple(s) for e in used["shorts"] if footage_short.locked(e) and e.get("name") != name
               for s in e.get("spans", [])] + footage_short.rejected_spans(used))
+    safety_what = {"phone_screen": "phone on screen", "cutscene": "cutscene"}   # safety.WHAT's, for the never-shown list
     never = saved_clips.never_view((index.read_record(bank_file or BANK_FILE, "moments") or {}).get("never_used", []),
                                    root, files=known)
     first = first_stretches(run_log, files, root=root)
@@ -1198,6 +1199,14 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                 if ((n.get("video") == stem and a - pad < n["end_s"] and n["start_s"] < b + pad)
                         or (n.get("video") == path.stem != stem and float(s["start_s"]) < n["end_s"]
                             and n["start_s"] < float(s["end_s"]))):
+                    # Dec 17: its reasons are the bank's saved safety answers; only cutscene and phone, with the whole shot
+                    # inside seconds the owner approved, are a flag there, as the safety question's own answer is (Dec 1 b)
+                    why, by = n.get("why") or [], [x for lo, hi, x in mine if lo - 1e-6 <= a and b <= hi + 1e-6]
+                    if why and by and set(why) <= {safety_what[k] for k in APPROVED_SAFETY}:
+                        flags.append(f"APPROVED: {where}: the bank never shows {n.get('id')} ({'; '.join(why)}: the safety "
+                                     "question's answer), inside seconds you approved, so a flag, not a block: "
+                                     + "; ".join(approval_line(x) for x in by) + ". Look at it")
+                        continue
                     not_ready.append(f"{where}: the bank never shows {n.get('id')}: {'; '.join(n.get('why', []))}")
         if light:
             continue
@@ -1222,6 +1231,8 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                 ok = [(x, by) for x, by in ok if by]
                 inside = [x for x, _ in ok]
                 rest = [x for x in sheets if not any(x is y for y in inside)]
+                rest, dark = safety.dark_not_black(rest, path)       # night gameplay isn't a black screen (Dec 17)
+                flags += [f"{where}: {d}" for d in dark]
                 not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(rest, safety.BLOCKING))]
                 # A sheet inside a map approval whose own note reads as a map: "menu or map" is a flag there too (Dec 16)
                 shows_map = [x for x, by in ok if any(y.get("map") for y in by) and reads_as_map(x["answer"].get("note"))]
