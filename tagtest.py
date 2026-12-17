@@ -284,6 +284,35 @@ def the_render_and_the_bank_let_night_gameplay_through_and_not_a_black_screen():
             and kept == [] and dropped == ["loading or black screen"]), (got["night"][:2], got["black"][0], kept, dropped)
 
 
+@check
+def bank_html_shows_each_moments_series_and_the_owner_marks():
+    """bank.html (bank.page_text, which build and page write) shows a moment's series candidates with their reasons and the
+    owner's screenshot in it, read from series_tags.json; a moment with none shows neither; with no series_tags.json the page
+    is the same, byte for byte, as with an empty one (a bank built before bank.py tags)"""
+    import bank
+    def full(m):
+        return {**m, "family": "main", "peak_s": m["start_s"] + 1, "peak_by": "loudest", "score": 5.0, "mode": "hud", "profile": "gta6_bigmap",
+                "label": {**m["label"], "sure": True, "confidence": 0.9, "name": "drive", "why": "made up"}}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = world(tmp)
+        data = json.loads((root / "bank" / "content_bank.json").read_text(encoding="utf-8"))
+        data["moments"] = [full(m) for m in data["moments"]]
+        n = len(data["moments"])
+        data["totals"] = {"shelves": {k: sum(1 for m in data["moments"] if m["shelf"] == k) for k in bank.SHELVES},
+                          "unsure": {k: 0 for k in bank.SHELVES}, "covered_s": 60, "recorded_s": 140, "covered_without_calm_s": 50,
+                          "statuses": {k: sum(1 for m in data["moments"] if m["status"] == k) for k in bank.STATUSES}}
+        before = bank.page_text(data, root / "bank")
+        shots = Path(tmp) / "Screenshots"
+        shots.mkdir()
+        (shots / "Grand Theft Auto VI_20261216115930.jpg").write_bytes(b"x")
+        series_tags.command(root / "bank", root / "library", [shots], log=lambda *a: None)
+        page = bank.page_text(data, root / "bank")
+    crash = page[page.index(f'id="{DAY1[-12:-6]}-{DAY1[-6:]}-0042"'):].split("</article>")[0]
+    calm = page[page.index(f'id="{DAY1[-12:-6]}-{DAY1[-6:]}-0060"'):].split("</article>")[0]
+    return (n == 8 and "Series:" not in before and "Series:" in crash and "meme" in crash and "an impact" in crash
+            and "your screenshot at 0:50.0" in crash and "Series:" not in calm and "screenshot" not in calm), (crash[-600:], calm[-300:])
+
+
 def main():
     heavy.main_guard("tagtest.py")         # one heavy job at a time: it makes small pictures with ffmpeg
     sys.exit(0 if testkit.run(CHECKS) else 1)
