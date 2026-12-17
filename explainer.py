@@ -227,7 +227,7 @@ MARK_SIZE, MARK_EARLIEST_S = 92, 0.3
 BEATS = ("full", "lockon", "card", "compare", "snippet", "count", "banner")
 BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds", "follows",
                       "min_seconds", "audio", "game_music", "caption"},
-             "lockon": {"file", "at", "weight", "box", "label"},
+             "lockon": {"file", "at", "weight", "box", "label", "zoom_max"},
              "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound",
                       "seconds", "follows", "min_seconds", "audio", "game_music", "caption"},
              "compare": {"top", "bottom", "weight"},
@@ -242,6 +242,11 @@ LOCK_ZOOM_S, LOCK_ZOOM_MIN, LOCK_ZOOM_MAX, LOCK_CREEP_PER_S = 0.9, 1.1, 1.6, 0.0
 LOCK_ROOM, LOCK_TARGET_Y = (760, 600), 815
 LOCK_STROKE, LOCK_EDGE, LOCK_CORNER = 8, 13, 10                   # the red line, the white edge under it, its corners
 LOCK_TAG_SIZE, LOCK_TAIL_ZOOM = 56, 0.03
+# A deep lock-on (Dec 17, "zoom_max" over LOCK_ZOOM_MAX, up to LOCK_DEEP_MAX): for a region at the picture's edge, such as the
+# wanted stars 22 px under its top. A crop that stays inside the picture can never bring that to the middle of the screen, so
+# the picture is laid on a blurred, darkened copy of itself, LOCK_DEEP_DIM as bright, and the window may run past its edges into
+# that (never black). The region ends where any lock-on's does (CENTRE_X, LOCK_TARGET_Y), as large as the safe area allows.
+LOCK_DEEP_MAX, LOCK_DEEP_DIM, LOCK_DEEP_SMALL = 3.0, 0.45, 8
 # "compare": two 16:9 cards, one above the other. The second slides up from below COMPARE_SECOND_S after the first,
 # over COMPARE_SLIDE_S. The top card's label sits on its top edge and the bottom card's on its bottom edge, and the
 # word captions move to the seam between the cards while it is up, so neither picture is covered.
@@ -631,6 +636,14 @@ def parse_lock(raw, visual):
     x, y, w, h = map(float, box)
     visual["focus"], visual["focus_y"] = (x + w / 2) / iw, (y + h / 2) / ih
     lock = {"box": (x, y, w, h), "tag": None}
+    if "zoom_max" in raw:                     # Dec 17: a deep lock-on, for a region at the picture's edge
+        most = raw["zoom_max"]
+        if isinstance(most, bool) or not isinstance(most, (int, float)) or not LOCK_ZOOM_MIN <= most <= LOCK_DEEP_MAX:
+            raise ScriptError(f"{name}: zoom_max is how far a lock-on may zoom, {LOCK_ZOOM_MIN:g}-{LOCK_DEEP_MAX:g} (without it "
+                              f"{LOCK_ZOOM_MAX:g})")
+        if most > LOCK_ZOOM_MAX and visual["kind"] != "video":
+            raise ScriptError(f"{name}: a lock-on deeper than {LOCK_ZOOM_MAX:g}x works on a video, not a picture")
+        lock["zoom_max"], lock["deep"] = float(most), most > LOCK_ZOOM_MAX
     if "label" in raw:
         tag = parse_label(raw["label"], name)
         if isinstance(raw["label"], str) or "style" not in raw["label"]:
@@ -1291,6 +1304,8 @@ def place_lock(visual, caption_style, warnings):
     around LOCK_TARGET_Y, above the captions, as large as LOCK_ROOM allows. The largest zoom up to LOCK_ZOOM_MAX that
     leaves the box, its outline and its tag inside the safe area is taken; a picture's edge can stop the region
     reaching the middle, and then a smaller zoom may still fit. Returns problems."""
+    if visual["lock"].get("deep"):
+        return place_deep_lock(visual, caption_style, warnings)
     lock, source = visual["lock"], visual["source"]
     bx, by, bw, bh = lock["box"]
     x, y, cw, ch = crop_box(visual)[:4]
@@ -1339,6 +1354,60 @@ def place_lock(visual, caption_style, warnings):
     if top + h + LOCK_EDGE > band[0] and top - LOCK_EDGE < band[1]:
         warnings.append(f"{source}: the captions cross the locked region; a region higher up the picture stays clear")
     return []
+
+
+def place_deep_lock(visual, caption_style, warnings):
+    """A deep lock-on's window and zoom (Dec 17). The window is the full screen's part of the picture (crop_box's size), laid so
+    the region's middle is at CENTRE_X across and LOCK_TARGET_Y down (half the tag's room off it, as place_lock aims), on the
+    picture padded each side with LOCK_DEEP pad of its blurred copy: so it never shows black. The camera zooms about that point:
+    the largest zoom up to the lock's zoom_max that keeps the box, its outline and its tag inside the safe area. Also says how
+    many of the recording's pixels the screen shows at the end (source_px) and how large each is (px_per_source_px)."""
+    lock, source = visual["lock"], visual["source"]
+    bx, by, bw, bh = lock["box"]
+    cw, ch = crop_box(visual)[2:4]
+    k = W / cw
+    tag = lock["tag"]
+    if tag and tag["size"][0] + 2 * tag["border"] + tag["shadow"] > SAFE_WIDTH:
+        return [f"{source}: the label {tag['text']!r} is too wide to read at its size; shorten it"]
+    tag_room = tag["size"][1] + 2 * tag["border"] if tag else 0
+    creep = 4 * LOCK_CREEP_PER_S
+    lock["pad"] = int(math.ceil(max(cw, ch) / 2) * 2)
+    zoom = lock["zoom_max"]
+    while zoom >= LOCK_ZOOM_MIN - 1e-9:
+        for where in ("above", "below"):
+            aim = LOCK_TARGET_Y + (tag_room / 2 if where == "above" else -tag_room / 2)
+            wx, wy = bx + bw / 2 - CENTRE_X / k, by + bh / 2 - aim / k
+            lock.update(window=(wx, wy, cw, ch), screen=((bx - wx) * k, (by - wy) * k, bw * k, bh * k),
+                        anchor=(CENTRE_X, aim), zoom=zoom, tag_at=where)
+            fits = []
+            for z in (zoom, zoom + creep):
+                left, top, w, h = lock_rect(lock, z)
+                up = LOCK_EDGE + (tag_room if where == "above" else 0)
+                down = LOCK_EDGE + (tag_room + (tag["shadow"] if tag else 0) if where == "below" else 0)
+                fits.append(left - LOCK_EDGE >= SAFE_LEFT and left + w + LOCK_EDGE <= W - SAFE_RIGHT
+                            and top - up >= SAFE_TOP and top + h + down <= SAFE_BOTTOM)
+            if all(fits):
+                end = zoom + creep
+                lock["source_px"] = (round(cw / end), round(ch / end))
+                lock["px_per_source_px"] = round(k * end, 2)
+                left, top, w, h = lock_rect(lock, end)
+                band = CAPTION_BANDS[caption_style]
+                if top + h + LOCK_EDGE > band[0] and top - LOCK_EDGE < band[1]:
+                    warnings.append(f"{source}: the captions cross the locked region")
+                return []
+        zoom = round(zoom - 0.02, 4)
+    return [f"{source}: the region ({bw:.0f}x{bh:.0f} px) is too large to lock on to even at {LOCK_ZOOM_MIN:g}x; pick a smaller one"]
+
+
+def lock_report(visual):
+    """One line on a deep lock-on's zoom and how sharp it can be (Dec 17), or None for any other shot."""
+    lock = visual.get("lock") or {}
+    if not lock.get("deep") or "source_px" not in lock:
+        return None
+    (_, _, bw, bh), (sw, sh) = lock["box"], lock["source_px"]
+    return (f"{visual['source']}: zoom {lock['zoom']:.2f}x (of {lock['zoom_max']:g}x at most); at its end the screen shows {sw}x{sh} px "
+            f"of the recording, each {lock['px_per_source_px']:.2f} screen px; the region, {bw:.0f}x{bh:.0f} px, is "
+            f"{bw * lock['px_per_source_px']:.0f}x{bh * lock['px_per_source_px']:.0f} on screen")
 
 
 def wrap_words(n, width, limit):
@@ -3484,9 +3553,26 @@ def video_filter(focus=0.5, focus_y=0.5, grade=False):
 
 def lock_video_filter(visual, motion, grade=False):
     """A lock-on over a video: the 9:16 part around the region at twice the screen's size, then the lock-on's zoom a
-    frame at a time (zoompan makes one frame from each)."""
-    x, y, crop_w, crop_h = crop_box(visual)[:4]
+    frame at a time (zoompan makes one frame from each). A deep one (Dec 17) takes its window from the picture laid on its
+    own blurred, darkened copy, padded on every side (place_deep_lock)."""
     zoom, across, down = motion["expr"]
+    lock = visual["lock"]
+    if lock.get("deep"):
+        iw, ih = visual["size"]
+        pad, (wx, wy, cw, ch) = lock["pad"], lock["window"]
+        big_w, big_h = iw + 2 * pad, ih + 2 * pad
+        small_w, small_h = big_w // LOCK_DEEP_SMALL // 2 * 2, big_h // LOCK_DEEP_SMALL // 2 * 2
+        dim = LOCK_DEEP_DIM
+        return (f"fps={FPS},split[sharp][wide];"
+                f"[wide]scale={small_w}:{small_h}:force_original_aspect_ratio=increase:flags=area,crop={small_w}:{small_h},"
+                f"gblur=sigma={BG_BLUR / LOCK_DEEP_SMALL:.2f}:steps=3,"
+                f"lutyuv=y='(val-16)*{dim}+16':u='(val-128)*{dim}+128':v='(val-128)*{dim}+128',"
+                f"scale={big_w}:{big_h}:flags=bilinear[fill];[fill][sharp]overlay={pad}:{pad},"
+                f"crop={round(cw)}:{round(ch)}:{round(wx + pad)}:{round(wy + pad)},"
+                f"scale={W * 2}:{H * 2}:flags=bicubic:{COLOUR_OUT},"
+                f"zoompan=z='{zoom}':x='{across}':y='{down}':d=1:s={W}x{H}:fps={FPS},"
+                f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
+    x, y, crop_w, crop_h = crop_box(visual)[:4]
     return (f"fps={FPS},crop={crop_w}:{crop_h}:{x}:{y},scale={W * 2}:{H * 2}:flags=bicubic:{COLOUR_OUT},"
             f"zoompan=z='{zoom}':x='{across}':y='{down}':d=1:s={W}x{H}:fps={FPS},"
             f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
@@ -3965,7 +4051,11 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
                             "behind": s["visual"]["bg"]["source"] if "bg" in s["visual"] else None,
                             "lock": ({"zoom": round(s["visual"]["lock"]["zoom"], 2),
                                       "box_at_end": [round(n) for n in lock_rect(s["visual"]["lock"],
-                                                                                 lock_zoom(s["visual"]["lock"], s["frames"] - 1, s["frames"]))]}
+                                                                                 lock_zoom(s["visual"]["lock"], s["frames"] - 1, s["frames"]))],
+                                      **({"deep": True, "zoom_max": s["visual"]["lock"]["zoom_max"],
+                                          "source_px": list(s["visual"]["lock"]["source_px"]),
+                                          "px_per_source_px": s["visual"]["lock"]["px_per_source_px"]}
+                                         if s["visual"]["lock"].get("deep") else {})}
                                      if s["visual"].get("lock") else None),
                             "halves": halves_of(s["visual"]),
                             "compare": ({"top": list(s["visual"]["top"]["frame"]["outer"]),

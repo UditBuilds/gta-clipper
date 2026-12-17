@@ -1,0 +1,6 @@
+{
+  "about": "Named parts of GTA 6's HUD for a lock-on's \"region\" (Dec 17, make_short.py): [x, y, width, height] in pixels of the profiles' frame. Kept out of profiles\\*.json, whose bytes key the index's saved HUD samples. stars: the six star slots of the profile's stars box and 8 px round them. notification: the box at the bottom right where the game says what you earned ('Strength Workout +11%', measured on _20261128123932 at 18:29.0).",
+  "frame": [1920, 1080],
+  "gta6": {"stars": [1661, 14, 244, 59], "notification": [1496, 944, 400, 108]},
+  "gta6_bigmap": {"stars": [1661, 14, 244, 59], "notification": [1496, 944, 400, 108]}
+}
