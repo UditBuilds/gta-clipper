@@ -12,10 +12,10 @@ the locks and the owner's marks stay as they are. A moment can be a candidate fo
 The rules (code, no model), each tag with the reasons that made it:
   tests    on the bank's "proof" shelf, or it answers a shot-list question, or a result shows on screen (a crash, an
            explosion, a jump, the stars going up or all going, with a payoff of 2/3 or more), or its lines say it tests
-  mystery  dark (the sheets' mean brightness under NIGHT_LUMA: night, or a dark place) and calm or a find; or its lines
-           name a mystery's things (a cornfield, fog, an abandoned place, a figure ...)
+  mystery  dark (the sheets' mean brightness under NIGHT_LUMA: night, or a dark place) with a find or someone reacting; or
+           its lines name a mystery's things (a cornfield, an abandoned place, a fireball, an alien ...)
   cars     its lines name a car worth showing (a sports car, a supercar, a dealership, an auction ...) or a car walked round
-  npc      someone reacts (the bank's "reaction" kind), people talk (subtitles on screen), or its lines say so
+  npc      someone reacts (the bank's "reaction" kind), or its lines say so; subtitles on screen add a reason to those
   meme     an impact (crash, fall, jump, explosion) with a payoff of 2/3 or more, on the action shelf or as its main event
 A moment holding one of the owner's PS5 screenshots says so ("marks"): the owner liked those seconds.
 
@@ -41,29 +41,32 @@ SERIES = ("tests", "mystery", "cars", "npc", "meme")
 OUT_NAME = "series_tags.json"
 VERSION = 1
 SMALL = (64, 36)                          # each sheet is read at this size, gray: enough for how bright and how flat
-NIGHT_LUMA = 60.0                         # a moment's sheets darker than this on average (0-255): night, or a dark place
+NIGHT_LUMA = 40.0                         # a moment's sheets darker than this on average (0-255): night, or a dark place.
+                                          # Dec 17, on the real bank: the night file's moments 18-36, dusk 35-40; at 60, 607 of
+                                          # 1705 moments were "dark"
 BLACK_LUMA, DETAIL = 24.0, 6.0            # a sheet darker than BLACK_LUMA AND flatter than DETAIL (the spread, 0-255) is black
 IMPACT = ("crash", "explosion", "stunt", "fall")
 RESULT = IMPACT + ("star rise", "stars lost")
 WORDS = {
     "tests": r"tests?|testing|tried|tries|trying|experiment\w*|to see if|checks? if",
-    "mystery": (r"corn ?fields?|fields? at night|fog\w*|mist\w*|abandoned|eerie|creepy|strange|mysterious|ghost\w*|"
-                r"figure|scarecrow|ritual|cult|cave|tunnel|bunker|graveyard|cemetery|ufo|glowing|whisper\w*|darkness|"
-                r"in the dark|at night|night ?time|moonlight"),
-    "cars": (r"sports car|super ?car|hyper ?car|classic car|muscle car|luxury car|exotic|rare car|dealership|showroom|"
-             r"auction|car meet|convertible|lowrider|limo\w*|vintage car|custom car|tuned|race car|car show"),
+    "mystery": (r"corn ?fields?|abandoned|eerie|creepy|strange|mysterious|ghost\w*|scarecrow|ritual|cult|cave|bunker|"
+                r"graveyard|cemetery|ufo|alien\w*|spacecraft|fireball|wreckage|glowing|whisper\w*|lights? in the sky"),
+                                          # not "at night", "fog", "tunnel": the index writes them of plain drives (Dec 17)
+    "cars": (r"super ?car|hyper ?car|classic car|muscle car|luxury car|exotic|rare car|dealership|showroom|"
+             r"auction|car meet|convertible|lowrider|limo\w*|vintage car|custom car|race car|car show"),   # not "sports car": the index
+                                          # writes it of nearly every drive (576 moments on Dec 17)
     "npc": (r"npcs?|pedestrians?|bystanders?|civilians?|locals? react\w*|reacts?|reacting|reaction|yells?|yelling|shouts?|"
             r"shouting|argues?|arguing|insults?|complains?|screams?|panics?|confronts?|curses?"),
 }
-WALK_ROUND = re.compile(r"\b(walks?|walking|inspects?|inspecting|circles?|looks? at|approach\w*)\b[^.]*\bcars?\b|"
-                        r"\bcars?\b[^.]*\b(walk\w* (a)?round|inspect\w*)\b", re.IGNORECASE)
+WALK_ROUND = re.compile(r"\b(inspects?|inspecting|examines?|examining|circles?|walks? (a)?round)\b[^.]*\bcars?\b|"
+                        r"\bcars?\b[^.]*\b(walk\w* (a)?round|inspect\w*|examin\w*)\b", re.IGNORECASE)
 PATTERNS = {k: re.compile(r"\b(?:" + v + r")\b", re.IGNORECASE) for k, v in WORDS.items()}
 RULES = {
     "tests": "the proof shelf, a shot-list question, a result on screen (impact or stars, payoff 2/3+), or words of a test",
-    "mystery": f"dark (sheets under {NIGHT_LUMA:g} of 255 on average, with detail: not black) and calm or a find, or a "
-               "mystery's words",
+    "mystery": f"dark (sheets under {NIGHT_LUMA:g} of 255 on average, with detail: not black) with a find or someone "
+               "reacting, or a mystery's words",
     "cars": "words of a car worth showing, or a car walked round",
-    "npc": "the bank's reaction kind, subtitles on screen, or words of people reacting",
+    "npc": "the bank's reaction kind or words of people reacting (and then subtitles on screen, as one more reason)",
     "meme": "an impact (crash, fall, jump, explosion) with a payoff of 2/3 or more",
 }
 
@@ -222,15 +225,16 @@ def tags_of(moment, lines, light):
         said = quote(PATTERNS[name], lines)
         if said:
             out[name].append(f"the index says {said}")
-    if light and light["dark"] and not light["black"] and (moment.get("main") in ("calm", "discovery") or "discovery" in kinds):
+    found = kinds & {"discovery", "reaction"}
+    if light and light["dark"] and not light["black"] and found:     # dark and calm alone was 296 moments (Dec 17)
         out["mystery"].append(f"dark with detail (brightness {light['brightness']:g}, detail {light['detail']:g} of 255) and "
-                              f"{'a find' if 'discovery' in kinds else 'calm'}")
+                              f"{' and '.join('a find' if k == 'discovery' else 'someone reacts' for k in sorted(found))}")
     walked = quote(WALK_ROUND, lines)
     if walked:
         out["cars"].append(f"a car walked round: {walked}")
     if "reaction" in kinds:
         out["npc"].append("someone reacts (the bank's reaction kind)")
-    if moment.get("subtitles"):
+    if moment.get("subtitles") and out["npc"]:        # alone it is every story dialogue (814 moments on Dec 17)
         out["npc"].append("people talk: subtitles on screen")
     impact = kinds & set(IMPACT)
     if impact and tier >= 2 and (shelf == "action" or moment.get("main") in IMPACT):

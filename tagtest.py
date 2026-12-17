@@ -58,7 +58,7 @@ def world(tmp, moments=None, sheets=None, lines=None):
         moment(DAY1, 30, 40, label={"text": "Player inspects orange sports car at auction lot.", "line": "", "note": ""}),
         moment(DAY1, 42, 54, shelf="action", main="crash", kinds=["crash"], payoff={"tier": 3, "why": "a crash seen in its own frames"}),
         moment(DAY1, 60, 70),
-        moment(DAY2, 0, 12, status="posted"),
+        moment(DAY2, 0, 12, status="posted", kinds=["reaction"]),       # dark, and someone reacts
         moment(DAY2, 18, 30, main="discovery", kinds=["discovery"]),
         moment(DAY2, 36, 42, label={"text": "A loading screen.", "line": "", "note": ""}),
     ]
@@ -120,7 +120,8 @@ def each_series_gets_its_moments_with_reasons():
 @check
 def dark_with_detail_is_night_and_dark_and_flat_is_black():
     """the sheets' light: a night picture (every line still in it, 0.18 as bright) is dark and not black; a near-black flat one is
-    black; daylight is neither. A calm night moment is a mystery candidate, a black one never"""
+    black; daylight is neither. A night moment where someone reacts is a mystery candidate, a black one never (Dec 17, on the
+    real bank: dark and calm alone was 296 moments)"""
     with tempfile.TemporaryDirectory() as tmp:
         root = world(tmp)
         data = series_tags.build(root / "bank", root / "library", [], log=lambda *a: None)
