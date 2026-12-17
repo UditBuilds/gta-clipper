@@ -1530,7 +1530,8 @@ def line_payoff_full_stops_a_line_that_ends_on_a_card():
     stopped = lambda g: "line_payoff_full" in (g["error"] or g["last"]) and "line 2" in (g["error"] or g["last"])
     return ([entries[n].get("line_payoff_full") for n in ("tests", "cars", "mystery", "npc")] == [True, True, False, False]
             and got["card"]["ready"] is False and stopped(got["card"])
-            and not any(stopped(got[k]) for k in ("full", "lock", "npc"))), {k: g["error"] or g["last"] for k, g in got.items()}
+            and all(got[k]["error"] is None and not stopped(got[k]) for k in ("full", "lock", "npc"))), (
+        {k: g["error"] or g["last"] for k, g in got.items()})
 
 
 @check
