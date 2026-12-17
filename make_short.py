@@ -207,27 +207,30 @@ def video_size(path):
         return None
 
 
+HUD_KEY = "hud"                           # a lock-on's named part of the HUD ("region" is the picker's: "Vice City")
+
+
 def resolve_regions(script, root):
-    """(the script with each lock-on's "region" turned into its "box", problems). "region": "stars" names a part of GTA 6's HUD
+    """(the script with each lock-on's "hud" turned into its "box", problems). "hud": "stars" names a part of GTA 6's HUD
     (hud_regions.json) instead of pixels: the box of the recording's own layout, scaled from the regions' frame to the video's
-    size, and "zoom_max" REGION_ZOOM_MAX unless the beat gives its own. The script given is not changed; one with no region
-    comes back as the very same object."""
+    size, and "zoom_max" REGION_ZOOM_MAX unless the beat gives its own. The script given is not changed; one with no "hud"
+    comes back as the very same object. A shot's "region" is the picker's (a picture's place, such as "Vice City")."""
     lines = script.get("lines") if isinstance(script.get("lines"), list) else []
-    if not any(isinstance(b, dict) and "region" in b for line in lines for b in beats_of(line)):
+    if not any(isinstance(b, dict) and HUD_KEY in b for line in lines for b in beats_of(line)):
         return script, []
     script, problems, data = copy.deepcopy(script), [], hud_regions()
     frame = data.get("frame") or [1920, 1080]
     for n, line in enumerate(script["lines"]):
         beats = beats_of(line)
         for i, beat in enumerate(beats):
-            if not isinstance(beat, dict) or "region" not in beat:
+            if not isinstance(beat, dict) or HUD_KEY not in beat:
                 continue
-            where, name, file = f"line {n + 1}, shot {i + 1}", beat["region"], beat.get("file")
+            where, name, file = f"line {n + 1}, shot {i + 1}", beat[HUD_KEY], beat.get("file")
             if beat.get("beat") != "lockon":
-                problems.append(f"{where}: region names a part of the HUD for a lock-on (\"beat\": \"lockon\") to zoom to")
+                problems.append(f"{where}: hud names a part of the HUD for a lock-on (\"beat\": \"lockon\") to zoom to")
                 continue
             if "box" in beat:
-                problems.append(f"{where}: a lock-on takes a region or a box, not both")
+                problems.append(f"{where}: a lock-on takes a hud part or a box, not both")
                 continue
             path = footage_path(file, root)
             layout = layout_of(file, root) if path else None
@@ -246,7 +249,7 @@ def resolve_regions(script, root):
                 continue
             scale = (size[0] / frame[0], size[1] / frame[1])
             box = [round(v * scale[k % 2]) for k, v in enumerate(regions[name])]
-            beats[i] = {**{k: v for k, v in beat.items() if k != "region"}, "box": box,
+            beats[i] = {**{k: v for k, v in beat.items() if k != HUD_KEY}, "box": box,
                         "zoom_max": beat.get("zoom_max", REGION_ZOOM_MAX)}
     return script, problems
 
