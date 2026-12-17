@@ -2986,7 +2986,9 @@ def dec8_make_short_check_runs_explainers_own_check_on_the_banner_and_sfx():
     owner runs it) runs explainer.py's own load_script on the script it would hand over, never skipped: a good top_banner
     with "sfx": "lines+hit" passes; a top_banner of 6 words, one going at 11 s, one with nothing to read ("!!!"), a bare
     string, and an sfx of "lines" are each refused with explainer.py's reason; nothing is written for any of them"""
-    cases = {"good": (dict(top_banner={"text": "6 REGIONS I TESTED", "until_s": 8}, sfx="lines+hit"), None),
+    # Dec 17: up 2 s, not 8: for 8 s line 2's top label is under the banner, which the render refuses (top_banner_problems)
+    # and --check now says too (the review of PR 69, #9)
+    cases = {"good": (dict(top_banner={"text": "6 REGIONS I TESTED", "until_s": 2}, sfx="lines+hit"), None),
              "six words": (dict(top_banner={"text": "a big wild fun swamp test"}), "its text is 1-5 words"),
              "until 11": (dict(top_banner={"text": "THE BIG TEST", "until_s": 11}), "until_s is when it goes"),
              "nothing to read": (dict(top_banner={"text": "!!!"}), "needs a letter or a digit"),
