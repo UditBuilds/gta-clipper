@@ -806,6 +806,7 @@ def blocked(m, rec, sheets):
     violence, a body with blood (safety.never_shown). The whole footage is checked again before anything is picked."""
     frames = [dict(s, file="", error=None) for s in sheets]
     inside = [s for s in frames if m["start_s"] - 1.0 <= s["from_s"] and s["to_s"] - s["every_s"] <= m["end_s"]]
+    inside = safety.dark_not_black(inside, rec["path"])[0]      # night gameplay isn't a loading or black screen (Dec 17)
     why = [what for _, _, what in safety.found(inside, safety.BLOCKING)]
     return list(dict.fromkeys(why)) + safety.never_shown(rec, frames, m["start_s"], m["end_s"])
 
@@ -2086,6 +2087,10 @@ def main():
     r.add_argument("what", help="the moment's id on the page")
     r.add_argument("--why", help="a few words")
     sub.add_parser("migrate", help="once: give every entry of _used_footage.json a status")
+    t = sub.add_parser("tags", help="read the bank and the index, write only bank\\series_tags.json: each moment's series "
+                                    "candidates with reasons, how bright it is, and the PS5 screenshots in it (Dec 17)")
+    t.add_argument("--screens", nargs="+", metavar="DIR", help="folders of PS5 screenshots (default: the stick's, and "
+                                                               "C:\\AI\\gta\\screenshots when it is there)")
     args = ap.parse_args()
     fastff.use()
     try:
@@ -2127,6 +2132,12 @@ def main():
             mark_posted(args.what, args.name, args.type, args.words, args.on, args.url, anyway=args.posted_anyway)
         elif args.do == "rejected":
             mark_rejected(args.what, args.why)
+        elif args.do == "tags":
+            import series_tags             # reads the bank and the index; writes series_tags.json alone (Dec 17)
+            try:
+                series_tags.command(BANK, index.LIBRARY, args.screens, log=log_line)
+            except series_tags.TagError as e:
+                raise BankError(str(e)) from None
         else:
             migrate()
     except (BankError, launch.LaunchError, index.IndexError_, safety.SafetyError, heavy.Busy) as e:

@@ -1218,6 +1218,8 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                 ok = [(x, by) for x, by in ok if by]
                 inside = [x for x, _ in ok]
                 rest = [x for x in sheets if not any(x is y for y in inside)]
+                rest, dark = safety.dark_not_black(rest, path)       # night gameplay isn't a black screen (Dec 17)
+                flags += [f"{where}: {d}" for d in dark]
                 not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(rest, safety.BLOCKING))]
                 # A sheet inside a map approval whose own note reads as a map: "menu or map" is a flag there too (Dec 16)
                 shows_map = [x for x, by in ok if any(y.get("map") for y in by) and reads_as_map(x["answer"].get("note"))]
