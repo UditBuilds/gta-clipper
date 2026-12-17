@@ -1154,7 +1154,8 @@ def onset_voice(lines, rate=24000):
 def the_voice_is_silent_over_every_game_frame_round_kokoros_own_sound():
     """#3: with a voice whose sentences have sound before their first word and after their last (as Kokoro's do), every sample
     under every game-audio shot (after a line's words, before them, at the very start and at the very end) is 0, the cuts
-    stand on whole frames, and not one sample of the voice is lost or moved inside another"""
+    stand on whole frames (the starts of the lines a game-audio shot stands before), and not one sample of the voice is lost
+    or moved inside another"""
     with tempfile.TemporaryDirectory() as tmp:
         script = loaded(game_script([heard(20, 1.0), shot(1), heard(5, 2.0)], [heard(3, 1.0), shot(6)], [shot(2), heard(12, 1.5)],
                                     [shot(4), heard(16, 3.0)]), game_world(tmp))
@@ -1163,7 +1164,7 @@ def the_voice_is_silent_over_every_game_frame_round_kokoros_own_sound():
     slots = explainer.plan_slots(script["lines"], starts, round(len(audio) / rate * explainer.FPS), script["loop_ending"])
     up = [(s["start"], s["end"]) for s in slots if explainer.is_game_audio(s["visual"])]
     loud = [(a, b, float(np.abs(audio[a * 800:b * 800]).max())) for a, b in up if audio[a * 800:b * 800].any()]
-    whole = all(abs(x * explainer.FPS - round(x * explainer.FPS)) < 1e-6 for x in starts)
+    whole = all(abs(starts[n] * explainer.FPS - round(starts[n] * explainer.FPS)) < 1e-6 for n in (0, 1, 3))
     kept = np.array_equal(audio[audio != 0], raw[raw != 0])
     return (len(up) == 5 and not loud and whole and kept and len(audio) % 800 == 0
             and [round((b - a) / 30, 3) for a, b in up] == [1.0, 2.0, 1.0, 1.5, 3.0]), (up, loud, starts, kept)
@@ -1185,7 +1186,7 @@ def one_loud_crash_cant_turn_the_narrator_down():
         try:
             loaded(game_script([shot(1), heard(5, 2.0)], *REST, game_shot_volume=1.6), root)
             refused = "it went on"
-        except explainer.ScriptError as e:
+        except (explainer.ScriptError, make_short.ShortError) as e:      # the series' own check says it first
             refused = str(e)
         for name, crash in (("crash", "+if(between(t\\,5.90\\,5.93)\\,0.98*sin(2*PI*1000*t)\\,0)"), ("calm", "")):
             explainer.ffmpeg(["-f", "lavfi", "-i", "testsrc=s=320x180:r=30:d=10", "-f", "lavfi", "-i",

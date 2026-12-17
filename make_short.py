@@ -1337,8 +1337,8 @@ def listen_flags(spans, heard=None, light=False):
             flags.append(f"{head}: the game's own sound, with no voice: listen to it (--check runs no Whisper, so nothing is "
                          "known yet of what is said there)")
         elif times is None:
-            flags.append(f"{head}: the game's own sound; speech-to-text did not run, so nothing is checked of what is said "
-                         "there: listen to it")
+            flags.append(f"{head}: the game's own sound; speech-to-text did not run here, so what is said there is not "
+                         "checked: listen to it")
         else:
             said = [w for t0, t1, w in times if t0 < b and a < t1]
             flags.append(f"{head}: Whisper heard " + (f"{len(said)} word{'s' if len(said) != 1 else ''} there ("
