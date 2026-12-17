@@ -1484,32 +1484,34 @@ def the_hud_regions_have_the_same_names_in_both_gta_6_layouts():
 
 @check
 def a_lock_on_names_a_hud_region_instead_of_pixels():
-    """"region": "stars" on a lock-on: make_short gives explainer.py the box of the recording's own layout (its index's profile),
+    """"hud": "stars" on a lock-on: make_short gives explainer.py the box of the recording's own layout (its index's profile),
     in the video's pixels (1280x720 here, from the 1920x1080 frame), and zoom_max 3 unless the beat gives its own; an unknown
-    region lists the names, a region with a box, a region on a full shot and a recording indexed without its HUD are problems;
-    the script as given is not changed"""
+    name lists the names, a hud with a box, a hud on a full shot and a recording indexed without its HUD are problems; the
+    script as given is not changed; a picker's "region" ("Vice City") on another shot is left to the picker"""
     path = HERE / "hud_regions.json"
     regions = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"gta6_bigmap": {"stars": [0, 0, 0, 0]}}
     script = lambda **beat: game_script([shot(1), shot(3)], [shot(2), {"beat": "lockon", "file": FILE, "at": "5", **beat}], [shot(6)], [shot(13)])
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
         check = lambda s, where=root: make_short.check_script(s, facts_file.load_facts(), {}, root=where)
-        given = script(region="stars")
+        given = script(hud="stars")
         kept = copy.deepcopy(given)
         good = check(given)
-        mine = check(script(region="notification", zoom_max=2.2))
-        bad = {"unknown": check(script(region="minimapp")), "both": check(script(region="stars", box=[1, 1, 20, 20])),
-               "full": check(game_script([shot(1), shot(3)], [shot(2), shot(5, region="stars")], [shot(6)], [shot(13)]))}
+        mine = check(script(hud="notification", zoom_max=2.2))
+        bad = {"unknown": check(script(hud="minimapp")), "both": check(script(hud="stars", box=[1, 1, 20, 20])),
+               "full": check(game_script([shot(1), shot(3)], [shot(2), shot(5, hud="stars")], [shot(6)], [shot(13)]))}
+        picker = make_short.resolve_regions(game_script([shot(1), {"beat": "full", "query": "city skyline", "region": "Vice City"}]), root)
         nohud = game_world(Path(tmp) / "nohud")
         index = nohud / "library" / REC / "index.json"
         data = json.loads(index.read_text(encoding="utf-8"))
         data["profile"]["name"] = "gta6_nohud"
         index.write_text(json.dumps(data), encoding="utf-8")
-        bad["nohud"] = check(script(region="stars"), nohud)
+        bad["nohud"] = check(script(hud="stars"), nohud)
     beat = good["resolved"]["lines"][1]["beats"][-1]
     want = [round(v * k) for v, k in zip(regions["gta6_bigmap"]["stars"], (1280 / 1920, 720 / 1080, 1280 / 1920, 720 / 1080))]
     words = {"unknown": "notification", "both": "box", "full": "lockon", "nohud": "gta6_nohud"}
-    return (good["problems"] == [] and beat.get("box") == want and beat.get("zoom_max") == 3.0 and "region" not in beat
+    return (good["problems"] == [] and beat.get("box") == want and beat.get("zoom_max") == 3.0 and "hud" not in beat
+            and picker[1] == [] and picker[0]["lines"][0]["beats"][1]["region"] == "Vice City"
             and mine["resolved"]["lines"][1]["beats"][-1].get("zoom_max") == 2.2 and given == kept
             and all(any(words[k] in p for p in g["problems"]) for k, g in bad.items())), (
         good["problems"], beat, want, {k: g["problems"] for k, g in bad.items()})

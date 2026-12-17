@@ -46,7 +46,7 @@ ABOUT = "about"                           # a series's own line on what it is fo
 CLOSING = "{closing_line}"                # in a line's "say": the closing line's words go here
 PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 NEW_SCRIPT_KEYS = ("series", "part", "length_s", "closing_line", "game_music", "game_shot_volume", "line_payoff_full")
-NEW_SHOT_KEYS = ("audio", "game_music", "caption", "region", "zoom_max")
+NEW_SHOT_KEYS = ("audio", "game_music", "caption")
 
 
 class SeriesError(Exception):
