@@ -1,0 +1,86 @@
+{
+  "topic": "A stranger under a bridge says he saw something fly over; a red light crosses the night sky and comes down behind the trees; we find something burning in a field (the owner's Dec 17 footage, _20261217165506). DRAFT of Dec 17 (build day): facts unconfirmed",
+  "topic_score": {
+    "score": 4,
+    "why": "a strange night encounter any player can find, shown start to result in the owner's own footage, with the stranger's own voice"
+  },
+  "title": "Something FELL From The Sky In GTA 6",
+  "description": "A stranger under a bridge in GTA 6 told me he saw something fly over. Then a red light crossed the sky. All my own gameplay on PS5. Tell me what you think it was.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "mystery",
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "A guy under a bridge in GTA 6 told me he saw something fly over his head earlier tonight.",
+      "facts": [
+        "own-night-stranger-red-light"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "0:47.6", "focus": 0.55, "seconds": 1.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "0:55.0", "focus": 0.5, "seconds": 1.3},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:24.8", "focus": 0.5}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "That's all he could tell me. Then he went quiet, and asked if I could hear it too.",
+      "facts": [
+        "own-night-stranger-red-light"
+      ],
+      "beats": [
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:28.6", "card_aspect": "16:9", "seconds": 3.0, "audio": "game", "caption": "\"WHOOSH, BZZ...\""},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:33.2", "focus": 0.55, "seconds": 1.3},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:35.8", "focus": 0.55, "seconds": 1.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:38.0", "focus": 0.5}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "A red light crossed the sky over the power lines, and came down behind the trees.",
+      "facts": [
+        "own-night-stranger-red-light"
+      ],
+      "beats": [
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:48.2", "card_aspect": "16:9", "seconds": 2.6, "audio": "game", "payoff": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:53.2", "focus": 0.45, "seconds": 1.6},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:55.0", "focus": 0.5, "seconds": 1.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "1:57.0", "focus": 0.5}
+      ],
+      "green": ["RED LIGHT"],
+      "red": []
+    },
+    {
+      "say": "We drove after it, ran into a dark field... and found this, still burning.",
+      "facts": [
+        "own-night-stranger-red-light"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "3:03.4", "focus": 0.5, "seconds": 1.3},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "3:11.8", "focus": 0.45},
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "3:27.0", "card_aspect": "16:9", "seconds": 2.4, "audio": "game"}
+      ],
+      "green": [],
+      "red": ["BURNING"]
+    },
+    {
+      "say": "{closing_line}",
+      "facts": [],
+      "beats": [
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "3:35.0", "card_aspect": "16:9", "seconds": 2.2, "audio": "game"},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217165506.webm", "at": "3:38.0", "focus": 0.5}
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}
