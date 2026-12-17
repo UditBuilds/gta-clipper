@@ -676,7 +676,9 @@ def a_payoff_with_the_games_sound_opens_and_closes_the_short():
     """a payoff shot that is a game-audio one: the flash at 0:00 plays its sound under the hook line, as a "sound": true payoff's
     does, and is no game-audio shot itself; when the script ends on it, the closing shot the tool adds runs on with the game's
     sound, so no words are needed there, and the plan holds together"""
-    script = game_script([shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13), heard(16, 1.5, payoff=True)])
+    # Dec 17: the payoff is 2 s, as long as the flash; 1.5 s left a 0.5 s jump before the closing shot (its ends were 16.0-17.5
+    # and 18.0), which #7 of the review now refuses (a_last_game_audio_payoff_shorter_than_the_flash_is_refused)
+    script = game_script([shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13), heard(16, 2.0, payoff=True)])
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
         got = make_short.check_script(script, facts_file.load_facts(), {}, root=root)
@@ -685,7 +687,7 @@ def a_payoff_with_the_games_sound_opens_and_closes_the_short():
     ends = [(round(s["start_s"], 2), round(s["frames"] / 30, 2)) for s in slots[-2:]]
     return (got["problems"] == [] and first["sound"] is True and "audio" not in first and first["seconds"] == 2.0
             and last["audio"] == "game" and last["follows"] is True and "min_seconds" not in last
-            and ends == [(16.0, 1.5), (18.0, 1.5)] and explainer.game_shot_faults(slots) == []), (got["problems"], first, last, ends)
+            and ends == [(16.0, 2.0), (18.0, 1.5)] and explainer.game_shot_faults(slots) == []), (got["problems"], first, last, ends)
 
 
 @check
@@ -1050,7 +1052,7 @@ def a_render_keeps_the_game_audio_warnings_and_the_listen_flags_in_safety_txt():
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
         faint = root / "input" / "faint.mkv"
-        explainer.ffmpeg(["-i", root / FILE, "-af", "volume=-40dB", "-c:v", "copy", "-c:a", "pcm_s16le", faint])
+        explainer.ffmpeg(["-i", root / FILE, "-af", "volume=-30dB", "-c:v", "copy", "-c:a", "pcm_s16le", faint])   # -53 dB: faint
         explainer.probe.cache_clear()
         beat = {**heard(3, 4.0), "file": "input/faint.mkv"}
         got = game_render(root, game_script([shot(1), beat], *REST))
