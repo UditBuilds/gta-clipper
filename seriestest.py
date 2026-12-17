@@ -10,6 +10,7 @@ import contextlib
 import copy
 import functools
 import json
+import math
 import subprocess
 import sys
 import tempfile
@@ -377,13 +378,17 @@ def the_voice_is_silent_for_exactly_the_game_audio_shots():
                                     [shot(2)], [shot(4), heard(16, 3.0)]), root)
         slots, audio, rate, words = timeline(script)
     up = [(s["start"] / 30, s["end"] / 30, s["start_s"]) for s in slots if explainer.is_game_audio(s["visual"])]
-    quiet = all(not audio[round(a * rate) + 800:round(b * rate) - 800].any() for a, b, _ in up)      # 800: one frame
-    said = [w for w in words for a, b, _ in up if w["start"] < b - 1 / 30 and a + 1 / 30 < w["end"]]
+    # Dec 17 (#3, #11 of the review of PR 69): every sample of every game-audio frame, not all but one frame at each end
+    quiet = all(not audio[round(a * rate):round(b * rate)].any() for a, b, _ in up)
+    said = [w for w in words for a, b, _ in up if w["start"] < b and a < w["end"]]
     joined = all(x["end"] == y["start"] for x, y in zip(slots, slots[1:])) and slots[0]["start"] == 0
+    # The voice's own 16.36 s (64 words, 3 gaps between lines) and GAP_S after its last word, up to a whole frame, then the
+    # 7.5 s of game audio: 16.5 + 7.5 s (until Dec 17 16.48 + 7.5, within 0.01)
+    spoken = math.ceil(round((64 * 0.25 + 4 * 0.12) * 30, 6)) / 30
     return ([round(b - a, 4) for a, b, _ in up] == [2.0, 1.5, 1.0, 3.0] and [s for *_, s in up] == [5.0, 7.0, 3.0, 16.0]
             and quiet and not said and joined and len(words) == 64 and len(slots) == 9
             and all(x["end"] <= y["start"] + 1e-9 for x, y in zip(words, words[1:]))
-            and abs(len(audio) / rate - (64 * 0.25 + 4 * 0.12 + 7.5)) < 0.01
+            and abs(len(audio) / rate - (spoken + 7.5)) < 1e-9 and len(audio) % (rate // 30) == 0
             and explainer.game_shot_faults(slots) == []), (up, quiet, said[:3], joined, len(words), len(slots), len(audio) / rate)
 
 
@@ -464,11 +469,35 @@ def tone_db(x, hz, rate=explainer.RATE):
     return float(10 * np.log10(max(((abs(x @ wave) * 2 / k) ** 2).mean(), 1e-12)))
 
 
+def music_bed_before(music, voice, volume, work):
+    """explainer.music_bed as it was on main before Dec 16, written out here again (Dec 17, #13 of the review of PR 69: the check
+    compared the new code with itself)"""
+    from explainer import (F32, GAP_LIFT_DB, MUSIC_FADE_IN_S, MUSIC_FADE_OUT_S, MUSIC_LUFS, MUSIC_PRESENCE, RATE, duck_curve, fade,
+                           ffmpeg, measure_loudness)
+    import math
+    raw = work / "music.f32"
+    seconds = len(voice) / RATE
+    ffmpeg(["-stream_loop", "-1", "-i", music, "-t", f"{seconds:.3f}", "-vn", "-af", f"aresample={RATE},{MUSIC_PRESENCE}",
+            *F32, raw])
+    level = measure_loudness(raw, F32)[0]
+    track = np.zeros((len(voice), 2), dtype=np.float32)
+    decoded = np.fromfile(raw, np.float32).reshape(-1, 2)[:len(voice)]
+    track[:len(decoded)] = decoded
+    gain_db = (MUSIC_LUFS - level if math.isfinite(level) else 0.0) + 20 * math.log10(volume)
+    curve = duck_curve(voice[:, 0])
+    lift = np.interp(np.arange(len(voice)) / RATE, (np.arange(len(curve)) + 0.5) * 0.01, curve)
+    gain = 10 ** ((gain_db + lift) / 20) * fade(len(voice), MUSIC_FADE_IN_S) * fade(len(voice), MUSIC_FADE_OUT_S)[::-1]
+    lifted = float((curve > GAP_LIFT_DB / 2).sum() * 0.01)
+    return track * gain[:, None].astype(np.float32), {"music_lufs": round(level, 1), "gain_db": round(gain_db, 2),
+                                                      "lifted_s": round(lifted, 2)}
+
+
 @check
 def the_music_ducks_or_stops_under_a_game_audio_shot():
     """the music under a game-audio shot of 4-6 s: "duck" leaves it 8 dB under where it sits under the voice (it would rise 4 dB
     in any other pause of the voice), "cut" leaves nothing; before and after it is the same, sample for sample, as without
-    the shot, from 0.16 s off its edges; with no such shot music_bed gives exactly what it did"""
+    the shot, from 0.16 s off its edges; with no such shot music_bed gives exactly what main's music_bed did (music_bed_before),
+    samples and numbers, with no spans and with an empty list of them"""
     rate = explainer.RATE
     voice = np.zeros((10 * rate, 2), np.float32)
     say = np.sin(np.arange(4 * rate) * 0.05).astype(np.float32)[:, None] * 0.5
@@ -480,13 +509,14 @@ def the_music_ducks_or_stops_under_a_game_audio_shot():
         for how in ("none", "plain", "duck", "cut"):
             extra = {} if how == "none" else {"spans": () if how == "plain" else [(4.0, 6.0, how)]}
             got[how] = explainer.music_bed(tmp / "m.wav", voice, 1.0, tmp, **extra)
+        got["before"] = music_bed_before(tmp / "m.wav", voice, 1.0, tmp)
     bed = {k: v[0] for k, v in got.items()}
     level = lambda how, a, b: tone_db(bed[how][int(a * rate):int(b * rate)], 900)
     said = level("none", 2, 3)
     edge = int(0.16 * rate)
     same = all(np.array_equal(bed["none"][:4 * rate - edge], bed[k][:4 * rate - edge])
                and np.array_equal(bed["none"][6 * rate + edge:], bed[k][6 * rate + edge:]) for k in ("duck", "cut"))
-    return (np.array_equal(bed["none"], bed["plain"]) and got["none"][1] == got["plain"][1] and same
+    return (all(np.array_equal(bed["before"], bed[k]) and got[k][1] == got["before"][1] for k in ("none", "plain")) and same
             and abs(level("none", 4.5, 5.5) - said - explainer.GAP_LIFT_DB) < 0.3
             and abs(level("duck", 4.1, 5.9) - said - explainer.GAME_DUCK_DB) < 0.3
             and not bed["cut"][int(4.01 * rate):int(5.99 * rate)].any()), (
@@ -687,6 +717,9 @@ def a_real_render_lets_the_game_speak():
             x = np.frombuffer(frame, np.uint8).reshape(-1, 3).astype(int)
             return float(((x[:, 0] < 90) & (x[:, 1] > 180) & (x[:, 2] > 200)).mean())
         seen = [round(cyan(t), 3) for t in (a - 0.6, a + 1.0, b - 0.3, b + 0.6)]
+        voice = explainer.read_wav(tmp / "run" / "voice.wav")         # Dec 17 (#11): the voice itself, not the mix
+    hush = voice[round(a * 48000):round(b * 48000)]
+    spoken = voice[round(0.1 * 48000):round((a - 0.2) * 48000)]
     cut = lambda x, y: sound[int(x * 48000):int(y * 48000)]
     tone = [round(tone_db(cut(x, y), TONE_HZ), 1) for x, y in ((a + 0.2, b - 0.2), (0.1, a - 0.2), (b + 0.2, len(sound) / 48000 - 0.2))]
     music = [round(tone_db(cut(x, y), 3000), 1) for x, y in ((a + 0.2, b - 0.2), (0.6, a - 0.2))]
@@ -696,7 +729,9 @@ def a_real_render_lets_the_game_speak():
             and seen[1] > 0.02 and seen[2] > 0.02 and seen[0] < 0.005 and seen[3] < 0.005
             and log["game_shots"]["music"] == ["cut"] and log["game_shots"]["seconds"] == 3.0
             and [v.get("audio") for v in log["visuals"]].count("game") == 1
-            and abs(log["durations"]["video_s"] - log["durations"]["voice_s"]) < 0.1), (piece, tone, music, inside, seen, log["game_shots"])
+            and len(hush) == 3 * 48000 and not hush.any() and np.abs(spoken).max() > 0.1
+            and abs(log["durations"]["video_s"] - log["durations"]["voice_s"]) < 0.1), (
+        piece, tone, music, inside, seen, log["game_shots"], float(np.abs(hush).max()) if len(hush) else None)
 
 
 # --- Step 3: the owner's map approvals ---
@@ -906,6 +941,438 @@ def the_report_is_there_for_any_script_that_asks():
     return (report and not report_of(bare) and left == bare["text"].splitlines() and "ffmpeg reading" not in bare["seen"]
             and "ffmpeg reading" in asked["seen"] and strict["text"] == bare["text"] and "--opening" in said), (
         report, bare["seen"], left[:3], strict["last"])
+
+
+# --- The review of PR 69 (Dec 17): Gemini's findings, each a check that failed on the code of Dec 16 ---
+
+PACING = {"length_s": 24.0, "length_ok": True, "target_s": [18, 60], "warnings": [], "target_per_10_s": [4, 6],
+          "longest_gap_at_s": [0.0, 2.0], "changes": 10, "per_10_s": 4.2, "longest_gap_s": 2.0, "max_gap_s": 3.0, "words": 64}
+REST = [[shot(2), shot(4)], [shot(6)], [shot(13)]]
+
+
+@contextlib.contextmanager
+def stand_in_render(made=None):
+    """explainer.render swapped for one that writes what make_short reads after a real one: log.json with planned_log's shots
+    (where a render would put them, at 4 words a second) and a pacing report, through make_short's amend_log, and a short.mp4
+    that isn't a video. made gets each resolved script it was given."""
+    real = explainer.render
+
+    def render(script_path, root, out_root, run_dir=None, amend_log=None):
+        resolved = json.loads(Path(script_path).read_text(encoding="utf-8"))
+        if made is not None:
+            made.append(resolved)
+        planned = make_short.planned_log(resolved, root, 4.0)
+        log = {"pacing": dict(PACING), "warnings": [], "word_times": [], "visuals": planned["visuals"]}
+        log = amend_log(log) if amend_log else log
+        (Path(run_dir) / "short.mp4").write_bytes(b"not a real video")
+        (Path(run_dir) / "log.json").write_text(json.dumps(log), encoding="utf-8")
+    explainer.render = render
+    try:
+        yield
+    finally:
+        explainer.render = real
+
+
+def game_render(root, script, hear=lambda p: {"early": [], "later": [], "words": 0, "heard": []}, **more):
+    """make_short's render of a script in a made-up C:\\AI\\gta, with stand_in_render, a safety question that sees nothing and
+    hear for Whisper: {"ready", "error", "text", "out", "safety"}."""
+    path = root.parent / "script.json"
+    path.write_text(json.dumps(script), encoding="utf-8")
+    lines, out, ready, error = [], None, False, None
+    with stand_in_render():
+        try:
+            out, ready = make_short.make_short(path, shorts_dir=root / "shorts", root=root, today=checktest.TODAY, tags={},
+                                               log=lines.append, library_dir=root / "library", hear=hear,
+                                               bank_file=root / "bank" / "content_bank.json",
+                                               checker=lambda game: shorttest.GameChecker(), **more)
+        except make_short.ShortError as e:
+            error = str(e)
+    safety_txt = (out / "safety.txt").read_text(encoding="utf-8") if out and (out / "safety.txt").is_file() else ""
+    return {"ready": ready, "error": error, "text": "\n".join(lines), "out": out, "safety": safety_txt}
+
+
+def listen_lines(text):
+    return [x.strip() for x in text.splitlines() if "LISTEN" in x]
+
+
+@check
+def check_flags_every_game_audio_shot_and_a_flash_with_sound_listen_to_it():
+    """#1: --check prints a FLAG for each game-audio shot (two here) and for a payoff flash that plays its sound, each saying
+    "listen to it" and that --check heard nothing (it runs no Whisper); a script with neither gets no such line"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        two = game_check(root, game_script([shot(1), heard(5, 2.0)], [heard(9, 1.5), shot(6)], *REST[1:]))
+        flash = game_check(root, game_script([shot(1)], *REST[:2], [shot(13), shot(16, payoff=True, sound=True), shot(25)]))
+        none = game_check(root, game_script([shot(1)], *REST))
+    a, b, c = (listen_lines(g["text"]) for g in (two, flash, none))
+    return (len(a) == 2 and all(x.startswith("FLAG: LISTEN") and "listen to it" in x and "no Whisper" in x for x in a)
+            and "line 1" in a[0] and "0:05.0-0:07.0" in a[0] and "line 2" in a[1]
+            and len(b) == 1 and "opening flash" in b[0] and "listen to it" in b[0] and not c and two["ready"] is True), (a, b, c, two["last"])
+
+
+@check
+def the_render_says_what_whisper_heard_in_each_game_audio_shot():
+    """#1: after a render, a FLAG for each game-audio shot says how many words Whisper heard inside its seconds of the Short and
+    which; none heard says it is not the same as clean; no speech-to-text (hear gives None, or an answer without word times)
+    says nothing was checked there; every one says "listen to it"; the payoff flash's says the voice speaks over it"""
+    run_log = {"payoff_first": {"used": True}, "visuals": [
+        {"line": 1, "source": f"{FILE}@16", "start_s": 0.0, "seconds": 2.0, "source_start_s": 16.0, "sound": True},
+        {"line": 1, "source": f"{FILE}@1", "start_s": 2.0, "seconds": 2.0, "source_start_s": 1.0},
+        {"line": 1, "source": f"{FILE}@5", "start_s": 4.0, "seconds": 2.0, "source_start_s": 5.0, "audio": "game"},
+        {"line": 2, "source": f"{FILE}@9", "start_s": 6.0, "seconds": 1.5, "source_start_s": 9.0, "audio": "game"},
+        {"line": 2, "source": f"{FILE}@3", "start_s": 7.5, "seconds": 3.0, "source_start_s": 3.0}]}
+    words = [(1.0, 1.3, "watch"), (4.2, 4.5, "hey"), (4.6, 5.0, "you"), (8.0, 8.3, "then")]
+    answers = {"words": {"early": [], "later": [], "words": 4, "heard": words}, "silent": {"early": [], "later": [], "words": 0, "heard": []},
+               "old": {"early": [], "later": []}, "none": None}
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        for name, answer in answers.items():
+            got[name] = make_short.gameplay_checks(
+                copy.deepcopy(run_log), [FILE], Path(tmp) / "short.mp4", root, root / "shorts", "me", library_dir=root / "library",
+                bank_file=root / "bank" / "content_bank.json", log=lambda *a: None, checker=lambda game: shorttest.GameChecker(),
+                hear=lambda p, answer=answer: answer)
+    flags = {k: [f for f in g[1] if f.startswith("LISTEN")] for k, g in got.items()}
+    w = flags["words"]
+    return (all(len(f) == 3 and all("listen to it" in x for x in f) for f in flags.values())
+            and "2 words" in w[1] and "'hey you'" in w[1] and "no words" in w[2] and "not the same as clean" in w[2]
+            and all("opening flash" in f[0] and "speaks over it" in f[0] for f in flags.values())
+            and all("no words" in f[1] and "not the same as clean" in f[1] for f in (flags["silent"],))
+            and all("not checked" in x for k in ("old", "none") for x in flags[k][1:])
+            and not any(g[0] for g in got.values())), flags
+
+
+@check
+def a_render_keeps_the_game_audio_warnings_and_the_listen_flags_in_safety_txt():
+    """#1: a render (explainer.render a stand-in) of a script with a faint game-audio shot of 4 s: safety.txt and the printed
+    lines keep game_audio_checks' warnings (faint, nothing changes for 4 s) as flags, beside the LISTEN flag with Whisper's count"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        faint = root / "input" / "faint.mkv"
+        explainer.ffmpeg(["-i", root / FILE, "-af", "volume=-40dB", "-c:v", "copy", "-c:a", "pcm_s16le", faint])
+        explainer.probe.cache_clear()
+        beat = {**heard(3, 4.0), "file": "input/faint.mkv"}
+        got = game_render(root, game_script([shot(1), beat], *REST))
+    lines = got["safety"].splitlines()
+    return (got["error"] is None and any(x.startswith("FLAG: LISTEN") and "no words" in x for x in lines)
+            and any(x.startswith("FLAG: GAME AUDIO") and "faint" in x for x in lines)
+            and any(x.startswith("FLAG: GAME AUDIO") and "nothing changes on screen for 4 s" in x for x in lines)
+            and "FLAG: GAME AUDIO" in got["text"]), (got["error"], lines, got["text"][-600:])
+
+
+@check
+def a_subtitle_look_that_cant_read_its_frames_stops_the_shot():
+    """#2: subtitle_crop raises SubtitleError when ffmpeg fails (no such file, a file with no picture) or gives fewer than 2 looks
+    (seconds past the end), never "no subtitles"; game_audio_checks turns that into a reason the shot is stopped; a crop of
+    the whole frame is still never looked into"""
+    full = (437, 0, 405, 720)
+    errors = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        sound_only = tmp / "sound.mkv"
+        explainer.ffmpeg(["-f", "lavfi", "-i", "sine=f=500:d=10", "-c:a", "pcm_s16le", sound_only])
+        for name, (path, at) in {"missing": ("no such file", 9.0), "no picture": (sound_only, 2.0), "past the end": (recording(), 29.9)}.items():
+            try:
+                errors[name] = f"it went on: {subtitle_crop.cut_by(path, at, 2.0, full, (1280, 720))}"
+            except subtitle_crop.SubtitleError as e:
+                errors[name] = f"SubtitleError: {e}"
+        whole = subtitle_crop.cut_by("no such file", 9.0, 2.0, (0, 0, 1280, 720), (1280, 720))
+        run_log = {"visuals": [{"line": 2, "source": str(sound_only), "start_s": 4.0, "seconds": 2.0, "source_start_s": 2.0,
+                                "audio": "game", "crop": list(full), "size": [1280, 720], "marks": 0}]}
+        problems = make_short.game_audio_checks(run_log, tmp)[0]
+    return (all(e.startswith("SubtitleError") for e in errors.values()) and whole is None and len(problems) == 1
+            and "subtitle check could not run" in problems[0] and "line 2" in problems[0]), (errors, whole, problems)
+
+
+@check
+def a_crop_that_cuts_the_subtitles_from_above_or_below_is_found():
+    """#2: cut_by looks at the rows as well: a crop of the whole width that stops above the subtitle, or starts below its top,
+    cuts it; one that keeps its rows (and the frame's whole height) doesn't; game_audio_checks says it is the height"""
+    path = recording()
+    crops = {"above": (0, 0, 1280, 560), "inside": (0, 0, 1280, 615), "below": (0, 640, 1280, 80), "rows kept": (0, 200, 1280, 520),
+             "whole": (0, 0, 1280, 720)}
+    got = {k: subtitle_crop.cut_by(path, 9.0, 2.0, c, (1280, 720)) for k, c in crops.items()}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        run_log = {"visuals": [{"line": 2, "source": FILE, "start_s": 4.0, "seconds": 2.0, "source_start_s": 9.0, "audio": "game",
+                                "crop": list(crops["above"]), "size": [1280, 720], "marks": 0}]}
+        problems = make_short.game_audio_checks(run_log, root)[0]
+    return (all(got[k] is not None for k in ("above", "inside", "below")) and got["rows kept"] is None and got["whole"] is None
+            and len(problems) == 1 and "height" in problems[0]), (got, problems)
+
+
+@check
+def a_game_audio_shot_that_follows_an_estimated_shot_is_refused():
+    """#4: a game-audio shot with "follows": true after a shot whose length is only estimated (it runs on from wherever that one
+    stops) is NOT READY in --check and stopped before a render, with the reason; one that follows another game-audio shot (its
+    seconds are fixed), and the closing shot the tool adds after a game-audio payoff, still pass"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        bad = game_script([shot(1), heard(2, 2.0, follows=True)], *REST)
+        refused = game_check(root, bad)
+        fine = game_check(root, game_script([shot(1), heard(5, 2.0), heard(7, 1.5, follows=True)], *REST))
+        closing = game_check(root, game_script([shot(1)], *REST[:2], [shot(13), shot(10), heard(16, 2.0, payoff=True)]))
+        rendered = game_render(root, bad)
+    return (refused["ready"] is False and "follows" in refused["last"] and "estimated" in refused["last"]
+            and fine["ready"] is True and closing["ready"] is True
+            and rendered["error"] is not None and "follows" in rendered["error"]), (refused["last"], fine["last"], closing["last"], rendered["error"])
+
+
+@check
+def a_game_audio_shot_that_cant_be_used_leaves_no_folder():
+    """#5: a render whose game-audio shot is silent stops before make_short makes or writes the Short's folder: shorts holds
+    what it held before"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        before = sorted(p.name for p in (root / "shorts").iterdir())
+        got = game_render(root, game_script([shot(1), heard(24)], *REST))
+        after = sorted(p.name for p in (root / "shorts").iterdir())
+    return (got["error"] is not None and "with no sound" in got["error"] and before == after), (got["error"], before, after)
+
+
+def onset_voice(lines, rate=24000):
+    """fake_voice with what Kokoro's sentences have round their words: 0.05 s of sound before the first word starts and
+    0.06 s after the last one ends (both counted in no word's time), GAP_S of zeros between sentences."""
+    audio, words, starts, at = [], [], [], 0
+    for line in lines:
+        if audio:
+            audio.append(np.zeros(int(explainer.GAP_S * rate), np.float32))
+            at += len(audio[-1])
+        audio.append(np.full(int(0.05 * rate), 0.2, np.float32))
+        at += len(audio[-1])
+        starts.append(at / rate if starts else 0.0)
+        for token in explainer.spoken_tokens(line["say"]):
+            words.append({"text": token, "start": at / rate, "end": at / rate + 0.25, "sentence": len(starts)})
+            audio.append(np.full(int(0.25 * rate), 0.5, np.float32))
+            at += len(audio[-1])
+        audio.append(np.full(int(0.06 * rate), 0.1, np.float32))
+        at += len(audio[-1])
+    return np.concatenate(audio), rate, words, starts
+
+
+@check
+def the_voice_is_silent_over_every_game_frame_round_kokoros_own_sound():
+    """#3: with a voice whose sentences have sound before their first word and after their last (as Kokoro's do), every sample
+    under every game-audio shot (after a line's words, before them, at the very start and at the very end) is 0, the cuts
+    stand on whole frames, and not one sample of the voice is lost or moved inside another"""
+    with tempfile.TemporaryDirectory() as tmp:
+        script = loaded(game_script([heard(20, 1.0), shot(1), heard(5, 2.0)], [heard(3, 1.0), shot(6)], [shot(2), heard(12, 1.5)],
+                                    [shot(4), heard(16, 3.0)]), game_world(tmp))
+    raw, rate, words, starts = onset_voice(script["lines"])
+    audio, words, starts = explainer.make_room(raw, rate, words, starts, script["lines"])
+    slots = explainer.plan_slots(script["lines"], starts, round(len(audio) / rate * explainer.FPS), script["loop_ending"])
+    up = [(s["start"], s["end"]) for s in slots if explainer.is_game_audio(s["visual"])]
+    loud = [(a, b, float(np.abs(audio[a * 800:b * 800]).max())) for a, b in up if audio[a * 800:b * 800].any()]
+    whole = all(abs(x * explainer.FPS - round(x * explainer.FPS)) < 1e-6 for x in starts)
+    kept = np.array_equal(audio[audio != 0], raw[raw != 0])
+    return (len(up) == 5 and not loud and whole and kept and len(audio) % 800 == 0
+            and [round((b - a) / 30, 3) for a, b in up] == [1.0, 2.0, 1.0, 1.5, 3.0]), (up, loud, starts, kept)
+
+
+@check
+def one_loud_crash_cant_turn_the_narrator_down():
+    """#10: game_shot_volume is 1.5 at most (the series and explainer.py refuse 1.6; music_volume keeps its 2); a game-audio shot
+    with a crash in it (30 ms near full scale in a quiet recording) is peak-limited before the mix: its track peaks under
+    GAME_SHOT_PEAK_DB, and 0.1 s or more from the crash it is the recording times the gain game_shots_bed reports, untouched;
+    the narrator in the finished mix is as loud as beside a shot with no crash (a guard: the mix's own limiter kept that on
+    Dec 16 too)"""
+    vol = (series.setting_problem("game_shot_volume", 1.6), series.setting_problem("game_shot_volume", 1.5),
+           series.setting_problem("music_volume", 2.0))
+    tracks, mixes, pieces = {}, {}, {}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        tmp = Path(tmp)
+        try:
+            loaded(game_script([shot(1), heard(5, 2.0)], *REST, game_shot_volume=1.6), root)
+            refused = "it went on"
+        except explainer.ScriptError as e:
+            refused = str(e)
+        for name, crash in (("crash", "+if(between(t\\,5.90\\,5.93)\\,0.98*sin(2*PI*1000*t)\\,0)"), ("calm", "")):
+            explainer.ffmpeg(["-f", "lavfi", "-i", "testsrc=s=320x180:r=30:d=10", "-f", "lavfi", "-i",
+                              f"aevalsrc=0.003*sin(2*PI*300*t){crash}:s=48000:d=10", "-c:v", "libx264", "-preset", "ultrafast",
+                              "-c:a", "pcm_s16le", "-shortest", root / "input" / f"{name}.mkv"])
+        explainer.probe.cache_clear()
+        for name in ("crash", "calm"):
+            script = loaded(game_script([shot(1), {**heard(5, 2.0), "file": f"input/{name}.mkv"}], *REST), root)
+            slots, audio, rate, _ = timeline(script)
+            spans = explainer.game_spans(slots)
+            for a, b, _ in spans:
+                audio[round(a * rate):round(b * rate)] = 0
+            voice = (0.3 * np.sign(audio) * np.sin(np.arange(len(audio)) * 0.3)).astype(np.float32)
+            explainer.save_wav(tmp / f"v_{name}.wav", voice, rate)
+            explainer.normalise_voice(tmp / f"v_{name}.wav", tmp / f"vn_{name}.wav")
+            n = len(explainer.read_wav(tmp / f"vn_{name}.wav"))
+            tracks[name], pieces[name] = explainer.game_shots_bed(slots, n, 1.5, tmp)
+            path, _ = explainer.mix_audio(tmp / f"vn_{name}.wav", None, 1.0, [], tmp, shot_slots=slots, shot_volume=1.5)
+            mixes[name] = explainer.read_wav(path).copy()
+        game = next(s for s in slots if explainer.is_game_audio(s["visual"]))
+        raw = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{game['start_s']:.3f}", "-t", "2", "-i",
+                                            str(root / "input" / "crash.mkv"), "-vn", "-af", "aresample=48000:first_pts=0",
+                                            "-ac", "2", "-f", "f32le", "-"], capture_output=True).stdout, np.float32).reshape(-1, 2)
+    a, b = (round(x * 48000) for x in spans[0][:2])
+    peak = float(np.abs(tracks["crash"]).max())
+    want = raw * 10 ** (pieces["crash"][0]["gain_db"] / 20)
+    away = [(0.1, 0.8), (1.03, 1.9)]                              # the crash is 0.90-0.93 s into the shot
+    untouched = all(np.allclose(tracks["crash"][a + round(x * 48000):a + round(y * 48000)], want[round(x * 48000):round(y * 48000)],
+                                atol=2e-4) for x, y in away)
+    level = lambda x: float(20 * np.log10(np.sqrt((x ** 2).mean()) + 1e-12))
+    narrator = {k: level(m[b + 48000:b + 5 * 48000]) for k, m in mixes.items()}
+    return (vol[0] is not None and vol[1] is None and vol[2] is None and "game_shot_volume" in refused
+            and getattr(series, "MAX_GAME_SHOT_VOLUME", None) == getattr(explainer, "MAX_GAME_SHOT_VOLUME", None) == 1.5
+            and peak <= 10 ** (getattr(explainer, "GAME_SHOT_PEAK_DB", -99) / 20) + 1e-4 and untouched
+            and abs(narrator["crash"] - narrator["calm"]) < 0.3), (vol, refused, peak, untouched, narrator, pieces)
+
+
+@check
+def check_finds_what_reaches_under_the_top_banner():
+    """#9: --check runs the render's own top_banner_problems on the planned shots: a label at the top of line 1's first shot while
+    the banner is up is NOT READY with the render's words; the same script with the label at the bottom, or without a banner,
+    passes"""
+    banner = {"top_banner": {"text": "I TESTED THIS", "until_s": 5}}
+    top = lambda pos: [shot(1, label={"text": "LOOK HERE", "pos": pos}), shot(3)]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        clash = game_check(root, game_script(top("top"), *REST, **banner))
+        low = game_check(root, game_script(top("bottom"), *REST, **banner))
+        bare = game_check(root, game_script(top("top"), *REST))
+    return (clash["ready"] is False and "top_banner:" in clash["last"] and "LOOK HERE" in clash["last"]
+            and low["ready"] is True and bare["ready"] is True), (clash["last"], low["last"], bare["last"])
+
+
+@check
+def a_last_game_audio_payoff_shorter_than_the_flash_is_refused():
+    """#7: a game-audio payoff that ends the script is followed by the closing shot the tool adds, which runs on from it; under the
+    flash's seconds (2.0 s here) it would start inside them, so 1.0 s is a problem before the render; 2.0 s, and 1.0 s that isn't
+    the last shot, aren't"""
+    end = lambda *beats: game_script([shot(1)], *REST[:2], [shot(13), *beats])
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        got = {k: make_short.check_script(s, facts_file.load_facts(), {}, root=root)["problems"] for k, s in {
+            "short": end(heard(16, 1.0, payoff=True)), "long": end(heard(16, 2.0, payoff=True)),
+            "not last": end(heard(16, 1.0, payoff=True), shot(25))}.items()}
+    return (len(got["short"]) == 1 and "payoff_flash_s" in got["short"][0] and "2 s" in got["short"][0]
+            and got["long"] == [] and not [p for p in got["not last"] if "payoff_flash_s" in p]), got
+
+
+@check
+def mini_maps_and_the_weapon_wheel_are_no_map_and_every_sheet_counts():
+    """#8: "mini-map" and "mini map" don't read as a map, nor anything that names the weapon wheel; inside a map approval a sheet of
+    another label whose line names a menu stops the seconds it covers, while one whose line names none doesn't"""
+    lines = ("Player drives with mini-map visible in corner.", "Player checks the mini map while driving.",
+             "Weapon wheel open over the map.", "Player selects pistol on weapon wheel with map behind.")
+    sheets = lambda line: (sheet(3.0, line, "on_foot"), sheet(6.0, MAP_LINE), sheet(12.0, MAP_LINE))
+    got = {}
+    for name, line in (("menu", "Player opens the pause menu."), ("walk", "Player walks to the car.")):
+        with tempfile.TemporaryDirectory() as tmp:
+            got[name] = game_check(map_world(tmp, sheets=sheets(line)), map_script(7.0, map=True))
+    return (not any(map(make_short.reads_as_map, lines)) and make_short.reads_as_map(MAP_LINE)
+            and got["menu"]["ready"] is False and "pause menu" in got["menu"]["last"] and got["walk"]["ready"] is True), (
+        [x for x in lines if make_short.reads_as_map(x)], got["menu"]["last"], got["walk"]["last"])
+
+
+@check
+def a_caption_with_nothing_to_draw_is_a_script_error():
+    """#6: a game-audio shot's caption of emoji alone (or other signs the caption font can't draw) is a ScriptError that says so,
+    not a crash or boxes on screen; one with words and an emoji is refused the same way, and plain words pass"""
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        for name, caption in (("emoji", "\U0001F525\U0001F525"), ("mixed", "WOW \U0001F525"), ("plain", "WOW")):
+            try:
+                loaded(game_script([shot(1), heard(5, 2.0, caption=caption)], *REST), root)
+                got[name] = "nothing"
+            except explainer.ScriptError as e:
+                got[name] = f"ScriptError: {e}"
+            except Exception as e:
+                got[name] = f"{type(e).__name__}: {e}"
+    return (got["emoji"].startswith("ScriptError") and "draw" in got["emoji"] and got["mixed"].startswith("ScriptError")
+            and got["plain"] == "nothing"), got
+
+
+@check
+def a_cutscene_outside_a_map_approval_still_stops_the_shot():
+    """#12: under an approval with "map": true over 6-18 s, a shot of 17-19 s whose last second the index calls a cutscene is NOT
+    READY for the cutscene; inside the approval a cutscene is let through, as any approval lets it"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp, segments=[("on_foot", 0.0, 6.0), {"activity": "menu_map", "start_s": 6.0, "end_s": 18.0},
+                                         {"activity": "cutscene", "start_s": 18.0, "end_s": 21.0}, ("on_foot", 21.0, 30.0)],
+                          sheets=[sheet(6.0, MAP_LINE), sheet(12.0, MAP_LINE)])
+        outside = game_check(root, map_script(17.0, map=True))
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp, segments=[("on_foot", 0.0, 6.0), {"activity": "menu_map", "start_s": 6.0, "end_s": 12.0},
+                                         {"activity": "cutscene", "start_s": 12.0, "end_s": 18.0}, ("on_foot", 18.0, 30.0)],
+                          sheets=[sheet(6.0, MAP_LINE)])
+        inside = game_check(root, map_script(13.0, map=True))
+    return (outside["ready"] is False and "cutscene" in outside["last"] and inside["ready"] is True), (outside["last"], inside["last"])
+
+
+@check
+def log_json_on_disk_says_what_the_owner_approved():
+    """#12: a render's log.json, as written in the Short's folder, has the approvals: file, seconds, why, and the labels each lets
+    through (menu_map too for "map": true)"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = map_world(tmp)
+        got = game_render(root, map_script(map=True))
+        log = json.loads((got["out"] / "log.json").read_text(encoding="utf-8")) if got["out"] else {}
+    approved = log.get("approved") or [{}]
+    return (got["error"] is None and len(approved) == 1 and approved[0].get("why") == WHY_MAP
+            and approved[0].get("labels") == ["cutscene", "phone", "menu_map"]
+            and (approved[0].get("from_s"), approved[0].get("to_s")) == (6.0, 18.0)), (got["error"], log.get("approved"))
+
+
+@check
+def v4_captions_pause_over_a_game_audio_shot_too():
+    """#12: engine v4's captions (caption_style "v4", what the mystery series uses) show no spoken word over a game-audio shot,
+    and still show the words around it"""
+    import assemble
+    with tempfile.TemporaryDirectory() as tmp:
+        script = loaded(game_script([shot(1), heard(5, 2.0)], [heard(9, 1.5), shot(6)], *REST[1:], caption_style="v4"), game_world(tmp))
+    slots, audio, rate, words = timeline(script)
+    for w in words:
+        w.update(pause=False, colour=None, tag=None, key=w["text"].lower())
+    spans = explainer.game_spans(slots)
+    events = assemble.caption_events(words, len(audio) / rate, keys=set(), hidden=explainer.caption_gaps(slots, "v4"))
+
+    def seconds(text):
+        h, m, s = text.split(":")
+        return int(h) * 3600 + int(m) * 60 + float(s)
+    when = [tuple(seconds(x) for x in e.split(",")[1:3]) for e in events if e.startswith("Dialogue")]
+    over = [w for w in when if any(w[0] < b - 0.02 and a + 0.02 < w[1] for a, b, _ in spans)]
+    return (len(when) >= 16 and not over), (len(when), over[:3], spans)
+
+
+@check
+def check_runs_on_every_series_of_series_json():
+    """#12: --check on a script of each of the four real series (series.json as it is, in a made-up C:\\AI\\gta with one track in
+    music and one in music\\mystery) prints the series and its settings and comes to a verdict, never a crash"""
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        names = list(json.loads(series.SERIES_FILE.read_text(encoding="utf-8")))
+        for folder in ("", *[e["music"] for e in map(series.load_series, names) if isinstance(e.get("music"), str)
+                             and e["music"] != "auto" and not Path(e["music"]).suffix]):
+            (root / "music" / folder).mkdir(parents=True, exist_ok=True)
+            explainer.ffmpeg(["-f", "lavfi", "-i", "sine=f=200:d=60", root / "music" / folder / "track.wav"])
+        for name in names:
+            got[name] = game_check(root, game_script([shot(1), shot(3)], *REST, series=name))
+    return (len(got) == 4 and all(g["error"] is None and f"Series: {n}" in g["text"] and ("CHECK OK" in g["last"] or "NOT READY" in g["last"])
+                                  for n, g in got.items())), {n: g["error"] or g["last"] for n, g in got.items()}
+
+
+@check
+def mystery_music_is_a_folder_not_one_file():
+    """#12 (the owner's list, item 12): the mystery series names a folder of music, not one track's file name"""
+    entry = series.load_series("mystery")
+    return (isinstance(entry["music"], str) and not Path(entry["music"]).suffix and entry["music"] != "auto"), entry["music"]
+
+
+@check
+@testkit.needs("gta")
+def the_mystery_music_folder_is_there_with_tracks():
+    """#12: the folder the mystery series names is in C:\\AI\\gta\\music and has audio in it (only read)"""
+    folder = explainer.parse_music(series.load_series("mystery")["music"], make_short.GTA_ROOT)
+    return (isinstance(folder[0], Path) and folder[0].is_dir() and folder[1] is None
+            and len(explainer.music_tracks(make_short.GTA_ROOT, folder[0])) >= 1), folder
 
 
 def main():
