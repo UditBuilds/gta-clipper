@@ -49,6 +49,7 @@ Needs .venv-tts (it renders with explainer.py); the checks themselves are standa
 """
 
 import argparse
+import copy
 import json
 import math
 import os
@@ -485,6 +486,19 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
             closing = closing_shot(script, payoff, root)  # the script ends on the payoff: the tool closes it (D2)
             tail = lines[-1] if isinstance(lines[-1], dict) else {}
             tail_key = "beats" if "beats" in tail else "visuals"
+            last = (beats_of(script["lines"][-1]) or [None])[-1] if isinstance(script.get("lines"), list) and script["lines"] else None
+            if closing and closing.get("audio") == "game" and isinstance(last, dict):
+                # Dec 17 (#7): the closing shot starts after the flash's seconds, so a game-audio payoff shorter than the
+                # flash would leave a jump in the game's sound before it
+                at, seconds = seconds_at(last.get("at")) if last.get("at") is not None else None, last.get("seconds")
+                if (isinstance(seconds, (int, float)) and at is not None
+                        and at + seconds < payoff["at_s"] + payoff["flash_s"] - 0.05):
+                    payoff["problems"].append(
+                        f"the Short ends on its game-audio payoff ({Path(str(last.get('file'))).name} at {last.get('at')}), "
+                        f"{seconds:g} s long, shorter than payoff_flash_s ({payoff['flash_s']:g} s): the closing shot the tool adds "
+                        f"after it starts where the flash's seconds end, so the game's sound would jump "
+                        f"{payoff['at_s'] + payoff['flash_s'] - at - seconds:.1f} s there; make it {payoff['flash_s']:g} s or "
+                        "longer, or end on another shot")
             if closing and isinstance(tail.get(tail_key), list):
                 tail[tail_key] = list(tail[tail_key]) + [closing]
                 payoff["closing"] = closing
@@ -831,8 +845,11 @@ APPROVED_ONLY = ("only the index's \"cutscene\" and \"phone\" labels and the saf
 # index's 121 menu_map stretches on Dec 16, 37 hold seconds that pass; the rest are menus, shops and the weapon wheel.
 # The safety question's note passed on 8 of 9 looks at real maps (one had the story list open over it) and on 0 of 4 at menus.
 MAP_LABEL, MAP_ANSWER = "menu_map", "menu_or_map"
-MAP_WORD = re.compile(r"\bmaps?\b", re.IGNORECASE)
-NOT_A_MAP = re.compile(r"\b(menus?|paus\w+|studio|settings?|inventory|wardrobe|sav(e|es|ed|ing)|load(s|ed|ing)?)\b", re.IGNORECASE)
+# Dec 17 (#8 of the review of PR 69): "mini-map" and "mini map" are the HUD's corner, not the full-screen map; the weapon wheel
+# is a menu over the game
+MAP_WORD = re.compile(r"(?<![\w-])(?<!mini )maps?\b", re.IGNORECASE)
+NOT_A_MAP = re.compile(r"\b(menus?|paus\w+|studio|settings?|inventory|wardrobe|sav(e|es|ed|ing)|load(s|ed|ing)?|weapons?\s+wheel|"
+                       r"wheel)\b", re.IGNORECASE)
 APPROVED_MAP = ("in these seconds only, the index's \"cutscene\" and \"phone\" labels and the safety question's phone and cutscene "
                 "answers are let through (as flags), and so is the game's map, where the index's own line and the safety "
                 "question's note call it a map; menus, loading screens, the safety question's other answers, the footage "
@@ -911,12 +928,19 @@ def approvals_text(approved):
 
 def map_lines(idx, segment, a, b):
     """What the index's model wrote about the part a..b of a menu_map segment: its sheets' lines there, or the segment's own
-    when it has none. A sheet that calls those seconds something else no Short may show is said as that label."""
+    when it has none. A sheet that calls those seconds something else no Short may show is said as that label. Every sheet
+    counts (Dec 17, #8): one of another label whose line names a menu (NOT_A_MAP) is said as its line, so it stops them too;
+    until then only sheets of a never-used label were read."""
     import index
     every = float(idx.get("every") or (idx.get("settings") or {}).get("every_s") or 6.0)
     there = [s for s in idx.get("sheets") or [] if float(s["t"]) < b - 1e-6 and a + 1e-6 < float(s["t"]) + every]
-    lines = [str(s.get("notable") or "") if s.get("activity", MAP_LABEL) == MAP_LABEL else f"({s['activity']})" for s in there
-             if s.get("activity", MAP_LABEL) in index.NEVER_USE]
+    lines = []
+    for s in there:
+        label, line = s.get("activity", MAP_LABEL), str(s.get("notable") or "")
+        if label == MAP_LABEL or (label not in index.NEVER_USE and NOT_A_MAP.search(line)):
+            lines.append(line)
+        elif label in index.NEVER_USE:
+            lines.append(f"({label})")
     return lines or [str(n.get("text") or "") for n in segment.get("notable") or []]
 
 
@@ -1131,6 +1155,7 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                              + ", ".join(f"{w!r} at {t:.1f} s" for t, w in heard["early"]))
         flags += [f"SWEARING: {w!r} is said at {t:.1f} s (speech check); cut it or mute that part"
                   for t, w in heard.get("later", [])]
+    flags += listen_flags(listen_spans(run_log), heard)       # every second of the game's own sound (Dec 17, #1)
     # What got on screen, in the recordings' own seconds (a cut's shifted to its recording: that is what a lock names;
     # a saved clip placed by its name's time, pad wider on each side)
     spans = sorted({(moved[s["video"]][0], round(s["start_s"] + moved[s["video"]][1] - moved[s["video"]][2], 3),
@@ -1197,8 +1222,18 @@ def planned_log(resolved, root, rate):
         starts.append(at)
         at += spoken_words({"lines": [line]}) / rate
         at += sum(map(explainer.game_seconds, explainer.split_game(line["visuals"])[::2]))       # the voice waits for them
-    slots = explainer.plan_slots(script["lines"], starts, round(at * explainer.FPS), script["loop_ending"])
+    total = round(at * explainer.FPS)
+    slots = explainer.plan_slots(script["lines"], starts, total, script["loop_ending"])
     explainer.plan_videos(slots)
+    faults = explainer.game_shot_faults(slots)
+    if script["top_banner"]:              # the render's own check of what reaches under the banner (Dec 17, #9)
+        drawn = copy.deepcopy(slots)
+        explainer.assign_motions(drawn, script["slug"])
+        explainer.assign_backgrounds(drawn)
+        pill = copy.deepcopy(script.get("end_pill"))
+        if pill:
+            explainer.place_end_pill(pill, drawn, total)
+        faults += explainer.top_banner_problems(script["lines"], drawn, script["top_banner"], pill, total)
     return {"visuals": [{"line": s["line"] + 1, "source": s["visual"]["source"], "start_s": round(s["start"] / explainer.FPS, 3),
                          "seconds": round(s["frames"] / explainer.FPS, 3), "loop_tail": bool(s.get("loop_tail")),
                          "source_start_s": round(s["start_s"], 3) if "start_s" in s else None,
@@ -1206,8 +1241,24 @@ def planned_log(resolved, root, rate):
                          "halves": explainer.halves_of(s["visual"]),
                          "estimated": not s.get("loop_tail")
                          and s["frames"] != round((s["visual"].get("seconds") or 0) * explainer.FPS),
+                         "follows": bool(s["visual"].get("follows")), "sound": bool(s["visual"].get("sound")),
                          **explainer.game_shot_keys(s)} for s in slots],
-            "faults": explainer.game_shot_faults(slots)}
+            "faults": faults}
+
+
+def follows_problems(run_log):
+    """Game-audio shots of the estimated log that run on ("follows": true) from a shot of the same file whose length is only
+    estimated (Dec 17, #4 of the review of PR 69): where their footage starts is then known only after the render, so their
+    sound, subtitles, labels and locks can't be checked before it. Refused: give that shot its "seconds", or this one its own
+    "at" without "follows"."""
+    problems, visuals = [], [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+    for before, v in zip(visuals, visuals[1:]):
+        if (v.get("audio") == "game" and v.get("follows") and before.get("estimated")
+                and footage_name(before) == footage_name(v)):
+            problems.append(f"line {v['line']}: {Path(footage_name(v)).name}: this game-audio shot \"follows\" the shot before it, "
+                            "whose length is only estimated, so where its footage starts isn't known before the render: give "
+                            "the shot before it its \"seconds\", or this one its own \"at\" without \"follows\"")
+    return problems
 
 
 GAME_QUIET_DB = -36.0         # a game-audio shot whose loudest 0.1 s is under this stays faint at the most it is raised
@@ -1236,11 +1287,65 @@ def game_audio_checks(run_log, root):
         if seconds > explainer.MAX_GAP_S and not v.get("marks"):
             warnings.append(f"{where}: nothing changes on screen for {seconds:g} s, and the pacing check stops a Short at "
                             f"{explainer.MAX_GAP_S:g} s: split it in two framings, the second with \"follows\": true")
-        cut = subtitle_crop.cut_by(Path(root) / name, at, seconds, v["crop"], v["size"])
-        if cut:
+        try:
+            cut = subtitle_crop.cut_by(Path(root) / name, at, seconds, v["crop"], v["size"])
+        except subtitle_crop.SubtitleError as e:          # Dec 17 (#2): what can't be looked at is no pass
+            problems.append(f"{where}: the subtitle check could not run, so it can't say the crop keeps the game's subtitles: {e}")
+            continue
+        if cut and not (cut.crop_left <= cut.left - subtitle_crop.PAD and cut.right + subtitle_crop.PAD <= cut.crop_right):
             problems.append(f"{where}: the game's subtitles reach from {cut[0]:.0%} to {cut[1]:.0%} of the frame's width, and "
                             f"this shot shows {cut[2]:.0%} to {cut[3]:.0%}: use a card with \"card_aspect\": \"16:9\"")
+        elif cut:
+            problems.append(f"{where}: the game's subtitles are at {cut.top:.0%} to {cut.bottom:.0%} of the frame's height, and "
+                            f"this shot shows {cut.crop_top:.0%} to {cut.crop_bottom:.0%} of it: show the bottom of the frame, or use a "
+                            "card with \"card_aspect\": \"16:9\"")
     return problems, warnings
+
+
+# --- Listen to it (Dec 17, #1 of the review of PR 69): Whisper misses a lot of game speech, so every second of the game's own
+# sound is flagged for the owner's ears, and "no words heard" never reads as clean ---
+
+def listen_spans(run_log):
+    """[(where, from_s, to_s, kind)] of the seconds of a Short where the game's own sound is what you hear: each game-audio shot
+    ("game"), and the payoff flash when it plays its sound under the hook line ("flash"). Seconds of the Short."""
+    out = []
+    visuals = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+    flash = bool((run_log.get("payoff_first") or {}).get("used")) and visuals and visuals[0].get("sound")
+    for k, v in enumerate(visuals):
+        kind = "game" if v.get("audio") == "game" else "flash" if k == 0 and flash else None
+        if kind is None:
+            continue
+        a, seconds = float(v["start_s"]), float(v["seconds"])
+        at = v.get("source_start_s")
+        what = (f"{Path(footage_name(v)).name} {clock(float(at))}-{clock(float(at) + seconds)}" if isinstance(at, (int, float))
+                else str(v.get("source")))
+        out.append(((f"line {v['line']}: " if kind == "game" else "the opening flash: ") + what, a, a + seconds, kind))
+    return out
+
+
+def listen_flags(spans, heard=None, light=False):
+    """One flag for each of listen_spans: "listen to it", with what Whisper heard there when it ran (heard: speech.swearing's
+    answer with its "heard" word times), and never as if no word heard meant clean. light: --check, which runs no Whisper."""
+    flags = []
+    times = heard.get("heard") if isinstance(heard, dict) else None
+    for where, a, b, kind in spans:
+        head = f"LISTEN: {where}, {a:.1f}-{b:.1f} s of the Short"
+        if kind == "flash":
+            flags.append(f"{head}: the game's own sound plays under the hook line, and the voice speaks over it, so no word "
+                         "count can say what the game says there: listen to it")
+        elif light:
+            flags.append(f"{head}: the game's own sound, with no voice: listen to it (--check runs no Whisper, so nothing is "
+                         "known yet of what is said there)")
+        elif times is None:
+            flags.append(f"{head}: the game's own sound; speech-to-text did not run, so nothing is checked of what is said "
+                         "there: listen to it")
+        else:
+            said = [w for t0, t1, w in times if t0 < b and a < t1]
+            flags.append(f"{head}: Whisper heard " + (f"{len(said)} word{'s' if len(said) != 1 else ''} there ("
+                                                      + repr(" ".join(said)) + "); it misses much game speech: listen to it"
+                                                      if said else "no words there, which is not the same as clean (it "
+                                                      "misses much game speech): listen to it"))
+    return flags
 
 
 def footage_name(visual):
@@ -1368,15 +1473,18 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     for warning in warnings:
         log(f"  WARNING: {warning}")
     files = gameplay_files(resolved)
-    if not files and not game_audio_s(resolved) and not opening:
+    if not files and not game_audio_s(resolved) and not opening and not resolved.get("top_banner"):
         return bad
     run_log = planned_log(resolved, root, word_rate(speed)[1])
     for line in opening_report(run_log, resolved, root, library_dir) if opening else []:
         log(line)
     heard, unsure = game_audio_checks(run_log, root)      # reads nothing when there is no game-audio shot (Dec 16)
-    bad += run_log["faults"] + heard
+    bad += run_log["faults"] + follows_problems(run_log) + heard
     for warning in unsure:
         log(f"  WARNING: {warning}")
+    payoff = result.get("payoff") or {}
+    for flag in listen_flags(listen_spans({**run_log, "payoff_first": {"used": bool(payoff.get("used"))}}), light=True):
+        log(f"FLAG: {flag}")                              # every second of the game's own sound (Dec 17, #1)
     if not files:
         return bad
     for v in run_log["visuals"]:
@@ -1593,6 +1701,17 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             "CHECK OK: nothing found that stops it. Rendering it still checks the pacing, the frames and the sound")
         return None, not why
 
+    if render is None and game_audio_s(result["resolved"]):
+        # A game-audio shot --check would stop is stopped here too (Dec 16), before the Short's folder is made or written
+        # (Dec 17, #5 of the review of PR 69: it was made first, and left behind)
+        import explainer
+        planned = planned_log(result["resolved"], root, word_rate(float(result["resolved"].get("speed", explainer.DEFAULT_SPEED)))[1])
+        wrong, unsure = game_audio_checks(planned, root)
+        wrong = planned["faults"] + follows_problems(planned) + wrong
+        for warning in unsure:
+            log(f"  WARNING: {warning}")
+        if wrong:
+            raise ShortError("a game-audio shot can't be used: " + "; ".join(wrong))
     out = review if review else Path(shorts_dir) / name
     out.mkdir(parents=True, exist_ok=True)
     if review:
@@ -1632,11 +1751,6 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
     if render is None:
         import explainer                              # needs .venv-tts; the checks above don't
-        if game_audio_s(result["resolved"]):          # a game-audio shot --check would stop is stopped here too (Dec 16)
-            planned = planned_log(result["resolved"], root, word_rate(float(result["resolved"].get("speed", explainer.DEFAULT_SPEED)))[1])
-            wrong = planned["faults"] + game_audio_checks(planned, root)[0]
-            if wrong:
-                raise ShortError("a game-audio shot can't be used: " + "; ".join(wrong))
         try:
             # The note goes into explainer's one log.json, written before short.mp4 is swapped in (Dec 1). Written again
             # here after the render, a stop in between left the new short.mp4 with a log.json that wasn't finished
@@ -1658,8 +1772,11 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     if not pacing["length_ok"]:
         not_ready.append(f"it is {pacing['length_s']:.1f} s long; the target is {pacing['target_s'][0]}-"
                          f"{pacing['target_s'][1]} s (cut or add words, or change the speed, 1.1 at most)")
+    game_notes = []
     if game_audio_s(result["resolved"]) and render is None:          # ...and where the render really put them
-        not_ready += game_audio_checks(run_log, root)[0]
+        wrong, game_notes = game_audio_checks(run_log, root)
+        not_ready += wrong                    # Dec 17 (#1): the warnings (a faint shot, one over 3 s) are kept as flags
+        game_notes = [f"GAME AUDIO: {w}" for w in game_notes]
     limits = length_limits(settings)
     if limits and pacing["length_ok"] and not limits[0] <= pacing["length_s"] <= limits[1]:     # its own range (Dec 16)
         not_ready.append(f"it is {pacing['length_s']:.1f} s long; its length_s is {limits[0]:g}-{limits[1]:g} s (from: "
@@ -1690,21 +1807,27 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
                                  "picks.jpg); take the shot out or give its line more time")
         build_picks_sheet(result["picks"], tags, out / "picks.jpg", root)
     files = gameplay_files(result["resolved"])
-    game_spans = []
+    game_spans, game_flags = [], list(game_notes)
     if review and checker is None:       # a review render's safety answers stay in its folder, not the library's cache
         def checker(game):
             import safety
             return safety.Checker(game, out / "_safety_cache", log=log)
     if files:                            # the owner's own recordings: checked, then recorded (never locked) when READY
-        bad, game_flags, game_spans = gameplay_checks(run_log, files, out / "short.mp4", root, shorts_dir, name, checker,
-                                                      hear, library_dir, bank_file, log, approved=result["approved"])
+        bad, flags, game_spans = gameplay_checks(run_log, files, out / "short.mp4", root, shorts_dir, name, checker,
+                                                 hear, library_dir, bank_file, log, approved=result["approved"])
+        game_flags += flags
         not_ready += bad
-        (out / "safety.txt").write_text("".join(f"NOT READY: {b}\n" for b in bad)
+    elif listen_spans(run_log):           # game sound of footage that isn't the owner's: Whisper didn't run on it here
+        game_flags += listen_flags(listen_spans(run_log))
+    if files or game_flags:
+        (out / "safety.txt").write_text("".join(f"NOT READY: {b}\n" for b in (bad if files else []))
                                         + "".join(f"FLAG: {f}\n" for f in game_flags)
                                         + "".join(f"ON SCREEN: {s[0]} {s[1]:.2f}-{s[2]:.2f} s\n" for s in game_spans),
                                         encoding="utf-8")
         for f in game_flags:
             log(f"FLAG: {f}")
+    if game_notes or any(v.get("audio") == "game" for v in run_log.get("visuals") or []):    # Dec 17 (#1); other logs as before
+        run_log["game_audio_flags"] = [f for f in game_flags if f.startswith(("LISTEN", "GAME AUDIO"))]
     ready = not not_ready
     if ready and not review:             # a review render records nothing, READY or not (Nov 30)
         import heavy

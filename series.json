@@ -14,7 +14,7 @@
   "mystery": {
     "about": "creepy side quests and 3 AM finds: the sound is the content",
     "top_banner": {"text": "GTA 6 MYSTERY", "until_s": 6},
-    "music": "Twin Lynches - Density & Time.mp3",
+    "music": "mystery",
     "music_volume": 0.6,
     "length_s": [20, 50],
     "payoff_flash_s": 1.5,

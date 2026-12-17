@@ -113,11 +113,13 @@ def first_words_problem(say, heard):
 
 
 def swearing(path, transcribe=None, first_s=FIRST_S):
-    """{"words": n, "early": [(t, word)], "later": [(t, word)]}: swear words said before first_s, and after."""
+    """{"words": n, "early": [(t, word)], "later": [(t, word)], "heard": [(from_s, to_s, word)]}: swear words said before
+    first_s, and after; "heard" (Dec 17) is every word with its times, so make_short.py can say what was heard in each
+    game-audio shot."""
     ws = words(path, transcribe)
     hits = [(round(t0, 2), bad) for t0, _, w in ws for bad in safety.profanity(w)]
     return {"words": len(ws), "early": [h for h in hits if h[0] < first_s],
-            "later": [h for h in hits if h[0] >= first_s]}
+            "later": [h for h in hits if h[0] >= first_s], "heard": [(round(t0, 2), round(t1, 2), w) for t0, t1, w in ws]}
 
 
 def main():

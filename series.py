@@ -18,7 +18,7 @@ The settings, under the names a script uses for them:
   closing_line      the words the last line may end on: a line's "say" uses them by writing "{closing_line}"
   caption_style     word, phrase or v4
   game_music        "duck" or "cut": what the music does under a game-audio shot (explainer.py); a shot may say its own
-  game_shot_volume  how loud a game-audio shot's own sound is: 1 is normal, up to 2
+  game_shot_volume  how loud a game-audio shot's own sound is: 1 is normal, up to 1.5 (Dec 17; it was 2)
 
 A top_banner's text and a closing_line may hold {n}: the script's "part". The filled words are checked like any others, so
 the number needs a confirmed fact behind it, as "Part 1" and "Part 2" had (facts.py).
@@ -34,6 +34,7 @@ SERIES_FILE = Path(__file__).resolve().parent / "series.json"
 LENGTH_S = (18, 60)                       # explainer.MIN_TOTAL_S, MAX_TOTAL_S: a series may only be tighter
 FLASH_S = (1.5, 2.5)                      # make_short.PAYOFF_FLASH_RANGE
 MAX_VOLUME = 2.0                          # explainer.MAX_MUSIC_VOLUME
+MAX_GAME_SHOT_VOLUME = 1.5                # explainer.MAX_GAME_SHOT_VOLUME (Dec 17: one loud shot turned the whole mix down)
 CAPTION_STYLES = ("word", "phrase", "v4") # explainer.CAPTION_STYLES
 GAME_MUSIC = ("duck", "cut")              # explainer.GAME_MUSIC
 # Each setting's value when neither the script nor its series gives one: what the tools did before there were series
@@ -64,7 +65,8 @@ def setting_problem(key, value):
         return None if value is None or value is False or (isinstance(value, str) and value.strip()) else (
             "is a file or a folder in the music folder, \"auto\", or null for none")
     if key in ("music_volume", "game_shot_volume"):
-        return None if is_number(value) and 0 < value <= MAX_VOLUME else f"is a number above 0 and up to {MAX_VOLUME:g}"
+        most = MAX_VOLUME if key == "music_volume" else MAX_GAME_SHOT_VOLUME
+        return None if is_number(value) and 0 < value <= most else f"is a number above 0 and up to {most:g}"
     if key == "length_s":
         good = (isinstance(value, list) and len(value) == 2 and all(map(is_number, value))
                 and LENGTH_S[0] <= value[0] < value[1] <= LENGTH_S[1])

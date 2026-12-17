@@ -9,9 +9,14 @@ Tried on 480 looks of 4 s at the owner's recordings (Dec 16), half of them with 
 eye on the frames where the two disagreed, it missed no subtitle (seven were lines the model hadn't said yes to), and three
 times took something else for one: glare on water, a car's grille and grass.
 
+What can't be looked at is never "no subtitles" (Dec 17, #2 of the review of PR 69): when ffmpeg fails or gives fewer than STILL
+looks, SubtitleError says why, and make_short.game_audio_checks stops the shot. A crop is judged on its rows too: one that keeps
+the frame's whole width but not the subtitle's rows cuts it as well.
+
 Needs numpy (.venv-tts).
 """
 import subprocess
+from collections import namedtuple
 
 FPS = 4                                   # looks a second; a subtitle stays up a second or more
 BAND = (0.78, 0.98)                       # the rows of the frame a subtitle can be in (safety.SUBTITLE_BAND and a bit)
@@ -23,18 +28,35 @@ GAP = 60                                  # letters and words of one line are no
 OFF_CENTRE, MIN_W = 26, 110               # its middle is this close to the frame's, and it is this wide at least
 DENSITY = (0.045, 0.20)                   # strokes a pixel of width, on an average row of the line
 PAD = 0.01                                # room a crop must leave beside the text, as a share of the frame's width
+ROWS = round((BAND[1] - BAND[0]) * W * 9 / 16)    # the band's rows at width W
+
+# What cut_by found: the text's left and right and the crop's, shares of the frame's width (as until Dec 17), then the text's
+# top and bottom and the crop's, shares of its height
+Cut = namedtuple("Cut", "left right crop_left crop_right top bottom crop_top crop_bottom")
+
+
+class SubtitleError(Exception):
+    """The frames could not be looked at (ffmpeg failed, or too few came back): nothing is known of the subtitles there."""
 
 
 def frames_of(path, start, seconds):
-    """The band of the frame, gray, FPS times a second: an array (looks, rows, W)."""
+    """The band of the frame, gray, FPS times a second: an array (looks, rows, W). SubtitleError when ffmpeg fails or gives
+    fewer than STILL looks (Dec 17: both read as "no subtitles")."""
     import numpy as np
     top, bottom = BAND
-    rows = round((bottom - top) * W * 9 / 16)
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", "-i", str(path), "-an", "-vf",
-                          f"fps={FPS},crop=iw:ih*{bottom - top:.3f}:0:ih*{top:.3f},scale={W}:{rows}:flags=area,format=gray",
-                          "-f", "rawvideo", "-"], capture_output=True).stdout
-    size = rows * W
-    return np.frombuffer(raw[:len(raw) // size * size], np.uint8).reshape(-1, rows, W)
+    done = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", "-i", str(path), "-an", "-vf",
+                           f"fps={FPS},crop=iw:ih*{bottom - top:.3f}:0:ih*{top:.3f},scale={W}:{ROWS}:flags=area,format=gray",
+                           "-f", "rawvideo", "-"], capture_output=True)
+    if done.returncode:
+        why = done.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise SubtitleError(f"ffmpeg could not read the frames of {path} at {start:.1f}-{start + seconds:.1f} s: "
+                            f"{why[-1] if why else 'exit code ' + str(done.returncode)}")
+    size = ROWS * W
+    looks = np.frombuffer(done.stdout[:len(done.stdout) // size * size], np.uint8).reshape(-1, ROWS, W)
+    if len(looks) < STILL:
+        raise SubtitleError(f"only {len(looks)} frame(s) of {path} at {start:.1f}-{start + seconds:.1f} s could be read; "
+                            f"{STILL} are needed to see a subtitle that stays")
+    return looks
 
 
 def strokes(gray):
@@ -50,7 +72,7 @@ def strokes(gray):
 
 
 def line_in(mask):
-    """The widest line of text in one mask of still strokes, as (left, right) pixels, or None."""
+    """The widest line of text in one mask of still strokes, as (left, right, the first row of the line) pixels, or None."""
     import numpy as np
     best = None
     for y in range(0, mask.shape[0] - LINE_H + 1, STEP):
@@ -67,13 +89,13 @@ def line_in(mask):
             starts = (part[:, 1:] & ~part[:, :-1]).sum(1)          # strokes that begin, row by row
             dense = float(np.sort(starts)[-LINE_H // 2:].mean()) / width
             if DENSITY[0] <= dense <= DENSITY[1] and (best is None or width > best[1] - best[0]):
-                best = (left, right)
+                best = (left, right, y)
     return best
 
 
-def text_spread(path, start, seconds):
-    """(left, right) of the widest line of the game's text at the bottom of start..start+seconds, as shares of the frame's
-    width, or None when none is found."""
+def text_box(path, start, seconds):
+    """(left, right, top, bottom) of the widest line of the game's text at the bottom of start..start+seconds: left and right as
+    shares of the frame's width, top and bottom of its height, or None when none is found. SubtitleError: see frames_of."""
     import numpy as np
     looks = [strokes(f) for f in frames_of(path, start, seconds)]
     best = None
@@ -81,16 +103,28 @@ def text_spread(path, start, seconds):
         got = line_in(np.logical_and.reduce(looks[i:i + STILL]))
         if got and (best is None or got[1] - got[0] > best[1] - best[0]):
             best = got
-    return (best[0] / W, best[1] / W) if best else None
+    if not best:
+        return None
+    row = lambda y: BAND[0] + (BAND[1] - BAND[0]) * y / ROWS
+    return best[0] / W, best[1] / W, row(best[2]), row(best[2] + LINE_H)
+
+
+def text_spread(path, start, seconds):
+    """(left, right) of the widest line of the game's text at the bottom of start..start+seconds, as shares of the frame's
+    width, or None when none is found. SubtitleError: see frames_of."""
+    box = text_box(path, start, seconds)
+    return box[:2] if box else None
 
 
 def cut_by(path, start, seconds, crop, size):
     """None when the crop (x, y, width, height in the video's own pixels, of its size) keeps every subtitle found in those
-    seconds, else (the text's left and right, the crop's left and right), shares of the frame's width."""
+    seconds, else a Cut: the text's left and right and the crop's, shares of the frame's width, then the same of its height.
+    A crop of the whole frame is never looked into. SubtitleError when the frames can't be looked at: that is no pass."""
     left, right = crop[0] / size[0], (crop[0] + crop[2]) / size[0]
-    if left <= 0 and right >= 1:
-        return None                       # the whole width is shown: nothing to look for
-    text = text_spread(path, start, seconds)
-    if text is None or (left <= text[0] - PAD and text[1] + PAD <= right):
+    top, bottom = crop[1] / size[1], (crop[1] + crop[3]) / size[1]
+    if left <= 0 and right >= 1 and top <= 0 and bottom >= 1:
+        return None                       # the whole frame is shown: nothing to look for
+    text = text_box(path, start, seconds)
+    if text is None or (left <= text[0] - PAD and text[1] + PAD <= right and top <= text[2] - PAD and text[3] + PAD <= bottom):
         return None
-    return (*text, left, right)
+    return Cut(text[0], text[1], left, right, text[2], text[3], top, bottom)
