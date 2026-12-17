@@ -1,5 +1,5 @@
 {
-  "topic": "PROOF ONLY, not for posting (Dec 17, Part B): Part 3 as posted, but the cop line's last shot is a deep lock-on on the stars (region \"stars\") instead of the 4:5 card with a circle",
+  "topic": "PROOF ONLY, not for posting (Dec 17, Part B): Part 3 as posted, but the cop line's last shot is a deep lock-on on the stars (hud \"stars\") instead of the 4:5 card with a circle",
   "topic_score": {
     "score": 4,
     "why": "four quick things any player can try in the open world, each shown start to result in the owner's own footage"
@@ -140,7 +140,7 @@
           "beat": "lockon",
           "file": "input/Grand Theft Auto VI_20261212151310.webm",
           "at": "1:07.3",
-          "region": "stars"
+          "hud": "stars"
         }
       ],
       "green": [
