@@ -1,0 +1,161 @@
+{
+  "topic": "One story: I walked into a GTA 6 car dealership, cloned the Ubermacht Cypher's key and drove it out through the showroom's glass wall (the owner's own footage, _20261217173419, 0:17-0:57). Dec 18 build day: facts unconfirmed",
+  "topic_score": {
+    "score": 4,
+    "why": "one thing any player can try, told start to end in the owner's own footage"
+  },
+  "title": "I Drove A Car THROUGH The Glass In GTA 6",
+  "description": "I took a car from a GTA 6 dealership and drove it straight out through the showroom glass. All my own gameplay on PS5. Comment which car I should take next.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.0,
+  "music": "auto",
+  "sfx": true,
+  "caption_style": "v4",
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "If you steal a car from a GTA 6 showroom, don't look for the door.",
+      "facts": [
+        "own-showroom-cypher-through-glass"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:47.8",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "THE DOOR"
+      ],
+      "red": []
+    },
+    {
+      "say": "The staff said they were calling the police... but I was already on the street.",
+      "facts": [
+        "own-showroom-cypher-through-glass"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:50.7",
+          "focus": 0.5,
+          "seconds": 0.8
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:51.6",
+          "focus": 0.5,
+          "seconds": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:53.4",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:57.8",
+          "focus": 0.5,
+          "seconds": 1.8,
+          "audio": "game"
+        }
+      ],
+      "green": [
+        "POLICE"
+      ],
+      "red": []
+    },
+    {
+      "say": "Here's how. I walked in, picked the Ubermacht Cypher, cloned the key at the window, and got in.",
+      "facts": [
+        "own-showroom-cypher-through-glass"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:21.0",
+          "focus": 0.45,
+          "seconds": 1.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:24.6",
+          "focus": 0.73,
+          "seconds": 1.4
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:38.3",
+          "focus": 0.45,
+          "seconds": 1.0
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:41.6",
+          "focus": 0.45
+        }
+      ],
+      "green": [
+        "UBERMACHT CYPHER"
+      ],
+      "red": []
+    },
+    {
+      "say": "Then I drove straight out.",
+      "facts": [
+        "own-showroom-cypher-through-glass"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:44.4",
+          "focus": 0.47
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:45.8",
+          "focus": 0.47,
+          "seconds": 2.0,
+          "audio": "game",
+          "payoff": true
+        }
+      ],
+      "green": [
+        "STRAIGHT OUT"
+      ],
+      "red": []
+    },
+    {
+      "say": "Comment which car I should take next.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "1:06.6",
+          "focus": 0.5
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}

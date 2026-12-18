@@ -137,12 +137,13 @@ def wordings(fact):
 
 
 def shot_texts(shot):
-    """The words a shot puts on screen: a card's text, a snippet's, a banner's, and every label."""
+    """The words a shot puts on screen: a card's text, a snippet's, a banner's, a game-audio shot's caption, and every
+    label."""
     if isinstance(shot, str):
         return [shot[5:]] if shot.startswith("card:") else []
     if not isinstance(shot, dict):
         return []
-    texts = [shot[key] for key in ("card", "text") if isinstance(shot.get(key), str)]
+    texts = [shot[key] for key in ("card", "text", "caption") if isinstance(shot.get(key), str)]
     for part in (shot, shot.get("top"), shot.get("bottom")):
         label = part.get("label") if isinstance(part, dict) else None
         if isinstance(label, str):

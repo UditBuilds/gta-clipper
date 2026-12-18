@@ -398,6 +398,57 @@ def fmt(hits):
     return [f"{what} at {library.hms(a)}-{library.hms(b)}" for a, b, what in hits]
 
 
+# --- Dark is not black (Dec 17, Part C of the build day). The question's "loading or black screen" also comes back for night
+# gameplay. Measured on Dec 17 (64x36 gray of the recording's own frames): black, a fade and the "wasted" screen 15.1-15.9 of 255
+# with a spread of 0.2-4.0; the night side-encounter of _20261217165506, 26.6-52.9 with a spread of 7.2-34.0. A loading screen
+# that is a picture is bright. So only seconds whose frames are ALL dark (under DARK_LUMA) and none black (under BLACK_LUMA and
+# flatter than DETAIL) are let through, as a flag; /launch never calls this.
+BLACK_LUMA, DETAIL, DARK_LUMA = 24.0, 6.0, 60.0
+
+
+def frame_light(path, t):
+    """(mean, spread) of the recording's frame at t, gray at 64x36, 0-255; None when it can't be read."""
+    try:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(t, 0):.3f}", "-i", str(path), "-frames:v", "1", "-vf",
+                              "scale=64:36:flags=area,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if len(raw) != 64 * 36:
+        return None
+    mean = sum(raw) / len(raw)
+    return round(mean, 1), round((sum((b - mean) ** 2 for b in raw) / len(raw)) ** 0.5, 1)
+
+
+def dark_gameplay(path, a, b, every=1.0):
+    """The frames of a..b of a recording (one every `every` s, 2 at least) when every one is dark but none black: night
+    gameplay, not a loading or black screen: [(t, mean, spread)]. None when any frame is black, bright, or can't be read."""
+    n = max(2, int(round((b - a) / every)))
+    times = [a + (b - a) * (k + 0.5) / n for k in range(n)]
+    looks = [(round(t, 2), frame_light(path, t)) for t in times]
+    if any(x is None or x[0] >= DARK_LUMA or (x[0] < BLACK_LUMA and x[1] < DETAIL) for _, x in looks):
+        return None
+    return [(t, *x) for t, x in looks]
+
+
+def dark_not_black(sheets, path):
+    """(sheets, flags): the sheets whose "loading or black screen" answer is night gameplay by its frames (dark_gameplay) get
+    that answer taken off (copies; nothing else of them changes), and a flag each says so with the numbers. Every other sheet
+    comes back as it was."""
+    out, flags = [], []
+    for s in sheets:
+        answer = s.get("answer")
+        frames = dark_gameplay(path, s["from_s"], s["to_s"]) if answer and answer.get("loading_or_black") else None
+        if frames is None:
+            out.append(s)
+            continue
+        out.append(dict(s, answer={**answer, "loading_or_black": False}))
+        flags.append(f"DARK, NOT BLACK: the safety question said \"loading or black screen\" at {library.hms(s['from_s'])}-"
+                     f"{library.hms(s['to_s'])} of {Path(path).name}, but its frames are dark with detail ("
+                     + ", ".join(f"{m:g}/{d:g}" for _, m, d in frames) + " brightness/detail of 255; black is under "
+                     f"{BLACK_LUMA:g}/{DETAIL:g}): night gameplay, let through. Look at it")
+    return out, flags
+
+
 def check_moment(m, rec, folder, checker):
     """(passes, reasons) for one moment, and m["safety"] with what was found. Each type's footage (and the loop
     ending's lead for NARRATED) is asked about; a blocking answer anywhere in it drops that type; gore or swearing in

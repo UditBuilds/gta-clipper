@@ -103,6 +103,28 @@ MAX_MUSIC_VOLUME = 2.0               # music_volume: 1 is the level above, 0.5 i
 # GAME_UNDER_LU under the voice while it speaks and rises GAME_LIFT_DB in its pauses (the same dip as the music's,
 # deeper), with a short fade at each cut so no cut clicks. The loop ending's repeat of the first shot stays silent.
 GAME_LUFS, GAME_LIFT_DB, GAME_FADE_S = -27.0, 7.0, 0.04
+# A game-audio shot (Dec 16, "audio": "game"): the footage's own sound is what you hear, with the voice silent over it.
+# The script's "game_music" says what the music does meanwhile: "duck" (far down) or "cut" (gone); a shot may say its own.
+GAME_MUSIC = ("duck", "cut")
+# Such a shot says its "seconds" and stands first or last in its line: the voice is cut open there for exactly that long
+# (make_room), so no word is said over it. Its sound is brought to GAME_SHOT_LUFS, a little under the voice's -14, by
+# GAME_SHOT_MAX_GAIN_DB at most, so near silence isn't turned into noise; under GAME_SILENT_DB for GAME_SILENT_S the file
+# has no sound there (a PS5 clip's last seconds can be dead: -90 dB). Under it the music is GAME_DUCK_DB below where it
+# sits under the voice, or gone, and fades over GAME_MUSIC_FADE_S each side.
+GAME_SHOT_S, GAME_SHOT_LUFS, GAME_SHOT_MAX_GAIN_DB = (1.0, 5.0), -16.0, 20.0
+# Dec 17 (the review of PR 69, #10): game_shot_volume is MAX_GAME_SHOT_VOLUME at most (music_volume keeps MAX_MUSIC_VOLUME), and
+# a shot's own sound is peak-limited to GAME_SHOT_PEAK_DB before the mix (peak_limit), so a crash's peak never reaches the
+# mix's own limiter: it is a few ms quieter there, the rest of the shot and the narrator are left as they are.
+MAX_GAME_SHOT_VOLUME, GAME_SHOT_PEAK_DB = 1.5, -3.0
+# The voice is opened for game-audio shots on whole frames (make_room, Dec 17, #3): after normalising (a high-pass and the
+# resampler can leave a trace of the next word's start there), what is under them is set to silence, and a trace louder
+# than VOICE_UNDER_GAME_DB is a fault: a word would be there.
+VOICE_UNDER_GAME_DB = -60.0
+GAME_SILENT_DB, GAME_SILENT_S = -60.0, 0.5
+GAME_DUCK_DB, GAME_MUSIC_FADE_S = -8.0, 0.15
+# No caption shows over a game-audio shot (nobody speaks) unless it brings its own "caption": one or two lines ("|"), drawn
+# like a small text card centred on WORD_Y, as large as fits GAME_CAPTION_ROOM, and refused when that is too small to read.
+GAME_CAPTION_SIZE, GAME_CAPTION_MIN, GAME_CAPTION_ROOM, GAME_CAPTION_LINES = 120, 56, 260, 2
 # Sound effects, made here from noise and sine waves. A whoosh peaks on the cut when a line starts or a pan begins; a
 # hit lands on a card. Not on every cut. All are cut above 8 kHz: they don't need it, and it keeps them off the voice's
 # "s" sounds. The levels are measured as loudness under the voice (explainertest.py checks them).
@@ -204,10 +226,10 @@ MARK_SIZE, MARK_EARLIEST_S = 92, 0.3
 # text card). "count": a text card whose number counts up. The four below have their own settings.
 BEATS = ("full", "lockon", "card", "compare", "snippet", "count", "banner")
 BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds", "follows",
-                      "min_seconds"},
-             "lockon": {"file", "at", "weight", "box", "label"},
+                      "min_seconds", "audio", "game_music", "caption", "hide_subtitles"},
+             "lockon": {"file", "at", "weight", "box", "label", "zoom_max", "hide_subtitles"},
              "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound",
-                      "seconds", "follows", "min_seconds"},
+                      "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles"},
              "compare": {"top", "bottom", "weight"},
              "snippet": {"text", "highlight", "weight", "bg", "label"},
              "count": {"card", "weight", "bg", "label"},
@@ -217,9 +239,15 @@ BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", 
 # up to LOCK_ZOOM_MAX that fits the region in LOCK_ROOM and keeps it, and its tag, inside the safe area.
 LOCK_SNAP_S, LOCK_SNAP_FRAMES, LOCK_SNAP_FROM = 0.35, 4, 1.5      # when it lands; frames it takes; its size as it starts
 LOCK_ZOOM_S, LOCK_ZOOM_MIN, LOCK_ZOOM_MAX, LOCK_CREEP_PER_S = 0.9, 1.1, 1.6, 0.012
+LOCK_CREEP_S = 4                          # the creep stops after this long, as far as the fit checks look (Gemini on #71, c)
 LOCK_ROOM, LOCK_TARGET_Y = (760, 600), 815
 LOCK_STROKE, LOCK_EDGE, LOCK_CORNER = 8, 13, 10                   # the red line, the white edge under it, its corners
 LOCK_TAG_SIZE, LOCK_TAIL_ZOOM = 56, 0.03
+# A deep lock-on (Dec 17, "zoom_max" over LOCK_ZOOM_MAX, up to LOCK_DEEP_MAX): for a region at the picture's edge, such as the
+# wanted stars 22 px under its top. A crop that stays inside the picture can never bring that to the middle of the screen, so
+# the picture is laid on a blurred, darkened copy of itself, LOCK_DEEP_DIM as bright, and the window may run past its edges into
+# that (never black). The region ends where any lock-on's does (CENTRE_X, LOCK_TARGET_Y), as large as the safe area allows.
+LOCK_DEEP_MAX, LOCK_DEEP_DIM, LOCK_DEEP_SMALL = 3.0, 0.45, 8
 # "compare": two 16:9 cards, one above the other. The second slides up from below COMPARE_SECOND_S after the first,
 # over COMPARE_SLIDE_S. The top card's label sits on its top edge and the bottom card's on its bottom edge, and the
 # word captions move to the seam between the cards while it is up, so neither picture is covered.
@@ -276,10 +304,11 @@ FOCUS_NAMES = {"left": 1 / 6, "center": 0.5, "centre": 0.5, "right": 5 / 6}
 FOCUS_Y_NAMES = {"top": 1 / 6, "middle": 0.5, "center": 0.5, "centre": 0.5, "bottom": 5 / 6}
 PAN_DIRECTIONS = {"right": (0.0, 1.0), "left": (1.0, 0.0)}   # right: from the left edge to the right edge
 SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_aspect", "label", "marks", "bg", "beat",
-             "sound", "seconds", "follows", "min_seconds"}
+             "sound", "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles"}
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
-               "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner"}
+               "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner", "game_music",
+               "game_shot_volume"}
 OFF_CENTRE = 0.1                     # a subject further than this from the crop's middle gets zooms only, never a drift
 PAN_BLUR = 0.14                      # a pan's motion blur, as a share of its step per frame: a camera's half-open shutter
 
@@ -329,6 +358,14 @@ def probe(path):
 
 def stream_of(info, kind):
     return next((s for s in info.get("streams", []) if s.get("codec_type") == kind), None)
+
+
+def shown_size(picture):
+    """A video stream's (width, height) as the decoder gives it. A PS5 .webm is stored 1920x1088 with the bottom 8 rows
+    cropped by the container ("Frame Cropping"), and the decoder gives 1920x1080."""
+    cut = next((d for d in picture.get("side_data_list", []) if d.get("side_data_type") == "Frame Cropping"), {})
+    return (int(picture["width"]) - int(cut.get("crop_left", 0)) - int(cut.get("crop_right", 0)),
+            int(picture["height"]) - int(cut.get("crop_top", 0)) - int(cut.get("crop_bottom", 0)))
 
 
 # --- Reading and checking the script ---
@@ -464,10 +501,7 @@ def parse_file(name, at, focus, pan, weight, root, source, extra=None):
         raise ScriptError(f"{path.name}: {ext or 'no extension'} is not a video or image type this tool handles")
     if picture is None:
         raise ScriptError(f"{path.name}: ffprobe finds no picture in it")
-    # A PS5 .webm is stored 1920x1088 with the bottom 8 rows cropped by the container, and the decoder gives 1920x1080.
-    cut = next((d for d in picture.get("side_data_list", []) if d.get("side_data_type") == "Frame Cropping"), {})
-    size = (int(picture["width"]) - int(cut.get("crop_left", 0)) - int(cut.get("crop_right", 0)),
-            int(picture["height"]) - int(cut.get("crop_top", 0)) - int(cut.get("crop_bottom", 0)))
+    size = shown_size(picture)
     shape = {"weight": weight} if weight != 1.0 else {}
     across, down = focus or (0.5, 0.5)
     if ext in IMAGE_EXTS:
@@ -582,7 +616,8 @@ def parse_beat(raw, root):
                             "y": BANNER_Y}
     elif beat == "lockon":
         need("file", "box")
-        visual = parse_shot_object({k: v for k, v in rest.items() if k not in ("box", "label")} | {"layout": "full"}, root)
+        visual = parse_shot_object({k: v for k, v in rest.items() if k not in ("box", "label", "zoom_max")} | {"layout": "full"},
+                                   root)
         visual["lock"] = parse_lock(raw, visual)
         visual["source"] += " (lock-on)"
     elif beat == "compare":
@@ -608,6 +643,14 @@ def parse_lock(raw, visual):
     x, y, w, h = map(float, box)
     visual["focus"], visual["focus_y"] = (x + w / 2) / iw, (y + h / 2) / ih
     lock = {"box": (x, y, w, h), "tag": None}
+    if "zoom_max" in raw:                     # Dec 17: a deep lock-on, for a region at the picture's edge
+        most = raw["zoom_max"]
+        if isinstance(most, bool) or not isinstance(most, (int, float)) or not LOCK_ZOOM_MIN <= most <= LOCK_DEEP_MAX:
+            raise ScriptError(f"{name}: zoom_max is how far a lock-on may zoom, {LOCK_ZOOM_MIN:g}-{LOCK_DEEP_MAX:g} (without it "
+                              f"{LOCK_ZOOM_MAX:g})")
+        if most > LOCK_ZOOM_MAX and visual["kind"] != "video":
+            raise ScriptError(f"{name}: a lock-on deeper than {LOCK_ZOOM_MAX:g}x works on a video, not a picture")
+        lock["zoom_max"], lock["deep"] = float(most), most > LOCK_ZOOM_MAX
     if "label" in raw:
         tag = parse_label(raw["label"], name)
         if isinstance(raw["label"], str) or "style" not in raw["label"]:
@@ -667,6 +710,112 @@ def parse_snippet(raw, root):
             **({"weight": weight} if weight != 1.0 else {}), **parse_behind(raw, where, root)}
 
 
+def parse_game_audio(raw, name):
+    """A game-audio shot's own settings (Dec 16): "audio": "game", its "game_music" (None: the script's) and "caption".
+    ScriptError says what is wrong. Its "seconds" are checked here too: the voice is silent for exactly that long."""
+    if raw.get("audio") != "game":
+        raise ScriptError(f"{name}: " + ("audio is \"game\" (the footage's own sound, with the voice silent over it) or left "
+                                         "out" if "audio" in raw else "game_music and caption go with \"audio\": \"game\""))
+    if Path(name).suffix.lower() not in VIDEO_EXTS:
+        raise ScriptError(f"{name}: audio \"game\" plays a video's own sound, and this is not a video")
+    if "sound" in raw:
+        raise ScriptError(f"{name}: sound plays the footage under the voice and audio \"game\" instead of it; use one of the two")
+    low, high = GAME_SHOT_S
+    seconds = raw.get("seconds")
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not low <= seconds <= high:
+        raise ScriptError(f"{name}: a game-audio shot needs its \"seconds\", {low:g}-{high:g}: the voice is silent for that long")
+    if "min_seconds" in raw:
+        raise ScriptError(f"{name}: a game-audio shot keeps its whole \"seconds\", so it takes no min_seconds")
+    music, caption = raw.get("game_music"), raw.get("caption")
+    if "game_music" in raw and music not in GAME_MUSIC:
+        raise ScriptError(f"{name}: game_music is {' or '.join(GAME_MUSIC)}")
+    if "caption" in raw:
+        if not isinstance(caption, str) or not caption.strip():
+            raise ScriptError(f"{name}: caption is the words to show over the game's sound")
+        if len(card_lines(caption)) > GAME_CAPTION_LINES:
+            raise ScriptError(f"{name}: a game-audio shot's caption is {GAME_CAPTION_LINES} lines at most")
+        caption = " ".join(caption.split()).upper()
+        drawn = [ch for ch in caption if not ch.isspace() and ch not in "*|"]
+        missing = sorted({ch for ch in drawn if ord(ch) not in font_chars(CHUNKY_FILE)})
+        if not drawn or missing:                  # Dec 17 (#6): an emoji alone crashed fit_title (nothing is inked)
+            raise ScriptError(f"{name}: the caption {caption!r} has "
+                              + (f"{' '.join(missing)}, which the caption font can't draw" if missing else "nothing to draw")
+                              + ": use letters, numbers and punctuation (no emoji)")
+        if fit_title(caption, GAME_CAPTION_SIZE, GAME_CAPTION_ROOM, POP_PEAK)[2] < GAME_CAPTION_MIN:
+            raise ScriptError(f"{name}: the caption {caption!r} is too long to read; use fewer words, or | to break it in two")
+        label = raw.get("label")
+        if isinstance(label, dict) and label.get("pos") == "bottom":
+            raise ScriptError(f"{name}: a bottom label and a caption would cover each other; put the label at the top")
+    return {"audio": "game", "game_music": music, "caption": caption}
+
+
+@functools.cache
+def font_chars(path):
+    """The characters a TrueType font has a glyph for (its cmap: formats 4 and 12), as a frozenset of code points."""
+    data = Path(path).read_bytes()
+    tables = {data[12 + 16 * i:16 + 16 * i]: struct.unpack(">I", data[20 + 16 * i:24 + 16 * i])[0]
+              for i in range(struct.unpack(">H", data[4:6])[0])}
+    at, chars = tables[b"cmap"], set()
+    for i in range(struct.unpack(">H", data[at + 2:at + 4])[0]):
+        sub = at + struct.unpack(">I", data[at + 8 + 8 * i:at + 12 + 8 * i])[0]
+        kind = struct.unpack(">H", data[sub:sub + 2])[0]
+        if kind == 4:
+            n2 = struct.unpack(">H", data[sub + 6:sub + 8])[0]
+            ends = struct.unpack(f">{n2 // 2}H", data[sub + 14:sub + 14 + n2])
+            starts = struct.unpack(f">{n2 // 2}H", data[sub + 16 + n2:sub + 16 + 2 * n2])
+            deltas = struct.unpack(f">{n2 // 2}h", data[sub + 16 + 2 * n2:sub + 16 + 3 * n2])
+            ranges_at = sub + 16 + 3 * n2
+            ranges = struct.unpack(f">{n2 // 2}H", data[ranges_at:ranges_at + n2])
+            for k, (a, b, delta, offset) in enumerate(zip(starts, ends, deltas, ranges)):
+                for c in range(a, min(b, 0xFFFE) + 1):
+                    if offset == 0:
+                        glyph = (c + delta) & 0xFFFF
+                    else:
+                        where = ranges_at + 2 * k + offset + 2 * (c - a)
+                        glyph = struct.unpack(">H", data[where:where + 2])[0]
+                        glyph = (glyph + delta) & 0xFFFF if glyph else 0
+                    if glyph:
+                        chars.add(c)
+        elif kind == 12:
+            for k in range(struct.unpack(">I", data[sub + 12:sub + 16])[0]):
+                a, b, glyph = struct.unpack(">III", data[sub + 16 + 12 * k:sub + 28 + 12 * k])
+                chars.update(range(a + (glyph == 0), b + 1))
+    return frozenset(chars)
+
+
+def is_game_audio(visual):
+    return visual.get("audio") == "game"
+
+
+def split_game(visuals):
+    """A line's shots as (game-audio shots before its words, the words' own shots, game-audio shots after them)."""
+    first = next((i for i, v in enumerate(visuals) if not is_game_audio(v)), len(visuals))
+    last = next((i for i in range(len(visuals), first, -1) if not is_game_audio(visuals[i - 1])), first)
+    return visuals[:first], visuals[first:last], visuals[last:]
+
+
+def game_seconds(visuals):
+    """How long game-audio shots are up, in whole frames."""
+    return sum(round(v["seconds"] * FPS) for v in visuals) / FPS
+
+
+def game_line_problems(lines, loop_ending):
+    """Where a game-audio shot can't be: in the middle of its line's words, in a line with no other shot (the words would
+    have no picture), or last in the Short when the loop ending would cover it."""
+    problems = []
+    for n, line in enumerate(lines, 1):
+        _, body, _ = split_game(line["visuals"])
+        if any(map(is_game_audio, line["visuals"])) and not body:
+            problems.append(f"line {n}: its words need a shot of their own: a game-audio shot is up while nobody speaks")
+        elif any(map(is_game_audio, body)):
+            problems.append(f"line {n}: a game-audio shot goes before or after all the line's other shots (the voice can't "
+                            "stop in the middle of its words); or split the line in two")
+    if loop_ending and lines and lines[-1]["visuals"] and is_game_audio(lines[-1]["visuals"][-1]):
+        problems.append(f"line {len(lines)}: the loop ending would cover its last game-audio shot: set \"loop_ending\": false, or "
+                        "end on another shot")
+    return problems
+
+
 def parse_shot_object(raw, root):
     if "beat" in raw:
         return parse_beat(raw, root)
@@ -712,6 +861,8 @@ def parse_shot_object(raw, root):
             raise ScriptError(f"{name}: sound is a video's own sound, and this is an image")
         if raw["sound"]:
             extra["sound"] = True
+    if any(key in raw for key in ("audio", "game_music", "caption")):
+        extra.update(parse_game_audio(raw, name))
     if "seconds" in raw:
         fixed = raw["seconds"]
         if isinstance(fixed, bool) or not isinstance(fixed, (int, float)) or not 0 < fixed <= MAX_FIXED_S:
@@ -727,6 +878,13 @@ def parse_shot_object(raw, root):
             raise ScriptError(f"{name}: min_seconds goes with seconds: how short the shot may get so its line's other "
                               "shots get on screen, above 0 and up to its seconds")
         extra["min_seconds"] = float(low)
+    if "hide_subtitles" in raw:
+        # Dec 18 (Part 2 C): the game's subtitles of this shot are blurred out (HIDE_BAND), for one whose subtitles swear
+        if not isinstance(raw["hide_subtitles"], bool) or Path(name).suffix.lower() not in VIDEO_EXTS:
+            raise ScriptError(f"{name}: hide_subtitles is true (the game's subtitles in this shot are blurred out) or false, "
+                              "and only on a video")
+        if raw["hide_subtitles"]:
+            extra["hide_subtitles"] = True
     if "follows" in raw:
         # A video that runs on from where the shot before it (the same file) stops, and not before its own "at" (Nov 30,
         # D2: make_short.py's closing shot after a payoff, whose start is only known once the voice is timed)
@@ -750,7 +908,14 @@ def parse_shot_object(raw, root):
     elif focus is not None:
         shown = raw["focus"] if not isinstance(raw["focus"], list) else ",".join(map(str, raw["focus"]))
         source = f"{source}, focus {shown}" if at is not None else f"{name}@{shown}"
-    return parse_file(name, at, focus, pan, weight, root, source, extra)
+    visual = parse_file(name, at, focus, pan, weight, root, source, extra)
+    if is_game_audio(visual):
+        if stream_of(probe(visual["path"]), "audio") is None:
+            raise ScriptError(f"{source}: a game-audio shot plays the video's own sound, and this file has none")
+        if visual["start"] + visual["seconds"] > visual["length"] + 1 / FPS:
+            raise ScriptError(f"{source}: the video ends at {visual['length']:.1f} s, before this game-audio shot's "
+                              f"{visual['seconds']:g} s are over")
+    return visual
 
 
 def resolve_layout(visual, default):
@@ -859,6 +1024,16 @@ def load_script(path, root):
         problems.append(f"game_volume is how loud the footage's own sound is next to normal: 1 is normal, 0.5 quieter, "
                         f"up to {MAX_MUSIC_VOLUME:g} louder")
         game_volume = 1.0
+    game_music = script.get("game_music", GAME_MUSIC[0])
+    if game_music not in GAME_MUSIC:
+        problems.append("game_music is duck (the music goes far down under a game-audio shot) or cut (it stops there)")
+        game_music = GAME_MUSIC[0]
+    shot_volume = script.get("game_shot_volume", 1.0)
+    if (isinstance(shot_volume, bool) or not isinstance(shot_volume, (int, float))
+            or not 0 < shot_volume <= MAX_GAME_SHOT_VOLUME):
+        problems.append(f"game_shot_volume is how loud a game-audio shot's own sound is next to normal: 1 is normal, 0.5 "
+                        f"quieter, up to {MAX_GAME_SHOT_VOLUME:g} louder")
+        shot_volume = 1.0
     grade = script.get("grade", True)
     if not isinstance(grade, bool):
         problems.append("grade is true (a little more contrast and colour, and a soft vignette) or false (none)")
@@ -918,6 +1093,10 @@ def load_script(path, root):
             problems += [f"line {n}: {colour} tag {t!r} isn't in what this line says" for t in tags[colour]
                          if say and not find_phrase(keys, t)]
         parsed.append({"say": say, "visuals": visuals, "tags": tags})
+    problems += game_line_problems(parsed, loop_ending)
+    for line in parsed:
+        for visual in filter(is_game_audio, line["visuals"]):
+            visual["game_music"] = visual["game_music"] or game_music
     notes, pill = [], None
     if not problems:
         placed, notes = place_visuals(parsed, caption_style)
@@ -943,7 +1122,8 @@ def load_script(path, root):
             "open_card": open_card.strip().upper() if open_card else None, "music": music,
             "music_volume": float(music_volume), "sfx": sfx, "lines": parsed, "layout": layout,
             "caption_style": caption_style, "grade": grade, "notes": notes, "end_pill": pill,
-            "game_volume": float(game_volume), "loop_ending": loop_ending, "top_banner": top_banner}
+            "game_volume": float(game_volume), "loop_ending": loop_ending, "top_banner": top_banner,
+            "game_music": game_music, "game_shot_volume": float(shot_volume)}
 
 
 def parse_top_banner(value):
@@ -1117,7 +1297,7 @@ def lock_zoom(lock, n, frames):
     slow creep so it never stops dead. lock_motion() gives ffmpeg the same sum."""
     lands, ends = lock_frames(frames)
     p = min(max((n - lands) / (ends - lands), 0.0), 1.0)
-    return 1 + (lock["zoom"] - 1) * (1 - (1 - p) ** 3) + LOCK_CREEP_PER_S / FPS * max(n - ends, 0)
+    return 1 + (lock["zoom"] - 1) * (1 - (1 - p) ** 3) + LOCK_CREEP_PER_S / FPS * min(max(n - ends, 0), LOCK_CREEP_S * FPS)
 
 
 def lock_tag_place(lock, rect):
@@ -1138,6 +1318,8 @@ def place_lock(visual, caption_style, warnings):
     around LOCK_TARGET_Y, above the captions, as large as LOCK_ROOM allows. The largest zoom up to LOCK_ZOOM_MAX that
     leaves the box, its outline and its tag inside the safe area is taken; a picture's edge can stop the region
     reaching the middle, and then a smaller zoom may still fit. Returns problems."""
+    if visual["lock"].get("deep"):
+        return place_deep_lock(visual, caption_style, warnings)
     lock, source = visual["lock"], visual["source"]
     bx, by, bw, bh = lock["box"]
     x, y, cw, ch = crop_box(visual)[:4]
@@ -1150,8 +1332,9 @@ def place_lock(visual, caption_style, warnings):
     if tag and tag["size"][0] + 2 * tag["border"] + tag["shadow"] > SAFE_WIDTH:
         return [f"{source}: the label {tag['text']!r} is too wide to read at its size; shorten it"]
     tag_room = tag["size"][1] + 2 * tag["border"] if tag else 0
-    zoom = min(LOCK_ZOOM_MAX, max(LOCK_ZOOM_MIN, min(LOCK_ROOM[0] / w0, LOCK_ROOM[1] / h0)))
-    creep = 4 * LOCK_CREEP_PER_S                     # the slow creep after the zoom, for a shot up to about 5 s
+    most = min(LOCK_ZOOM_MAX, lock.get("zoom_max") or LOCK_ZOOM_MAX)     # its own zoom_max, 1.1-1.6 (Gemini on #71, b)
+    zoom = min(most, max(LOCK_ZOOM_MIN, min(LOCK_ROOM[0] / w0, LOCK_ROOM[1] / h0)))
+    creep = LOCK_CREEP_S * LOCK_CREEP_PER_S          # the slow creep after the zoom, which stops after LOCK_CREEP_S
 
     def fits(z):
         left, top, w, h = lock_rect(lock, z)
@@ -1174,7 +1357,7 @@ def place_lock(visual, caption_style, warnings):
             zoom -= 0.02
     if not found:
         return [f"{source}: the region can't be brought inside the safe area (x {SAFE_LEFT}-{W - SAFE_RIGHT}, "
-                f"y {SAFE_TOP}-{SAFE_BOTTOM}) by zooming up to {LOCK_ZOOM_MAX:g}x: it is too near the picture's top or "
+                f"y {SAFE_TOP}-{SAFE_BOTTOM}) by zooming up to {most:g}x: it is too near the picture's top or "
                 "bottom, or too large. Pick a region nearer the middle, or use a card beat with a circle mark"]
     left, top, w, h = lock_rect(lock, 1.0)
     if (left - LOCK_EDGE < SAFE_LEFT or left + w + LOCK_EDGE > W - SAFE_RIGHT or top - LOCK_EDGE < SAFE_TOP
@@ -1186,6 +1369,60 @@ def place_lock(visual, caption_style, warnings):
     if top + h + LOCK_EDGE > band[0] and top - LOCK_EDGE < band[1]:
         warnings.append(f"{source}: the captions cross the locked region; a region higher up the picture stays clear")
     return []
+
+
+def place_deep_lock(visual, caption_style, warnings):
+    """A deep lock-on's window and zoom (Dec 17). The window is the full screen's part of the picture (crop_box's size), laid so
+    the region's middle is at CENTRE_X across and LOCK_TARGET_Y down (half the tag's room off it, as place_lock aims), on the
+    picture padded each side with LOCK_DEEP pad of its blurred copy: so it never shows black. The camera zooms about that point:
+    the largest zoom up to the lock's zoom_max that keeps the box, its outline and its tag inside the safe area. Also says how
+    many of the recording's pixels the screen shows at the end (source_px) and how large each is (px_per_source_px)."""
+    lock, source = visual["lock"], visual["source"]
+    bx, by, bw, bh = lock["box"]
+    cw, ch = crop_box(visual)[2:4]
+    k = W / cw
+    tag = lock["tag"]
+    if tag and tag["size"][0] + 2 * tag["border"] + tag["shadow"] > SAFE_WIDTH:
+        return [f"{source}: the label {tag['text']!r} is too wide to read at its size; shorten it"]
+    tag_room = tag["size"][1] + 2 * tag["border"] if tag else 0
+    creep = LOCK_CREEP_S * LOCK_CREEP_PER_S
+    lock["pad"] = int(math.ceil(max(cw, ch) / 2) * 2)
+    zoom = lock["zoom_max"]
+    while zoom >= LOCK_ZOOM_MIN - 1e-9:
+        for where in ("above", "below"):
+            aim = LOCK_TARGET_Y + (tag_room / 2 if where == "above" else -tag_room / 2)
+            wx, wy = bx + bw / 2 - CENTRE_X / k, by + bh / 2 - aim / k
+            lock.update(window=(wx, wy, cw, ch), screen=((bx - wx) * k, (by - wy) * k, bw * k, bh * k),
+                        anchor=(CENTRE_X, aim), zoom=zoom, tag_at=where)
+            fits = []
+            for z in (zoom, zoom + creep):
+                left, top, w, h = lock_rect(lock, z)
+                up = LOCK_EDGE + (tag_room if where == "above" else 0)
+                down = LOCK_EDGE + (tag_room + (tag["shadow"] if tag else 0) if where == "below" else 0)
+                fits.append(left - LOCK_EDGE >= SAFE_LEFT and left + w + LOCK_EDGE <= W - SAFE_RIGHT
+                            and top - up >= SAFE_TOP and top + h + down <= SAFE_BOTTOM)
+            if all(fits):
+                end = zoom + creep
+                lock["source_px"] = (round(cw / end), round(ch / end))
+                lock["px_per_source_px"] = round(k * end, 2)
+                left, top, w, h = lock_rect(lock, end)
+                band = CAPTION_BANDS[caption_style]
+                if top + h + LOCK_EDGE > band[0] and top - LOCK_EDGE < band[1]:
+                    warnings.append(f"{source}: the captions cross the locked region")
+                return []
+        zoom = round(zoom - 0.02, 4)
+    return [f"{source}: the region ({bw:.0f}x{bh:.0f} px) is too large to lock on to even at {LOCK_ZOOM_MIN:g}x; pick a smaller one"]
+
+
+def lock_report(visual):
+    """One line on a deep lock-on's zoom and how sharp it can be (Dec 17), or None for any other shot."""
+    lock = visual.get("lock") or {}
+    if not lock.get("deep") or "source_px" not in lock:
+        return None
+    (_, _, bw, bh), (sw, sh) = lock["box"], lock["source_px"]
+    return (f"{visual['source']}: zoom {lock['zoom']:.2f}x (of {lock['zoom_max']:g}x at most); at its end the screen shows {sw}x{sh} px "
+            f"of the recording, each {lock['px_per_source_px']:.2f} screen px; the region, {bw:.0f}x{bh:.0f} px, is "
+            f"{bw * lock['px_per_source_px']:.0f}x{bh * lock['px_per_source_px']:.0f} on screen")
 
 
 def wrap_words(n, width, limit):
@@ -1340,7 +1577,8 @@ def find_music(root, name):
 
 
 def parse_music(value, root):
-    """The music setting as None (no music), "auto" or a file's path, and a problem to report (or None)."""
+    """The music setting as None (no music), "auto", a file's path or a folder's (Dec 16: pick_music takes one of its
+    tracks, as "auto" does of the music folder's), and a problem to report (or None)."""
     if value is None or value is False:
         return None, None
     if isinstance(value, str) and value.strip().lower() == "auto":
@@ -1348,6 +1586,9 @@ def parse_music(value, root):
     if not isinstance(value, str) or not value.strip():
         return None, f'music is a file in {root / MUSIC_DIR}, "auto" to pick one from there, or null for none'
     path = find_music(root, value.strip())
+    folder = next((p for p in (root / MUSIC_DIR / value.strip(), root / value.strip()) if p.is_dir()), None)
+    if path is None and folder is not None:
+        return (folder, None) if music_tracks(root, folder) else (None, f"music: {folder} has no audio files in it")
     if path is None:
         return None, f"music file not found: {value!r} is in neither {root / MUSIC_DIR} nor {root}"
     if stream_of(probe(path), "audio") is None:
@@ -1365,9 +1606,9 @@ def kokoro_voices():
         return tuple(sorted(voices.files))
 
 
-def music_tracks(root):
-    """Every file in the music folder that has audio, by name."""
-    folder = root / MUSIC_DIR
+def music_tracks(root, folder=None):
+    """Every file in the music folder (or another one) that has audio, by name."""
+    folder = folder or root / MUSIC_DIR
     if not folder.is_dir():
         return []
     return sorted((p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in MUSIC_EXTS
@@ -1376,10 +1617,12 @@ def music_tracks(root):
 
 def pick_music(choice, root, seconds, seed):
     """The track to use, and how it was chosen. "auto" picks from the music folder, the same one each time for the same
-    title, and prefers a track long enough to play without looping. None if there is no music."""
-    if choice != "auto":
+    title, and prefers a track long enough to play without looping. A folder is picked from in the same way. None if
+    there is no music."""
+    folder = choice if isinstance(choice, Path) and choice.is_dir() else None
+    if choice != "auto" and folder is None:
         return choice, ("named in the script" if choice else None)
-    tracks = music_tracks(root)
+    tracks = music_tracks(root, folder)
     if not tracks:
         return None, None
     long_enough = [p for p in tracks if float(probe(p).get("format", {}).get("duration", 0)) >= seconds]
@@ -1533,6 +1776,94 @@ def synthesize(kokoro, lines, voice, speed):
     return np.concatenate(parts), rate, words, line_starts, splits
 
 
+def make_room(audio, rate, words, line_starts, lines):
+    """The voice opened up for the script's game-audio shots (Dec 16): silence where they stand, before a line's first word or
+    after its last, as long as the shots there, and every word and line start after it that much later. A line with such shots
+    first starts with them. Returns (audio, words, line starts), the very ones given when there is no such shot.
+
+    On whole frames (Dec 17, #3 and #11 of the review of PR 69): the silence goes in at a frame's edge inside the pause between
+    the two lines (the GAP_S of zeros synthesize() puts between sentences), nearest its middle, and the next line starts where
+    plan_slots() then puts its shots, so the game-audio frames are exactly the silence: no sound of the words before or after
+    (Kokoro's breath before a first word, the end of a last one) is under them, and no sample of the voice is lost. After the
+    Short's last line the voice gets GAP_S more, up to a frame's edge, before its game-audio shots. Until Dec 17 a last-line
+    shot was placed after Kokoro's own end of the sentence, which the silence came before."""
+    import numpy as np
+    rooms = [(game_seconds(lead), game_seconds(tail)) for lead, _, tail in (split_game(line["visuals"]) for line in lines)]
+    if not any(lead or tail for lead, tail in rooms):
+        return audio, words, line_starts
+    if rate % FPS:
+        raise ScriptError(f"the voice's rate ({rate} Hz) is not a whole number of samples a frame, so game-audio shots can't be cut "
+                          "into it on frames")
+    frame = rate // FPS
+    counts = [len(spoken_tokens(line["say"])) for line in lines]
+    firsts = [sum(counts[:n]) for n in range(len(lines))]
+
+    def pause_at(n):
+        """The frame's edge, in samples of the voice given, inside the pause before line n, nearest its middle."""
+        lo = math.floor(words[firsts[n] - 1]["end"] * rate)
+        hi = min(math.ceil(words[firsts[n]]["start"] * rate), len(audio))
+        quiet = np.flatnonzero(np.diff(np.concatenate([[0], (audio[lo:hi] == 0).astype(np.int8), [0]])))
+        best = None
+        for x, y in zip(quiet[::2] + lo, quiet[1::2] + lo):          # each run of zeros, x to y
+            edges = range(-(-x // frame) * frame, y // frame * frame + 1, frame)
+            if edges:
+                mid = (x + y) / 2
+                at = min(edges, key=lambda e: (abs(e - mid), e))
+                best = max(best or (-1, 0), (min(at - x, y - at), at))
+        if best is None:
+            raise ScriptError(f"line {n + 1}: the voice has no pause of a frame before it, so a game-audio shot can't be put there")
+        return best[1]
+    parts, cut, added, out_words, out_starts = [], 0, 0, [], []
+
+    def open_at(at, seconds):
+        nonlocal cut, added
+        parts.extend([audio[cut:at], np.zeros(round(seconds * FPS) * frame, dtype=audio.dtype)])
+        cut, added = at, added + round(seconds * FPS) * frame
+    for n, (lead, tail) in enumerate(rooms):
+        room = (rooms[n - 1][1] if n else 0) + lead
+        if room:
+            at = pause_at(n) if n else 0
+            out_starts.append((at + added) / rate + (rooms[n - 1][1] if n else 0))
+            open_at(at, room)
+        else:
+            out_starts.append(line_starts[n] + added / rate)
+        out_words += [{**w, "start": w["start"] + added / rate, "end": w["end"] + added / rate}
+                      for w in words[firsts[n]:firsts[n] + counts[n]]]
+    last = rooms[-1][1]
+    if last:                              # after the Short's last word: GAP_S, up to a frame's edge, then its shots
+        end = -(-(len(audio) + round(GAP_S * rate)) // frame) * frame
+        parts.extend([audio[cut:], np.zeros(end - len(audio), dtype=audio.dtype)])
+        cut = len(audio)
+        open_at(cut, last)
+        parts.append(audio[len(audio):])
+    else:
+        parts.append(audio[cut:])
+    return np.concatenate(parts), out_words, out_starts
+
+
+def hush_voice(path, spans):
+    """voice.wav (16-bit) set to silence under the game-audio shots, spans (game_spans) (Dec 17, #11). make_room put silence
+    there; the voice's high-pass and resampling can leave a trace of the next word's start in it. Returns the loudest sample
+    that was there, in dB (None when all were 0); ScriptError when it is over VOICE_UNDER_GAME_DB: a word would be there."""
+    import numpy as np
+    with wave.open(str(path)) as w:
+        params, raw = w.getparams(), w.readframes(w.getnframes())
+    x = np.frombuffer(raw, np.int16).reshape(-1, params.nchannels).copy()
+    loudest = 0
+    for start, end, _ in spans:
+        a, b = round(start * params.framerate), round(end * params.framerate)
+        loudest = max(loudest, int(np.abs(x[a:b].astype(np.int32)).max(initial=0)))
+        x[a:b] = 0
+    level = round(20 * math.log10(loudest / 32768), 1) if loudest else None
+    if level is not None and level > VOICE_UNDER_GAME_DB:
+        raise ScriptError(f"the voice has sound under a game-audio shot ({level:g} dB, over {VOICE_UNDER_GAME_DB:g}): a word "
+                          "would be cut there")
+    with wave.open(str(path), "wb") as w:
+        w.setparams(params)
+        w.writeframes(x.tobytes())
+    return level
+
+
 def save_wav(path, audio, rate):
     import numpy as np
     with wave.open(str(path), "wb") as w:
@@ -1620,9 +1951,32 @@ def fade(n, seconds, rate=RATE):
     return ramp
 
 
-def music_bed(music, voice, volume, work):
+def game_spans(slots):
+    """[(start_s, end_s, "duck" or "cut")] of the Short's game-audio shots."""
+    return [(s["start"] / FPS, s["end"] / FPS, s["visual"]["game_music"]) for s in slots
+            if is_game_audio(s["visual"]) and not s.get("loop_tail")]
+
+
+def game_envelope(n, spans, rate=RATE):
+    """What the music is multiplied by, one value a sample, around game-audio shots: 1 outside them, GAME_DUCK_DB down or 0
+    inside, moving there over the GAME_MUSIC_FADE_S before a shot and back over the same after it."""
+    import numpy as np
+    out, ramp = np.ones(n, dtype=np.float32), int(GAME_MUSIC_FADE_S * rate)
+    for start, end, how in spans:
+        low = 0.0 if how == "cut" else 10 ** (GAME_DUCK_DB / 20)
+        a, b = round(start * rate), min(round(end * rate), n)
+        shape = np.full(b - a + 2 * ramp, low, dtype=np.float32)
+        shape[:ramp] = np.linspace(1, low, ramp)
+        shape[len(shape) - ramp:] = np.linspace(low, 1, ramp)
+        x, y = max(a - ramp, 0), min(b + ramp, n)
+        out[x:y] = np.minimum(out[x:y], shape[x - (a - ramp):][:y - x])
+    return out
+
+
+def music_bed(music, voice, volume, work, spans=()):
     """The music under this voice: looped or cut to its length, a small dip where consonants sit, 16 LU under the
-    voice while it speaks, up a little in its pauses, faded in and out. Returns the samples and what was done."""
+    voice while it speaks, up a little in its pauses, faded in and out. Returns the samples and what was done.
+    spans (game_spans, Dec 16): under these it doesn't rise as in a pause; it goes down or stops (game_envelope)."""
     import numpy as np
     raw = work / "music.f32"
     seconds = len(voice) / RATE
@@ -1634,8 +1988,12 @@ def music_bed(music, voice, volume, work):
     track[:len(decoded)] = decoded
     gain_db = (MUSIC_LUFS - level if math.isfinite(level) else 0.0) + 20 * math.log10(volume)
     curve = duck_curve(voice[:, 0])
+    for start, end, _ in spans:
+        curve[int(start / 0.01):math.ceil(end / 0.01)] = 0.0
     lift = np.interp(np.arange(len(voice)) / RATE, (np.arange(len(curve)) + 0.5) * 0.01, curve)
     gain = 10 ** ((gain_db + lift) / 20) * fade(len(voice), MUSIC_FADE_IN_S) * fade(len(voice), MUSIC_FADE_OUT_S)[::-1]
+    if spans:
+        gain = gain * game_envelope(len(voice), spans)
     lifted = float((curve > GAP_LIFT_DB / 2).sum() * 0.01)
     return track * gain[:, None].astype(np.float32), {"music_lufs": round(level, 1), "gain_db": round(gain_db, 2),
                                                       "lifted_s": round(lifted, 2)}
@@ -1679,6 +2037,101 @@ def game_bed(slots, voice, volume, work):
     gain = 10 ** ((gain_db + lift) / 20)
     return track * gain[:, None].astype(np.float32), {"game_lufs": round(level, 1), "game_gain_db": round(gain_db, 2),
                                                       "game_pieces": pieces}
+
+
+def sound_levels(path, start, seconds, step=0.1):
+    """How loud a stretch of a file's own sound is: its RMS level in dB, one value every step seconds. first_pts=0: the first
+    packet after the seek may start some ms late, and what comes after it would be read that much too early."""
+    import numpy as np
+    raw = subprocess.run([FFMPEG, "-v", "error", "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", "-i", str(path), "-vn", "-ac", "1",
+                          "-af", f"aresample={RATE}:first_pts=0", "-f", "f32le", "-"], capture_output=True).stdout
+    x, k = np.frombuffer(raw[:len(raw) // 4 * 4], np.float32), round(RATE * step)
+    count = round(seconds / step)
+    x = np.pad(x, (0, max(0, count * k - len(x))))[:count * k].reshape(count, k)     # past the sound's end is silence
+    return [round(float(v), 1) for v in 20 * np.log10(np.maximum(np.sqrt((x ** 2).mean(1)), 1e-6))]
+
+
+def silent_stretch(levels, step=0.1):
+    """The longest stretch of sound_levels under GAME_SILENT_DB, as (from_s, to_s) after its start, or None when none is
+    GAME_SILENT_S long: no sound there at all."""
+    best, run = (0, 0), 0
+    for i, level in enumerate([*levels, 0.0]):
+        if level < GAME_SILENT_DB:
+            run += 1
+            continue
+        best = max(best, (run, i - run))
+        run = 0
+    long, at = best
+    return (round(at * step, 2), round((at + long) * step, 2)) if long * step >= GAME_SILENT_S - 1e-9 else None
+
+
+def game_runs(slots):
+    """The Short's game-audio shots, those that play straight on from one another (the same file, the next second) together:
+    their sound is one piece, with no fade at the cut between them."""
+    runs = []
+    for slot in slots:
+        if not is_game_audio(slot["visual"]) or slot.get("loop_tail"):
+            continue
+        last = runs[-1][-1] if runs else None
+        if (last and last["end"] == slot["start"] and last["visual"]["path"] == slot["visual"]["path"]
+                and abs(last["start_s"] + last["frames"] / FPS - slot["start_s"]) < 0.5 / FPS):
+            runs[-1].append(slot)
+        else:
+            runs.append([slot])
+    return runs
+
+
+def game_shots_bed(slots, n, volume, work):
+    """The game-audio shots' own sound (Dec 16), n samples long: each run of them cut from its recording, brought to
+    GAME_SHOT_LUFS by GAME_SHOT_MAX_GAIN_DB at most, times volume, with a short fade at both ends. Returns (the samples,
+    what was done). ScriptError when there is no sound there."""
+    import numpy as np
+    track, pieces = np.zeros((n, 2), dtype=np.float32), []
+    for k, run in enumerate(game_runs(slots)):
+        first, seconds = run[0], sum(s["frames"] for s in run) / FPS
+        visual, raw = first["visual"], work / f"game_shot_{k:04d}.f32"
+        quiet = silent_stretch(sound_levels(visual["path"], first["start_s"], seconds))
+        if quiet:
+            raise ScriptError(f"line {first['line'] + 1}: {visual['source']}: a game-audio shot with no sound: "
+                              f"{first['start_s'] + quiet[0]:.1f}-{first['start_s'] + quiet[1]:.1f} s of the video is silent")
+        ffmpeg(["-ss", f"{first['start_s']:.3f}", "-t", f"{seconds:.3f}", "-i", visual["path"], "-vn", "-af",
+                f"aresample={RATE}:first_pts=0", *F32, raw])
+        piece = np.fromfile(raw, np.float32)
+        level = measure_loudness(raw, F32)[0]
+        gain_db = (min(GAME_SHOT_LUFS - level, GAME_SHOT_MAX_GAIN_DB) if math.isfinite(level) else 0.0) + 20 * math.log10(volume)
+        at = round(first["start"] / FPS * RATE)
+        piece = piece[:len(piece) // 2 * 2].reshape(-1, 2)[:max(0, min(round(seconds * RATE), n - at))]
+        ramp = fade(len(piece), GAME_FADE_S)
+        piece = piece * (10 ** (gain_db / 20) * ramp * ramp[::-1])[:, None].astype(np.float32)
+        piece, limited = peak_limit(piece, 10 ** (GAME_SHOT_PEAK_DB / 20))       # Dec 17 (#10)
+        track[at:at + len(piece)] += piece
+        pieces.append({"line": first["line"] + 1, "source": visual["source"], "shots": len(run), "at_s": round(at / RATE, 3),
+                       "seconds": round(len(piece) / RATE, 3), "lufs": round(level, 1), "gain_db": round(gain_db, 2),
+                       **({"peak_limited_db": limited} if limited else {})})
+    return track, pieces
+
+
+def peak_limit(x, ceiling, rate=RATE, reach_s=0.01, smooth_s=0.01):
+    """x (samples, channels) with its peaks brought down to ceiling: the gain is the least one needed within reach_s each side,
+    averaged over smooth_s, so it never lets a peak over and moves smoothly; reach_s + smooth_s / 2 + 1 ms from every peak over
+    the ceiling, x is left exactly as it was. Returns (the samples, how far the gain went down in dB, 0.0 when it didn't)."""
+    import numpy as np
+    loud = np.abs(x).max(axis=1) if x.ndim == 2 else np.abs(x)
+    if not len(loud) or loud.max() <= ceiling:
+        return x, 0.0
+    need = np.minimum(1.0, ceiling / np.maximum(loud, 1e-12))
+    block = max(1, round(rate * 0.001))
+    count = -(-len(need) // block)
+    per_block = np.pad(need, (0, count * block - len(need)), constant_values=1.0).reshape(count, block).min(axis=1)
+    reach = -(-round(reach_s * rate) // block)
+    padded = np.pad(per_block, reach, constant_values=1.0)
+    least = np.lib.stride_tricks.sliding_window_view(padded, 2 * reach + 1).min(axis=1)
+    near = np.repeat(least, block)[:len(need)]
+    width = max(1, round(smooth_s * rate))
+    gain = 1.0 - np.convolve(1.0 - near, np.ones(width) / width, mode="same")
+    gain = np.minimum(gain, need)                 # the average of the least nearby never passes a peak; this makes it sure
+    out = (x * (gain[:, None] if x.ndim == 2 else gain)).astype(x.dtype)
+    return out, round(float(20 * np.log10(gain.min())), 2)
 
 
 def lowpass(x, hz, rate=RATE):
@@ -1781,6 +2234,9 @@ def plan_sfx(slots, pill_click_s=None, line_hits=False):
     for slot in slots:
         if slot.get("loop_tail"):
             continue
+        if slot["visual"].get("audio") == "game":
+            started.add(slot["line"])    # no effect of ours on a cut to the game's own sound (Dec 16)
+            continue
         at, end, visual, line = slot["start"] / FPS, slot["end"] / FPS, slot["visual"], slot["line"] + 1
         line_hit = {"kind": "hit", "at_s": at, "why": f"line {line} starts: a hit with its whoosh", "layered": True}
         new_line = line_hits and slot["line"] > 0 and slot["line"] not in started
@@ -1848,15 +2304,19 @@ def sfx_track(events, n):
     return track[:n]
 
 
-def mix_audio(voice_wav, music, volume, events, work, game_slots=None, game_volume=1.0):
+def mix_audio(voice_wav, music, volume, events, work, game_slots=None, game_volume=1.0, shot_slots=None, shot_volume=1.0):
     """The voice, the music bed, the footage's own sound (game_slots: the Short's slots, when any shot asks for it)
-    and the sound effects in one WAV at -14 LUFS. Returns its path and what went in."""
+    and the sound effects in one WAV at -14 LUFS. Returns its path and what went in. shot_slots (Dec 16): the Short's
+    slots when it has game-audio shots, whose sound plays in the voice's place, at shot_volume."""
     import numpy as np
     voice = read_wav(voice_wav)
     mix, info = voice.copy(), {}
     if music:
-        bed, info = music_bed(music, voice, volume, work)
+        bed, info = music_bed(music, voice, volume, work, **({"spans": game_spans(shot_slots)} if shot_slots else {}))
         mix += bed
+    if shot_slots:
+        track, info["game_shots"] = game_shots_bed(shot_slots, len(voice), shot_volume, work)
+        mix += track
     if game_slots:
         game, game_info = game_bed(game_slots, voice, game_volume, work)
         if game is not None:
@@ -2333,6 +2793,28 @@ def card_spans(slots, caption_style="word"):
             if s["visual"]["kind"] == "card" or (caption_style in ("phrase", "v4") and s["visual"]["kind"] == "compare")]
 
 
+def caption_gaps(slots, caption_style="word"):
+    """When no spoken caption shows, in seconds: over text cards (card_spans), and over game-audio shots (Dec 16)."""
+    return card_spans(slots, caption_style) + [(a, b) for a, b, _ in game_spans(slots)]
+
+
+def game_caption_events(slots):
+    """The captions game-audio shots bring themselves ("caption"), up for the whole shot where the spoken ones would be.
+    Two such shots in a row with the same words keep them up across the cut, without popping in again."""
+    events, up = [], []
+    for slot in slots:
+        text = slot["visual"].get("caption")
+        if not text or slot.get("loop_tail"):
+            continue
+        if up and up[-1][0] == text and up[-1][2] == slot["start"]:
+            up[-1][2] = slot["end"]
+        else:
+            up.append([text, slot["start"], slot["end"]])
+    for text, start, end in up:
+        events += title_events(2, frame_time(start), frame_time(end), text, WORD_Y, POP, GAME_CAPTION_SIZE, GAME_CAPTION_ROOM)
+    return events
+
+
 def caption_places(slots):
     """Where the word captions move to and when: the seam between a compare beat's two cards, while both are up."""
     return [(s["start"] / FPS, s["end"] / FPS, s["visual"]["seam_y"]) for s in slots
@@ -2637,6 +3119,47 @@ def end_pill_events(pill, total_frames):
 
 # --- The timeline ---
 
+def words_slots(n, visuals, a, b):
+    """The shots of line n that share its words' time, frames a to b: plan_slots' rules for one line, kept as they were."""
+    slots = []
+    weights = [v.get("weight", 1.0) for v in visuals]
+    if any(v.get("seconds") for v in visuals):
+        fixed = [min(round(v["seconds"] * FPS), b - a) if v.get("seconds") else None for v in visuals]
+        # A fixed shot with "min_seconds" gives frames back, down to that, until the line's other shots have
+        # MIN_SHOWN_FRAMES each (R2#3); without it nothing changes
+        short = (sum(MIN_SHOWN_FRAMES for f in fixed if f is None)
+                 - ((b - a) - sum(f for f in fixed if f is not None)))
+        for k, v in enumerate(visuals):
+            if short > 0 and fixed[k] is not None and v.get("min_seconds"):
+                give = max(0, min(short, fixed[k] - round(v["min_seconds"] * FPS)))
+                fixed[k] -= give
+                short -= give
+        room = max(0, (b - a) - sum(f for f in fixed if f is not None))
+        free = sum(w for w, f in zip(weights, fixed) if f is None)
+        edge, share, used = a, 0.0, 0
+        for visual, w, f in zip(visuals, weights, fixed):
+            if f is None:
+                share += w
+                upto = math.floor(room * share / free + 1e-9)
+                f, used = upto - used, upto
+            start, end = edge, min(edge + f, b)
+            edge = end
+            if end > start:
+                slots.append({"line": n, "start": start, "end": end, "visual": visual})
+        if edge < b and slots:                        # only fixed shots, shorter than their line
+            slots[-1]["end"] = b
+        return slots
+    edges = [0.0]
+    for w in weights:
+        edges.append(edges[-1] + w)
+    cut = lambda share: a + math.floor((b - a) * share / edges[-1] + 1e-9)
+    for i, visual in enumerate(visuals):
+        start, end = cut(edges[i]), cut(edges[i + 1])
+        if end > start:
+            slots.append({"line": n, "start": start, "end": end, "visual": visual})
+    return slots
+
+
 def plan_slots(lines, line_starts, total_frames, loop=True):
     """Every visual's frames, in order. A line's time is shared by its visuals' weights (1 each unless set). Cuts come
     from absolute times, so rounding never adds up to a drift. The loop ending takes the last frames of the voice's own
@@ -2644,6 +3167,9 @@ def plan_slots(lines, line_starts, total_frames, loop=True):
     Nov 30) leaves it out. A visual with "seconds" (Nov 30) gets exactly that many frames, never more than its line has;
     the line's other visuals share what is left by their weights. One with "min_seconds" too (R2#3) gives back frames,
     down to that, until the others have MIN_SHOWN_FRAMES each.
+
+    A line's game-audio shots (Dec 16) stand before and after its words' time, each exactly its "seconds" long, on the
+    silence make_room() opened for them; the line's other shots share the time between.
 
     No visual is dropped for it. A shot the loop ending would cover, or leave with under MIN_SHOWN_FRAMES, starts
     earlier instead, so it gets that much; the shot before it ends there, and if that one is left too short it moves
@@ -2654,41 +3180,18 @@ def plan_slots(lines, line_starts, total_frames, loop=True):
     for n, line in enumerate(lines):
         a = round(line_starts[n] * FPS)
         b = round(line_starts[n + 1] * FPS) if n + 1 < len(lines) else total_frames
-        weights = [v.get("weight", 1.0) for v in line["visuals"]]
-        if any(v.get("seconds") for v in line["visuals"]):
-            fixed = [min(round(v["seconds"] * FPS), b - a) if v.get("seconds") else None for v in line["visuals"]]
-            # A fixed shot with "min_seconds" gives frames back, down to that, until the line's other shots have
-            # MIN_SHOWN_FRAMES each (R2#3); without it nothing changes
-            short = (sum(MIN_SHOWN_FRAMES for f in fixed if f is None)
-                     - ((b - a) - sum(f for f in fixed if f is not None)))
-            for k, v in enumerate(line["visuals"]):
-                if short > 0 and fixed[k] is not None and v.get("min_seconds"):
-                    give = max(0, min(short, fixed[k] - round(v["min_seconds"] * FPS)))
-                    fixed[k] -= give
-                    short -= give
-            room = max(0, (b - a) - sum(f for f in fixed if f is not None))
-            free = sum(w for w, f in zip(weights, fixed) if f is None)
-            edge, share, used = a, 0.0, 0
-            for visual, w, f in zip(line["visuals"], weights, fixed):
-                if f is None:
-                    share += w
-                    upto = math.floor(room * share / free + 1e-9)
-                    f, used = upto - used, upto
-                start, end = edge, min(edge + f, b)
-                edge = end
-                if end > start:
-                    slots.append({"line": n, "start": start, "end": end, "visual": visual})
-            if edge < b and slots and slots[-1]["line"] == n:      # only fixed shots, shorter than their line
-                slots[-1]["end"] = b
-            continue
-        edges = [0.0]
-        for w in weights:
-            edges.append(edges[-1] + w)
-        cut = lambda share: a + math.floor((b - a) * share / edges[-1] + 1e-9)
-        for i, visual in enumerate(line["visuals"]):
-            start, end = cut(edges[i]), cut(edges[i + 1])
-            if end > start:
-                slots.append({"line": n, "start": start, "end": end, "visual": visual})
+        lead, visuals, after = split_game(line["visuals"])
+        for visual in lead:
+            a, start = a + round(visual["seconds"] * FPS), a
+            slots.append({"line": n, "start": start, "end": a, "visual": visual})
+        b -= sum(round(v["seconds"] * FPS) for v in after)
+        slots += words_slots(n, visuals, a, b)
+        for visual in after:
+            b, start = b + round(visual["seconds"] * FPS), b
+            slots.append({"line": n, "start": start, "end": b, "visual": visual})
+    for slot in slots:
+        if is_game_audio(slot["visual"]):
+            slot["planned_start"] = slot["start"]       # Dec 18 (#1 of Gemini's review of PR 69): the loop ending may move it
     tail = total_frames - LOOP_FRAMES
     if loop and slots and tail > slots[0]["start"]:
         first = slots[0]["visual"]
@@ -2829,7 +3332,7 @@ def lock_motion(visual, frames, tail=False):
     else:
         lands, ends = lock_frames(frames)
         zoom = (f"1+{lock['zoom'] - 1:.5f}*(1-pow(1-clip((on-{lands})/{ends - lands},0,1),3))"
-                f"+{LOCK_CREEP_PER_S / FPS:.6f}*max(on-{ends},0)")
+                f"+{LOCK_CREEP_PER_S / FPS:.6f}*min(max(on-{ends},0),{LOCK_CREEP_S * FPS})")
         kind = "lock_on"
     return {"kind": kind, "speed": 1.0, "expr": (zoom, f"{ax:.5f}*iw*(1-1/zoom)", f"{ay:.5f}*ih*(1-1/zoom)")}
 
@@ -2933,10 +3436,29 @@ def plan_videos(slots):
             slot["fill"] = fill_mode(visual, slot["start_s"], slot["frames"])
 
 
+# Dec 18 (Part 2 C): "hide_subtitles": the part of the frame GTA 6 writes its subtitles in (shares of the width and the
+# height: centred, up to three quarters wide, the last lines a speaker's name above them; seen Dec 18 from 0.24-0.76 across
+# and 0.75-0.93 down), blurred past reading. The big minimap's right edge (0.234) is inside it only in a 16:9 card.
+HIDE_BAND = ((0.15, 0.85), (0.72, 0.99))
+HIDE_SIGMA = 16                          # px of the source: GTA 6's subtitle letters are about 30 px high at 1080p
+
+
 def source_graph(slot, source="[0:v]"):
     """The start of a filter graph for a shot's video: nothing, and the input itself, for a shot that just plays. For
     a loop ending that bounces: the clip's frames in bounce_order, as runs played forwards or backwards and joined,
-    named [src]. Returns the graph's text and the name to read from."""
+    named [src]. A shot with "hide_subtitles" (Dec 18) then has HIDE_BAND blurred, named [hid]. Returns the graph's
+    text and the name to read from."""
+    graph, name = bounce_graph(slot, source)
+    if not slot.get("visual", {}).get("hide_subtitles"):
+        return graph, name
+    (x0, x1), (y0, y1) = HIDE_BAND
+    return (graph + f"{name}split=2[hkeep][hband];[hband]crop=trunc(iw*{x1 - x0:.3f}/2)*2:trunc(ih*{y1 - y0:.3f}/2)*2:"
+            f"trunc(iw*{x0:.3f}/2)*2:trunc(ih*{y0:.3f}/2)*2,gblur=sigma={HIDE_SIGMA}:steps=3[hblur];"
+            f"[hkeep][hblur]overlay=x='trunc(W*{x0:.3f}/2)*2':y='trunc(H*{y0:.3f}/2)*2'[hid];"), "[hid]"
+
+
+def bounce_graph(slot, source="[0:v]"):
+    """source_graph's part for a loop ending that bounces (until Dec 18 all of it), or nothing and the input itself."""
     order = slot.get("bounce")
     if not order:
         return "", source
@@ -2954,6 +3476,39 @@ def source_graph(slot, source="[0:v]"):
     if len(runs) == 1:
         return graph + "[r0]null[src];", "[src]"
     return graph + "".join(f"[r{i}]" for i in range(len(runs))) + f"concat=n={len(runs)}:v=1:a=0[src];", "[src]"
+
+
+def game_shot_keys(slot):
+    """What a log entry says about a game-audio shot beyond any other's (Dec 16), or {}: its settings, its marks, and the
+    part of the picture it shows (crop, in the video's own pixels, of its size), which make_short.game_audio_checks reads."""
+    visual = slot["visual"]
+    if not is_game_audio(visual) or slot.get("loop_tail"):
+        return {}
+    return {"audio": "game", "game_music": visual["game_music"], "caption": visual["caption"],
+            "marks": len(visual.get("marks", [])), "crop": list(crop_box(visual)[:4]), "size": list(visual["size"])}
+
+
+def game_shot_faults(slots):
+    """Game-audio shots that didn't get their place (Dec 16): cut short by the loop ending, or past the end of their video
+    (one that "follows" starts where the shot before it stopped, which is only known once the voice is timed)."""
+    faults = []
+    for slot in slots:
+        visual = slot["visual"]
+        if not is_game_audio(visual) or slot.get("loop_tail"):
+            continue
+        where = f"line {slot['line'] + 1}: {visual['source']}"
+        if slot["frames"] != round(visual["seconds"] * FPS):
+            faults.append(f"{where}: the loop ending cuts this game-audio shot to {slot['frames'] / FPS:.1f} s: set "
+                          "\"loop_ending\": false, or give the last line more words")
+        elif slot.get("planned_start", slot["start"]) != slot["start"]:
+            # Dec 18 (#1): a 1 s shot is moved earlier whole, its length kept, onto the voice's words before its silence
+            faults.append(f"{where}: the loop ending moves this game-audio shot "
+                          f"{(slot['planned_start'] - slot['start']) / FPS:.1f} s earlier, over the voice's words: set "
+                          "\"loop_ending\": false, or give the last line more words")
+        elif slot.get("fill") != "play":
+            faults.append(f"{where}: the video ends at {visual['length']:.1f} s, before this game-audio shot's "
+                          f"{visual['seconds']:g} s are over")
+    return faults
 
 
 def slot_warnings(slots, lines, last_line_frames):
@@ -3040,9 +3595,26 @@ def video_filter(focus=0.5, focus_y=0.5, grade=False):
 
 def lock_video_filter(visual, motion, grade=False):
     """A lock-on over a video: the 9:16 part around the region at twice the screen's size, then the lock-on's zoom a
-    frame at a time (zoompan makes one frame from each)."""
-    x, y, crop_w, crop_h = crop_box(visual)[:4]
+    frame at a time (zoompan makes one frame from each). A deep one (Dec 17) takes its window from the picture laid on its
+    own blurred, darkened copy, padded on every side (place_deep_lock)."""
     zoom, across, down = motion["expr"]
+    lock = visual["lock"]
+    if lock.get("deep"):
+        iw, ih = visual["size"]
+        pad, (wx, wy, cw, ch) = lock["pad"], lock["window"]
+        big_w, big_h = iw + 2 * pad, ih + 2 * pad
+        small_w, small_h = big_w // LOCK_DEEP_SMALL // 2 * 2, big_h // LOCK_DEEP_SMALL // 2 * 2
+        dim = LOCK_DEEP_DIM
+        return (f"fps={FPS},split[sharp][wide];"
+                f"[wide]scale={small_w}:{small_h}:force_original_aspect_ratio=increase:flags=area,crop={small_w}:{small_h},"
+                f"gblur=sigma={BG_BLUR / LOCK_DEEP_SMALL:.2f}:steps=3,"
+                f"lutyuv=y='(val-16)*{dim}+16':u='(val-128)*{dim}+128':v='(val-128)*{dim}+128',"
+                f"scale={big_w}:{big_h}:flags=bilinear[fill];[fill][sharp]overlay={pad}:{pad},"
+                f"crop={round(cw)}:{round(ch)}:{round(wx + pad)}:{round(wy + pad)},"
+                f"scale={W * 2}:{H * 2}:flags=bicubic:{COLOUR_OUT},"
+                f"zoompan=z='{zoom}':x='{across}':y='{down}':d=1:s={W}x{H}:fps={FPS},"
+                f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
+    x, y, crop_w, crop_h = crop_box(visual)[:4]
     return (f"fps={FPS},crop={crop_w}:{crop_h}:{x}:{y},scale={W * 2}:{H * 2}:flags=bicubic:{COLOUR_OUT},"
             f"zoompan=z='{zoom}':x='{across}':y='{down}':d=1:s={W}x{H}:fps={FPS},"
             f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
@@ -3369,6 +3941,7 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
     audio, rate, words, line_starts, splits = synthesize(kokoro, script["lines"], script["voice"], script["speed"])
     timing["voice"] = round(time.perf_counter() - t, 1)
     quiet = longest_quiet(audio, rate)
+    audio, words, line_starts = make_room(audio, rate, words, line_starts, script["lines"])     # for game-audio shots
     method = "model phoneme durations"
     if splits:
         method += f"; {splits} sentence(s) fell back to splitting by word length"
@@ -3386,13 +3959,18 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         assign_motions(slots, script["slug"])
         assign_backgrounds(slots)
         plan_videos(slots)
+        faults = game_shot_faults(slots)
+        if faults:
+            raise ScriptError("the script needs fixing:\n  " + "\n  ".join(faults))
+        game_shots = game_spans(slots)
+        voice_under = hush_voice(run_dir / "voice.wav", game_shots) if game_shots else None    # Dec 17 (#11)
         for slot in slots:
             slot["grade"] = script["grade"]
         last_line = sum(s["frames"] for s in slots if s["line"] == len(script["lines"]) - 1 and not s.get("loop_tail"))
         warnings += slot_warnings(slots, script["lines"], last_line)
         warnings += runtime_warnings(voice_s)
 
-        hidden = card_spans(slots, script["caption_style"])
+        hidden = caption_gaps(slots, script["caption_style"])
         if script["caption_style"] == "v4":
             import assemble                          # here, not at the top: assemble imports explainer
             captions = assemble.caption_events(words, total_s, keys=assemble.cutplan.words_of(script["open_card"] or ""),
@@ -3402,6 +3980,7 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         else:
             captions = caption_events(words, total_s, hidden)
         events = card_events(slots, script["open_card"]) + captions + overlay_events(slots, script["open_card"])
+        events += game_caption_events(slots)
         pill, pill_click = script.get("end_pill"), None
         if pill:
             covered = place_end_pill(pill, slots, total_frames)
@@ -3431,7 +4010,8 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         sfx = script_sfx(script, slots, pill_click)
         wants_game = any(s["visual"].get("sound") for s in slots)
         mix, sound = mix_audio(run_dir / "voice.wav", music, script["music_volume"], sfx, work,
-                               slots if wants_game else None, script["game_volume"])
+                               slots if wants_game else None, script["game_volume"],
+                               slots if game_shots else None, script["game_shot_volume"])
         timing["sound"] = round(time.perf_counter() - t, 1)
 
         encoder, piece_args, final_args = pick_encoder()
@@ -3513,7 +4093,11 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
                             "behind": s["visual"]["bg"]["source"] if "bg" in s["visual"] else None,
                             "lock": ({"zoom": round(s["visual"]["lock"]["zoom"], 2),
                                       "box_at_end": [round(n) for n in lock_rect(s["visual"]["lock"],
-                                                                                 lock_zoom(s["visual"]["lock"], s["frames"] - 1, s["frames"]))]}
+                                                                                 lock_zoom(s["visual"]["lock"], s["frames"] - 1, s["frames"]))],
+                                      **({"deep": True, "zoom_max": s["visual"]["lock"]["zoom_max"],
+                                          "source_px": list(s["visual"]["lock"]["source_px"]),
+                                          "px_per_source_px": s["visual"]["lock"]["px_per_source_px"]}
+                                         if s["visual"]["lock"].get("deep") else {})}
                                      if s["visual"].get("lock") else None),
                             "halves": halves_of(s["visual"]),
                             "compare": ({"top": list(s["visual"]["top"]["frame"]["outer"]),
@@ -3525,7 +4109,8 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
                             "snippet": ({"card": list(s["visual"]["snippet"]["card"]), "size": s["visual"]["snippet"]["size"],
                                          "lines": len(s["visual"]["snippet"]["lines"])}
                                         if s["visual"]["kind"] == "snippet" else None),
-                            "banner": s["visual"]["banner"]["text"] if s["visual"].get("banner") else None}
+                            "banner": s["visual"]["banner"]["text"] if s["visual"].get("banner") else None,
+                            **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {})}
                            for s in slots],
                "pacing": pacing,
                "end_pill": {"text": pill["text"], "pos": pill["pos"], "y": pill["y"], "from_s": round(pill_frames(total_frames)[0] / FPS, 3),
@@ -3536,6 +4121,12 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
             log["top_banner"] = {"text": top_banner["text"], "from_s": 0.0, "until_s": top_banner["until_s"],
                                  "y": top_banner["y"], "font": top_banner["font"],
                                  "bottom_y_at_peak": round(top_banner["bottom"], 1)}
+        if game_shots:                         # Dec 16; other logs stay as they were
+            log["game_shots"] = {"pieces": sound["game_shots"], "volume": script["game_shot_volume"], "seconds":
+                                 round(sum(b - a for a, b, _ in game_shots), 3), "music": [how for _, _, how in game_shots],
+                                 "voice_under_db": voice_under}
+            for shown, slot in zip(log["visuals"], slots):
+                shown.update(game_shot_keys(slot))
         if amend_log is not None:              # make_short.py's own note (payoff_first), in the one log.json
             log = amend_log(log)
         # Dec 1 (the owner): short.mp4 and log.json are one pair. The old short.mp4 goes first, log.json is written whole,
@@ -3555,6 +4146,9 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
               f"up {GAP_LIFT_DB:g} dB in pauses of {LIFT_GAP_S:g} s or more")
     else:
         print("  Music: none")
+    if game_shots:
+        print(f"  Game-audio shots: {len(game_shots)}, {log['game_shots']['seconds']:g} s with the footage's own sound and no "
+              "voice; the music: " + ", ".join(how for _, _, how in game_shots))
     kinds = [e["kind"] for e in sfx]
     clicks = "".join(f", {kinds.count(kind)} {name}" for kind, name in (("lock", "lock-on clicks"), ("click", "pill clicks"))
                      if kind in kinds)
@@ -3593,6 +4187,7 @@ def timing(script_path, root, kokoro=None):
     script = load_script(script_path, root)
     audio, rate, words, line_starts, _ = synthesize(kokoro or load_kokoro(), script["lines"], script["voice"],
                                                     script["speed"])
+    audio, words, line_starts = make_room(audio, rate, words, line_starts, script["lines"])
     with tempfile.TemporaryDirectory(prefix="timing_") as work:
         work = Path(work)
         save_wav(work / "raw.wav", audio, rate)

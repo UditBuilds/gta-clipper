@@ -1,0 +1,72 @@
+{
+  "tests": {
+    "about": "I test something in GTA 6 and show what happens, start to result",
+    "top_banner": {"text": "TESTED IN GTA 6", "until_s": 8},
+    "music": "auto",
+    "music_volume": 1.5,
+    "length_s": [18, 45],
+    "payoff_flash_s": 2.0,
+    "closing_line": "Comment what I should test next.",
+    "caption_style": "word",
+    "game_music": "duck",
+    "game_shot_volume": 1.0,
+    "line_payoff_full": true,
+    "one_story": false
+  },
+  "mystery": {
+    "about": "creepy side quests and 3 AM finds: the sound is the content",
+    "top_banner": {"text": "GTA 6 MYSTERY", "until_s": 6},
+    "music": "mystery",
+    "music_volume": 0.6,
+    "length_s": [20, 50],
+    "payoff_flash_s": 1.5,
+    "closing_line": "Tell me what you think it was.",
+    "caption_style": "v4",
+    "game_music": "cut",
+    "game_shot_volume": 1.2,
+    "line_payoff_full": false,
+    "one_story": false
+  },
+  "cars": {
+    "about": "where a rare car is, with a map shot",
+    "top_banner": {"text": "RARE CAR LOCATION", "until_s": 8},
+    "music": "auto",
+    "music_volume": 1.5,
+    "length_s": [18, 40],
+    "payoff_flash_s": 2.0,
+    "closing_line": "Comment which car I should find next.",
+    "caption_style": "word",
+    "game_music": "duck",
+    "game_shot_volume": 0.8,
+    "line_payoff_full": true,
+    "one_story": false
+  },
+  "npc": {
+    "about": "how the people of GTA 6 react, in their own voices",
+    "top_banner": {"text": "GTA 6 NPC REACTIONS", "until_s": 6},
+    "music": "auto",
+    "music_volume": 1.0,
+    "length_s": [18, 35],
+    "payoff_flash_s": 1.5,
+    "closing_line": "Comment who I should bother next.",
+    "caption_style": "word",
+    "game_music": "cut",
+    "game_shot_volume": 1.0,
+    "line_payoff_full": false,
+    "one_story": false
+  },
+  "story": {
+    "about": "one event, told start to end after its payoff: Part 1's look (Dec 18)",
+    "top_banner": null,
+    "music": "auto",
+    "music_volume": 1.0,
+    "length_s": [18, 45],
+    "payoff_flash_s": 2.0,
+    "closing_line": null,
+    "caption_style": "v4",
+    "game_music": "duck",
+    "game_shot_volume": 1.0,
+    "line_payoff_full": true,
+    "one_story": true
+  }
+}

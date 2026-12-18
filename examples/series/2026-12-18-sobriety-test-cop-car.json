@@ -1,0 +1,164 @@
+{
+  "topic": "One story: I walked into a police sobriety test in GTA 6; the cop told me to back up and keep moving, it turned into a fight, and the man they were testing drove off in their police car (the owner's saved clip _20261215155726, 1:48-2:30). Dec 18 build day: the owner's four lines and two of Claude's from the subtitles (49 words were under the 55 a Short needs; the owner took out \"Lucia said, now it's a party.\" on Dec 18, 20:00); the first use of hide_subtitles; facts unconfirmed",
+  "topic_score": {
+    "score": 4,
+    "why": "one strange thing any player can walk into, told start to end in the owner's own footage"
+  },
+  "title": "He STOLE The Cop Car During A Sobriety Test",
+  "description": "I walked into a police sobriety test in GTA 6, and the guy they were testing drove off in their police car. All my own gameplay on PS5. Comment what I should walk into next.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "story",
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "What happens if you walk into a police sobriety test in GTA 6?",
+      "facts": [
+        "own-sobriety-test-cop-car-stolen"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "1:48.8",
+          "focus": 0.45
+        }
+      ],
+      "green": [
+        "SOBRIETY TEST"
+      ],
+      "red": []
+    },
+    {
+      "say": "The cop told me to back up, then told me to keep moving.",
+      "facts": [
+        "own-sobriety-test-cop-car-stolen"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "1:50.2",
+          "focus": 0.55,
+          "seconds": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:00.4",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "KEEP MOVING"
+      ],
+      "red": []
+    },
+    {
+      "say": "I even said sorry for interrupting their scientific test.",
+      "facts": [
+        "own-sobriety-test-cop-car-stolen"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:03.6",
+          "focus": 0.45,
+          "seconds": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:05.3",
+          "focus": 0.5
+        }
+      ],
+      "green": [
+        "SCIENTIFIC TEST"
+      ],
+      "red": []
+    },
+    {
+      "say": "Then it turned into a fight... and the guy they were testing took their police car.",
+      "facts": [
+        "own-sobriety-test-cop-car-stolen"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:16.4",
+          "focus": 0.6,
+          "seconds": 1.3,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:21.8",
+          "focus": 0.6,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:25.7",
+          "focus": 0.5,
+          "seconds": 2.0,
+          "hide_subtitles": true,
+          "payoff": true
+        }
+      ],
+      "green": [
+        "POLICE CAR"
+      ],
+      "red": []
+    },
+    {
+      "say": "One cop yelled, call it in, we can't lose him!",
+      "facts": [
+        "own-sobriety-test-cop-car-stolen"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:29.4",
+          "focus": 0.45,
+          "seconds": 1.4,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:30.9",
+          "focus": 0.45
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Comment what I should walk into next.",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:32.3",
+          "focus": 0.45
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}
