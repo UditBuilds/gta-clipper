@@ -143,6 +143,80 @@ it never changes READY.
 - **Words** are our own (banner, open card, text card, label, a game-audio shot's caption), not the game's HUD.
 - **The first word** is an estimate: 0.03-0.11 s in the 16 finished info Shorts.
 
+## 5. One story (Dec 18, Part 2 A)
+
+The owner rejected Part 4 (#73): its line 1 started the security car's story, then it jumped to unrelated things. Each event is
+now its own Short, told in order after the opening payoff. The `story` series is Part 1's look (no top banner, v4 captions, music
+`auto` at the normal volume, 18-45 s) with `line_payoff_full` and a new setting, `one_story`, on; any script may set
+`"one_story": true` itself.
+
+With `one_story`, `--check` prints one line, and a WARNING for what breaks the rule (never a NOT READY):
+
+```
+  One story: 1 event (Grand Theft Auto VI_20261216152321 1:08.6-2:04.5 (lines 1, 2, 3, 4, 5)), in order after the opening
+  WARNING: one story: the shots come from 2 events: ...; tell one in a Short
+  WARNING: one story: line 2 goes back in the recording: ... 0:22.6 comes after 0:56.0 (line 1); after the opening payoff the story runs forward
+```
+
+- **An event** is one recording (a saved clip counts as the recording it was cut from, by its name's time), its shots no more
+  than `STORY_GAP_S` (90 s) apart. The longest gap inside one story on Dec 18 was 66 s: the drive from the red light to the
+  burning field in the mystery Short.
+- **In order:** after the opening payoff, each shot starts no earlier in its recording than the shot before it (0.25 s of
+  slack). The payoff flash at 0:00 is left out (it shows the end first by design), and the payoff in its own place is in order.
+
+## 6. The opening report: a card, and the light (Dec 18, Part 2 B)
+
+Two more lines in the opening report (`--check` with a series, or `--opening`):
+
+- `WARNING: the first shot is a card (16:9), not full screen`: line 1's first shot, or the payoff flash shown as its card. #74
+  opened on the red dot in a 16:9 card.
+- `Light: 46.9 of 255, ...` and, under `OPENING_DARK`, `WARNING: the opening is darker than any Short you posted`.
+
+**The light** is the recording's own gray level (0-255) under each shot's crop, 4 frames a second over 0-1.5 s, averaged by how
+long each shot is up: what can be measured before a render. **The limit is 51.0**, the darkest opening of the owner's posted
+Shorts measured the same way (`make_short.posted_opening_lights`; seriestest checks the number against the real folder):
+
+| posted Short | light |
+|---|---|
+| 10b, Rob a GTA 6 pawn shop with zero stars (drafts-2026-11-28) | 51.0 |
+| 4 Things I Tested Part 2 (Dec 10) | 66.0 |
+| You can actually work out in GTA 6 (Nov 29) | 66.5 |
+| Your phone fixes wrecked cars (Dec 1) | 67.2 |
+| What happens if you stand in the road (Dec 11) | 83.6 |
+| Get this garage for free (Dec 15) | 92.3 |
+| How GTA 6 cops know you did a crime (/launch, Nov 19) | 102.3 |
+| How to make GTA 6 cops forget you (Nov 19) | 107.7 |
+| My last ride in GTA 5 (Nov 18) | 108.3 |
+| 5 Things I Tested Part 1 (Dec 7) | 120.0 |
+
+The other 12 posted Shorts (the memes, the hand-made ones, most of /launch's) have no log.json that names their opening footage,
+so they can't be measured this way. Measured on the finished files instead (which have the grade, the vignette and our captions,
+so they are darker and can't be held against a --check number), the two night memes opened at 12.7 and 19.8.
+
+**Why #75's dark opening passed.** Nothing measured an opening's light. safety.py's dark rule (`dark_not_black`, Dec 17) is not a
+brightness limit: it only decides, when the safety question answers "loading or black screen", whether that is a real black screen
+(it blocks) or night gameplay (a flag). #75's opening (`_20261217175655` at 0:33.2, the container's doors opening) was never called
+"loading or black", so the rule never ran, and the opening report measured movement only. Measured now it is **46.9**, darker than
+every posted Short, and warns; #74's red dot in a card is 40.9 and warns twice (card, light). Today's openings: the security car
+130.0, the showroom 162.2, the burning wreck 60.8, the sobriety test 68.3.
+
+## 7. Hiding the game's subtitles (Dec 18, Part 2 C)
+
+```json
+{"beat": "full", "file": "marked/....webm", "at": "2:16.4", "hide_subtitles": true}
+```
+
+On a video shot (`full`, `card` or `lockon`), `"hide_subtitles": true` blurs the part of the frame GTA 6 writes its subtitles in
+(`explainer.HIDE_BAND`: 15-85 % across, 72-99 % down, a 16 px blur) before the shot is cropped, so a line that swears can't be
+read. Off by default: a shot without it goes through exactly the filters it had before (seriestest compares `source_graph` with
+a copy of the Dec 17 one).
+
+- The safety's subtitle reading skips that shot's seconds (the first 7 s rule and the later PROFANITY flags), because they are not
+  on screen; blood there is still looked for.
+- A game-audio shot that hides its subtitles is not stopped for a crop that cuts them.
+- It hides the game's words only: what is heard is checked as before (Whisper), and a game-audio shot still says FLAG: LISTEN.
+- The band covers the right edge of the big minimap (it ends at 23.4 % across) only where that is in the picture: a 16:9 card.
+
 ## What `--check` reads now
 
 It still starts no video encode, no Ollama, no Whisper and no voice, and takes no lock ([light-check.md](light-check.md)). For a
@@ -154,4 +228,4 @@ script that uses something above, it also reads the first 1.5 s of the opening f
 anything yet: a Short to post needs facts you confirmed. It starts at 19.0 s because the index calls the crash itself (14.0-18.5 s)
 a cutscene, and only you can approve that.
 
-Checks: `seriestest.py` (47: 28 of Dec 16, 19 of the review of Dec 17, [build-day-2026-12-17.md](build-day-2026-12-17.md)).
+Checks: `seriestest.py` (62: 28 of Dec 16, 19 of the review of Dec 17, 7 of Dec 17 b and c, 8 of Dec 18; [build-day-2026-12-17.md](build-day-2026-12-17.md), [build-day-2026-12-18.md](build-day-2026-12-18.md)).
