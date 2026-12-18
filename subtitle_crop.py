@@ -53,9 +53,10 @@ def frames_of(path, start, seconds):
                             f"{why[-1] if why else 'exit code ' + str(done.returncode)}")
     size = ROWS * W
     looks = np.frombuffer(done.stdout[:len(done.stdout) // size * size], np.uint8).reshape(-1, ROWS, W)
-    if len(looks) < STILL:
+    need = max(STILL, int(round(seconds * FPS)) - 1)      # Dec 18 (#3): the whole shot, one look short at most
+    if len(looks) < need:
         raise SubtitleError(f"only {len(looks)} frame(s) of {path} at {start:.1f}-{start + seconds:.1f} s could be read; "
-                            f"{STILL} are needed to see a subtitle that stays")
+                            f"{need} are needed to look at the whole shot (the file may end before it)")
     return looks
 
 
@@ -73,8 +74,14 @@ def strokes(gray):
 
 def line_in(mask):
     """The widest line of text in one mask of still strokes, as (left, right, the first row of the line) pixels, or None."""
+    found = lines_in(mask)
+    return max(found, key=lambda x: x[1] - x[0]) if found else None
+
+
+def lines_in(mask):
+    """Every line of text in one mask of still strokes, as [(left, right, the first row of the line)] pixels (Dec 18)."""
     import numpy as np
-    best = None
+    found = []
     for y in range(0, mask.shape[0] - LINE_H + 1, STEP):
         window = mask[y:y + LINE_H]
         on = np.flatnonzero(window.sum(0) >= 2)
@@ -88,9 +95,9 @@ def line_in(mask):
             part = window[:, left:right + 1]
             starts = (part[:, 1:] & ~part[:, :-1]).sum(1)          # strokes that begin, row by row
             dense = float(np.sort(starts)[-LINE_H // 2:].mean()) / width
-            if DENSITY[0] <= dense <= DENSITY[1] and (best is None or width > best[1] - best[0]):
-                best = (left, right, y)
-    return best
+            if DENSITY[0] <= dense <= DENSITY[1]:
+                found.append((left, right, y))
+    return found
 
 
 def text_box(path, start, seconds):
@@ -98,15 +105,14 @@ def text_box(path, start, seconds):
     shares of the frame's width, top and bottom of its height, or None when none is found. SubtitleError: see frames_of."""
     import numpy as np
     looks = [strokes(f) for f in frames_of(path, start, seconds)]
-    best = None
+    found = []                           # Dec 18 (#3): every line, not only the widest, so a crop can't keep one and cut another
     for i in range(len(looks) - STILL + 1):
-        got = line_in(np.logical_and.reduce(looks[i:i + STILL]))
-        if got and (best is None or got[1] - got[0] > best[1] - best[0]):
-            best = got
-    if not best:
+        found += lines_in(np.logical_and.reduce(looks[i:i + STILL]))
+    if not found:
         return None
     row = lambda y: BAND[0] + (BAND[1] - BAND[0]) * y / ROWS
-    return best[0] / W, best[1] / W, row(best[2]), row(best[2] + LINE_H)
+    return (min(x[0] for x in found) / W, max(x[1] for x in found) / W, row(min(x[2] for x in found)),
+            row(max(x[2] for x in found) + LINE_H))
 
 
 def text_spread(path, start, seconds):
