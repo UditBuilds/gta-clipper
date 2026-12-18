@@ -71,7 +71,14 @@
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261215155726.webm",
           "at": "2:03.6",
-          "focus": 0.45
+          "focus": 0.45,
+          "seconds": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:05.3",
+          "focus": 0.5
         }
       ],
       "green": [
@@ -88,15 +95,8 @@
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261215155726.webm",
-          "at": "2:13.2",
-          "focus": 0.6,
-          "seconds": 1.0
-        },
-        {
-          "beat": "full",
-          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
-          "at": "2:14.4",
-          "focus": 0.55
+          "at": "2:13.4",
+          "focus": 0.58
         }
       ],
       "green": [],
