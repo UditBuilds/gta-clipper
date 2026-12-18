@@ -342,6 +342,8 @@ def payoff_plan(script):
         flash["focus"] = focus
     if beat.get("sound") is True or beat.get("audio") == "game":     # under the hook line, as any flash's own sound is
         flash["sound"] = True
+    if beat.get("hide_subtitles") is True:      # Dec 18: the flash shows the payoff's seconds, with its subtitles hidden too
+        flash["hide_subtitles"] = True
     return {"used": True, "why": f"{where} shows the result: {Path(file).name} at {at}", "problems": [],
             "line": n + 1, "shot": i + 1, "file": file, "at": str(at), "at_s": at_s, "flash_s": float(flash_s),
             "flash": flash, "beat_at_s": seconds_at(beat.get("at")) if beat.get("at") is not None else at_s,
@@ -372,6 +374,8 @@ def closing_shot(script, plan, root=None):
     for key in ("focus", "card_aspect"):
         if key in last and (key != "card_aspect" or shot["beat"] == "card"):
             shot[key] = last[key]
+    if last.get("hide_subtitles") is True:      # Dec 18: it runs on from the payoff's seconds
+        shot["hide_subtitles"] = True
     if last.get("audio") == "game":       # after a game-audio shot it runs on with its sound, and no voice (Dec 16)
         shot.pop("min_seconds")
         shot.update(audio="game", **({"game_music": last["game_music"]} if "game_music" in last else {}))

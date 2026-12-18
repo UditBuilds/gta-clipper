@@ -1573,6 +1573,20 @@ def an_approval_lets_the_banks_cutscene_through_as_it_lets_the_safety_questions(
             and all(blocked(got[k]) for k in ("part", "body", "menu", "both"))), {k: g["last"] for k, g in got.items()}
 
 
+@check
+def a_payoff_that_hides_its_subtitles_hides_them_in_its_flash_and_closing_shot():
+    """Dec 18 (found in Short 4's preview): the opening flash is made from the payoff shot, and the closing shot the tool adds
+    runs on from it; when the payoff shot has "hide_subtitles", both have it too (the flash showed the game's swearing at 0:01)"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        script = game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13), shot(16, hide_subtitles=True, payoff=True)])
+        resolved = make_short.check_script(script, facts_file.load_facts(), {}, root=root)["resolved"]
+    beats = lambda line: line.get("beats") or line.get("visuals") or []
+    flash, closing = beats(resolved["lines"][0])[0], beats(resolved["lines"][-1])[-1]
+    return (flash.get("seconds") is not None and flash.get("hide_subtitles") is True and closing.get("follows") is True
+            and closing.get("hide_subtitles") is True), (flash, closing)
+
+
 # --- Dec 18 (build day, Part 2): one story (A), the opening's card and light (B), hiding the game's subtitles (C) ---
 
 REC2 = "Grand Theft Auto VI_20261211170000"
