@@ -84,7 +84,7 @@ SUITES = [
     suite("storytest", ".venv-tts", 7, frozen=True),        # /launch's story rules and gate (Dec 1: frozen)
     suite("editortest", ".venv-tts", 83),
     suite("checktest", ".venv-tts", 10),                     # make_short.py --check without a render (Dec 15)
-    suite("seriestest", ".venv-tts", 64),                    # series.json, game-audio shots, map approvals, deep lock-ons (Dec 16 d, 17), one story (Dec 18)
+    suite("seriestest", ".venv-tts", 70),                    # series.json, game-audio shots, map approvals, deep lock-ons (Dec 16 d, 17), one story (Dec 18), the review of PR 69 (Dec 18 b)
     suite("tagtest", ".venv-tts", 10),                        # bank.py tags, dark not black, screenshots, scout by series (Dec 17 c)
     suite("explainertest", ".venv-tts", 112),
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
@@ -130,6 +130,7 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 1                  # + of Dec 17 c (an approval and the bank's cutscene: seriestest)
     MINIMUM[_tier] += 1                  # + of Dec 17 c (bank.html shows the series and the owner's marks: tagtest)
     MINIMUM[_tier] += 9                  # + of Dec 18 (one story, the opening's card and light, hiding subtitles: seriestest)
+    MINIMUM[_tier] += 6                  # + of Dec 18 b (Gemini's review of PR 69, findings 1-6: seriestest)
 MINIMUM["quick"] += 1                    # + of Dec 17: seriestest's look at the real music folder needs C:\AI\gta (not on GitHub)
 MINIMUM["quick"] += 1                    # + of Dec 18: the dark limit is measured on the owner's posted Shorts (needs C:\AI\gta)
 

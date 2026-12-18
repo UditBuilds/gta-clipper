@@ -3182,6 +3182,9 @@ def plan_slots(lines, line_starts, total_frames, loop=True):
         for visual in after:
             b, start = b + round(visual["seconds"] * FPS), b
             slots.append({"line": n, "start": start, "end": b, "visual": visual})
+    for slot in slots:
+        if is_game_audio(slot["visual"]):
+            slot["planned_start"] = slot["start"]       # Dec 18 (#1 of Gemini's review of PR 69): the loop ending may move it
     tail = total_frames - LOOP_FRAMES
     if loop and slots and tail > slots[0]["start"]:
         first = slots[0]["visual"]
@@ -3489,6 +3492,11 @@ def game_shot_faults(slots):
         where = f"line {slot['line'] + 1}: {visual['source']}"
         if slot["frames"] != round(visual["seconds"] * FPS):
             faults.append(f"{where}: the loop ending cuts this game-audio shot to {slot['frames'] / FPS:.1f} s: set "
+                          "\"loop_ending\": false, or give the last line more words")
+        elif slot.get("planned_start", slot["start"]) != slot["start"]:
+            # Dec 18 (#1): a 1 s shot is moved earlier whole, its length kept, onto the voice's words before its silence
+            faults.append(f"{where}: the loop ending moves this game-audio shot "
+                          f"{(slot['planned_start'] - slot['start']) / FPS:.1f} s earlier, over the voice's words: set "
                           "\"loop_ending\": false, or give the last line more words")
         elif slot.get("fill") != "play":
             faults.append(f"{where}: the video ends at {visual['length']:.1f} s, before this game-audio shot's "

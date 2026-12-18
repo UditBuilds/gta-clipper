@@ -266,6 +266,22 @@ def payoff_shape(beat):
     return "a text card" if isinstance(beat, str) and beat.startswith("card:") else "a picked picture"
 
 
+def beat_start(beats, root=None):
+    """Where the last of a line's beats starts in its file (seconds), or None: its "at", or, when it "follows" the beat before
+    it in the same file (explainer.plan_videos), where that one stops if its "at" and "seconds" say so (Dec 18, #4 of
+    Gemini's review of PR 69: the closing jump check read a follower's own "at")."""
+    if not beats or not isinstance(beats[-1], dict) or beats[-1].get("at") is None:
+        return None
+    last, at = beats[-1], seconds_at(beats[-1]["at"])
+    before = beats[-2] if len(beats) > 1 and isinstance(beats[-2], dict) else None
+    if (at is not None and last.get("follows") and before and isinstance(before.get("seconds"), (int, float))
+            and footage_path(before.get("file"), root) == footage_path(last.get("file"), root)):
+        start = beat_start(beats[:-1], root)
+        if start is not None:
+            return max(at, start + float(before["seconds"]))
+    return at
+
+
 def line_payoff_problems(script, settings):
     """With line_payoff_full on (the script's or its series's), each line's last shot is its payoff: full screen or a lock-on,
     never a card a phone shrinks (Part 3, Dec 16: the stars in a 4:5 card)."""
@@ -609,7 +625,7 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
             if closing and closing.get("audio") == "game" and isinstance(last, dict):
                 # Dec 17 (#7): the closing shot starts after the flash's seconds, so a game-audio payoff shorter than the
                 # flash would leave a jump in the game's sound before it
-                at, seconds = seconds_at(last.get("at")) if last.get("at") is not None else None, last.get("seconds")
+                at, seconds = beat_start(beats_of(script["lines"][-1]), root), last.get("seconds")     # Dec 18 (#4)
                 if (isinstance(seconds, (int, float)) and at is not None
                         and at + seconds < payoff["at_s"] + payoff["flash_s"] - 0.05):
                     payoff["problems"].append(
@@ -1060,7 +1076,10 @@ def map_lines(idx, segment, a, b):
             lines.append(line)
         elif label in index.NEVER_USE:
             lines.append(f"({label})")
-    return lines or [str(n.get("text") or "") for n in segment.get("notable") or []]
+    if there:                            # Dec 18 (#2): the index's sheets for those seconds say what they are
+        return lines
+    return [str(n.get("text") or "") for n in segment.get("notable") or []          # ...and with none, the segment's
+            if isinstance(n.get("t"), (int, float)) and float(n["t"]) < b - 1e-6 and a + 1e-6 < float(n["t"]) + every]
 
 
 def approved_index(idx, spans, maps=()):
@@ -1406,6 +1425,7 @@ def planned_log(resolved, root, rate):
                          "card_aspect": s["visual"].get("card_aspect") if s["visual"].get("layout") == "framed" else None,
                          **shown_crop(s["visual"]),
                          **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {}),
+                         **({"min_seconds": True} if s["visual"].get("min_seconds") else {}),       # Dec 18 (#5)
                          **explainer.game_shot_keys(s)} for s in slots],
             "faults": faults, "locks": [r for line in script["lines"] for v in line["visuals"] for r in [explainer.lock_report(v)] if r]}
 
@@ -1428,8 +1448,11 @@ def follows_problems(run_log):
     "at" without "follows"."""
     problems, visuals = [], [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
     for before, v in zip(visuals, visuals[1:]):
-        if (v.get("audio") == "game" and v.get("follows") and before.get("estimated")
-                and footage_name(before) == footage_name(v)):
+        # Dec 18 (#5): the same file however it is spelled, a text card's background (explainer.plan_videos runs on from it),
+        # and a shot whose "min_seconds" lets its length change at the render
+        shown = footage_path(before.get("behind") or footage_name(before))
+        if (v.get("audio") == "game" and v.get("follows") and (before.get("estimated") or before.get("min_seconds"))
+                and shown is not None and shown == footage_path(footage_name(v))):
             problems.append(f"line {v['line']}: {Path(footage_name(v)).name}: this game-audio shot \"follows\" the shot before it, "
                             "whose length is only estimated, so where its footage starts isn't known before the render: give "
                             "the shot before it its \"seconds\", or this one its own \"at\" without \"follows\"")
@@ -1823,7 +1846,9 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     for warning in warnings:
         log(f"  WARNING: {warning}")
     files = gameplay_files(resolved)
-    if not files and not game_audio_s(resolved) and not opening and not resolved.get("top_banner"):
+    payoff = result.get("payoff") or {}
+    flash_sound = bool(payoff.get("used")) and bool((payoff.get("flash") or {}).get("sound"))     # Dec 18 (#6)
+    if not files and not game_audio_s(resolved) and not opening and not resolved.get("top_banner") and not flash_sound:
         return bad
     run_log = planned_log(resolved, root, word_rate(speed)[1])
     for line in opening_report(run_log, resolved, root, library_dir) if opening else []:
