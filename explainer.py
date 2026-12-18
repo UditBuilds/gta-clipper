@@ -239,6 +239,7 @@ BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", 
 # up to LOCK_ZOOM_MAX that fits the region in LOCK_ROOM and keeps it, and its tag, inside the safe area.
 LOCK_SNAP_S, LOCK_SNAP_FRAMES, LOCK_SNAP_FROM = 0.35, 4, 1.5      # when it lands; frames it takes; its size as it starts
 LOCK_ZOOM_S, LOCK_ZOOM_MIN, LOCK_ZOOM_MAX, LOCK_CREEP_PER_S = 0.9, 1.1, 1.6, 0.012
+LOCK_CREEP_S = 4                          # the creep stops after this long, as far as the fit checks look (Gemini on #71, c)
 LOCK_ROOM, LOCK_TARGET_Y = (760, 600), 815
 LOCK_STROKE, LOCK_EDGE, LOCK_CORNER = 8, 13, 10                   # the red line, the white edge under it, its corners
 LOCK_TAG_SIZE, LOCK_TAIL_ZOOM = 56, 0.03
@@ -357,6 +358,14 @@ def probe(path):
 
 def stream_of(info, kind):
     return next((s for s in info.get("streams", []) if s.get("codec_type") == kind), None)
+
+
+def shown_size(picture):
+    """A video stream's (width, height) as the decoder gives it. A PS5 .webm is stored 1920x1088 with the bottom 8 rows
+    cropped by the container ("Frame Cropping"), and the decoder gives 1920x1080."""
+    cut = next((d for d in picture.get("side_data_list", []) if d.get("side_data_type") == "Frame Cropping"), {})
+    return (int(picture["width"]) - int(cut.get("crop_left", 0)) - int(cut.get("crop_right", 0)),
+            int(picture["height"]) - int(cut.get("crop_top", 0)) - int(cut.get("crop_bottom", 0)))
 
 
 # --- Reading and checking the script ---
@@ -492,10 +501,7 @@ def parse_file(name, at, focus, pan, weight, root, source, extra=None):
         raise ScriptError(f"{path.name}: {ext or 'no extension'} is not a video or image type this tool handles")
     if picture is None:
         raise ScriptError(f"{path.name}: ffprobe finds no picture in it")
-    # A PS5 .webm is stored 1920x1088 with the bottom 8 rows cropped by the container, and the decoder gives 1920x1080.
-    cut = next((d for d in picture.get("side_data_list", []) if d.get("side_data_type") == "Frame Cropping"), {})
-    size = (int(picture["width"]) - int(cut.get("crop_left", 0)) - int(cut.get("crop_right", 0)),
-            int(picture["height"]) - int(cut.get("crop_top", 0)) - int(cut.get("crop_bottom", 0)))
+    size = shown_size(picture)
     shape = {"weight": weight} if weight != 1.0 else {}
     across, down = focus or (0.5, 0.5)
     if ext in IMAGE_EXTS:
@@ -1291,7 +1297,7 @@ def lock_zoom(lock, n, frames):
     slow creep so it never stops dead. lock_motion() gives ffmpeg the same sum."""
     lands, ends = lock_frames(frames)
     p = min(max((n - lands) / (ends - lands), 0.0), 1.0)
-    return 1 + (lock["zoom"] - 1) * (1 - (1 - p) ** 3) + LOCK_CREEP_PER_S / FPS * max(n - ends, 0)
+    return 1 + (lock["zoom"] - 1) * (1 - (1 - p) ** 3) + LOCK_CREEP_PER_S / FPS * min(max(n - ends, 0), LOCK_CREEP_S * FPS)
 
 
 def lock_tag_place(lock, rect):
@@ -1326,8 +1332,9 @@ def place_lock(visual, caption_style, warnings):
     if tag and tag["size"][0] + 2 * tag["border"] + tag["shadow"] > SAFE_WIDTH:
         return [f"{source}: the label {tag['text']!r} is too wide to read at its size; shorten it"]
     tag_room = tag["size"][1] + 2 * tag["border"] if tag else 0
-    zoom = min(LOCK_ZOOM_MAX, max(LOCK_ZOOM_MIN, min(LOCK_ROOM[0] / w0, LOCK_ROOM[1] / h0)))
-    creep = 4 * LOCK_CREEP_PER_S                     # the slow creep after the zoom, for a shot up to about 5 s
+    most = min(LOCK_ZOOM_MAX, lock.get("zoom_max") or LOCK_ZOOM_MAX)     # its own zoom_max, 1.1-1.6 (Gemini on #71, b)
+    zoom = min(most, max(LOCK_ZOOM_MIN, min(LOCK_ROOM[0] / w0, LOCK_ROOM[1] / h0)))
+    creep = LOCK_CREEP_S * LOCK_CREEP_PER_S          # the slow creep after the zoom, which stops after LOCK_CREEP_S
 
     def fits(z):
         left, top, w, h = lock_rect(lock, z)
@@ -1350,7 +1357,7 @@ def place_lock(visual, caption_style, warnings):
             zoom -= 0.02
     if not found:
         return [f"{source}: the region can't be brought inside the safe area (x {SAFE_LEFT}-{W - SAFE_RIGHT}, "
-                f"y {SAFE_TOP}-{SAFE_BOTTOM}) by zooming up to {LOCK_ZOOM_MAX:g}x: it is too near the picture's top or "
+                f"y {SAFE_TOP}-{SAFE_BOTTOM}) by zooming up to {most:g}x: it is too near the picture's top or "
                 "bottom, or too large. Pick a region nearer the middle, or use a card beat with a circle mark"]
     left, top, w, h = lock_rect(lock, 1.0)
     if (left - LOCK_EDGE < SAFE_LEFT or left + w + LOCK_EDGE > W - SAFE_RIGHT or top - LOCK_EDGE < SAFE_TOP
@@ -1378,7 +1385,7 @@ def place_deep_lock(visual, caption_style, warnings):
     if tag and tag["size"][0] + 2 * tag["border"] + tag["shadow"] > SAFE_WIDTH:
         return [f"{source}: the label {tag['text']!r} is too wide to read at its size; shorten it"]
     tag_room = tag["size"][1] + 2 * tag["border"] if tag else 0
-    creep = 4 * LOCK_CREEP_PER_S
+    creep = LOCK_CREEP_S * LOCK_CREEP_PER_S
     lock["pad"] = int(math.ceil(max(cw, ch) / 2) * 2)
     zoom = lock["zoom_max"]
     while zoom >= LOCK_ZOOM_MIN - 1e-9:
@@ -3325,7 +3332,7 @@ def lock_motion(visual, frames, tail=False):
     else:
         lands, ends = lock_frames(frames)
         zoom = (f"1+{lock['zoom'] - 1:.5f}*(1-pow(1-clip((on-{lands})/{ends - lands},0,1),3))"
-                f"+{LOCK_CREEP_PER_S / FPS:.6f}*max(on-{ends},0)")
+                f"+{LOCK_CREEP_PER_S / FPS:.6f}*min(max(on-{ends},0),{LOCK_CREEP_S * FPS})")
         kind = "lock_on"
     return {"kind": kind, "speed": 1.0, "expr": (zoom, f"{ax:.5f}*iw*(1-1/zoom)", f"{ay:.5f}*ih*(1-1/zoom)")}
 

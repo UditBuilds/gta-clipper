@@ -194,17 +194,18 @@ def layout_of(file, root):
     idx = read_index(Path(root) / "library" / place["recording"] / "index.json") if place["recording"] else None
     if idx is not None:
         return str((idx.get("profile") or {}).get("name"))
-    day = re.search(r"_(\d{8})\d{6}", Path(str(file)).stem)
+    day = re.search(r"_(\d{8})\d{6}", place["recording"] or Path(str(file)).stem)   # the recording's (Gemini on #71, f)
     return None if not day else "gta6" if day.group(1) < BIG_MINIMAP_FROM else "gta6_bigmap"
 
 
 def video_size(path):
-    """(width, height) of a video's picture, by ffprobe, or None."""
+    """(width, height) of a video's picture as explainer.parse_file reads it (the container's Frame Cropping taken off: a
+    PS5 .webm is 1920x1080, not the 1920x1088 it is stored as; Gemini on #71, a), or None."""
+    import explainer
     try:
-        got = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of",
-                              "csv=p=0", str(path)], capture_output=True, text=True, timeout=60).stdout.strip().split(",")
-        return int(got[0]), int(got[1])
-    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        picture = explainer.stream_of(explainer.probe(Path(path)), "video")
+        return explainer.shown_size(picture) if picture else None
+    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
@@ -232,6 +233,10 @@ def resolve_regions(script, root):
                 continue
             if "box" in beat:
                 problems.append(f"{where}: a lock-on takes a hud part or a box, not both")
+                continue
+            if not isinstance(name, str):                 # Gemini on #71, e: a list or a number crashed the lookup
+                problems.append(f"{where}: hud is the name of one part of the HUD, such as \"stars\" or \"notification\", "
+                                f"not {json.dumps(name)}")
                 continue
             path = footage_path(file, root)
             layout = layout_of(file, root) if path else None
@@ -298,7 +303,19 @@ def line_payoff_problems(script, settings):
     return out
 
 
-def payoff_plan(script):
+def lock_focus(beat, root):
+    """Where a lock-on's box (or its named HUD part's) is across its picture, 0-1, or None (Gemini on #71, d)."""
+    if HUD_KEY in beat and "box" not in beat:
+        beat = resolve_regions({"lines": [{"beats": [beat]}]}, root)[0]["lines"][0]["beats"][0]
+    box, path = beat.get("box"), footage_path(beat.get("file"), root)
+    size = video_size(path) if path else None
+    if (not size or not isinstance(box, list) or len(box) != 4
+            or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in box)):
+        return None
+    return round(min(max((box[0] + box[2] / 2) / size[0], 0.0), 1.0), 4)
+
+
+def payoff_plan(script, root=GTA_ROOT):
     """How the Short opens (payoff first, Nov 30): {"used", "why", "problems", and when used: "line", "shot", "file",
     "at", "at_s", "flash_s", "flash" (the beat put first in line 1)}. Not used when no beat is marked "payoff": true (the
     old opening, with NO_PAYOFF as a warning) or when the marking breaks a rule (problems, which stop the Short)."""
@@ -347,6 +364,8 @@ def payoff_plan(script):
         problems.append(f"{where}: payoff_focus is where the result is across the frame, 0 (left edge) to 1 (right edge)")
     if problems:
         return {"used": False, "why": "the payoff marking breaks a rule", "problems": problems}
+    if focus is None and beat.get("beat") == "lockon":     # framed on its box, not the middle (Gemini on #71, d)
+        focus = lock_focus(beat, root)
     if beat.get("beat") == "card" and "payoff_focus" not in beat:
         # A payoff shown as a card flashes as that card, the whole picture framed (GR#11, Nov 30: the cops Short's 16:9
         # close-up was cropped to the middle of the frame for the flash, and its stars, at the right, were cut off)
@@ -610,7 +629,7 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
                     for key in BEAT_OWN_KEYS:
                         beat.pop(key, None)
     approved, approval_problems = approvals_of(script, root)       # the owner's approved seconds (Dec 1)
-    payoff = payoff_plan(script)
+    payoff = payoff_plan(script, root)
     if payoff["used"]:                   # the payoff flash first in line 1, and no loop ending
         lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
         first = lines[0] if lines and isinstance(lines[0], dict) else {}
