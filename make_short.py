@@ -84,7 +84,8 @@ WORDS_LIMIT = (55, 200)                   # outside it nothing renders (Dec 6, t
 OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
             "closing_s", "approved",      # settings explainer.py doesn't know
             "series", "part", "length_s", "closing_line",             # ...and the series's (series.py, Dec 16)
-            "line_payoff_full")                                        # (Dec 17 b)
+            "line_payoff_full",                                        # (Dec 17 b)
+            "one_story")                                               # (Dec 18)
 MIN_TOPIC_SCORE = 3
 # Payoff first (Nov 30; the owner's rule after Gemini's review of Nov 29: open on the action). A beat marked "payoff": true
 # is the shot that shows the result the Short promises (the "+11%" notice, the stars gone); "payoff_at" is when in the
@@ -1090,6 +1091,32 @@ def read_index(path):
     return index.read_index(path)
 
 
+def hidden_subtitles(run_log, spelled, root):
+    """{file: [(from_s, to_s)]}: the seconds of each file shown by a shot with "hide_subtitles" (Dec 18), whose game subtitles
+    are blurred in the Short, so the safety's subtitle reading skips them. spelled: a file's whole path to its spelling."""
+    out = {}
+    for v in run_log.get("visuals") or []:
+        seconds = v.get("seconds")
+        if not v.get("hide_subtitles") or not isinstance(seconds, (int, float)) or isinstance(seconds, bool):
+            continue
+        for name, at in shown_sources(v):
+            f = spelled.get(footage_path(name, root))
+            if f is not None and isinstance(at, (int, float)) and not isinstance(at, bool):
+                out.setdefault(f, []).append((float(at), float(at) + float(seconds)))
+    return out
+
+
+def without(spans, holes):
+    """spans with the holes' seconds taken out: [(from_s, to_s)]."""
+    out = []
+    for a, b in spans:
+        parts = [(a, b)]
+        for x, y in holes:
+            parts = [q for c, d in parts for q in ((c, min(d, x)), (max(c, y), d)) if q[1] - q[0] > 1e-6]
+        out += parts
+    return out
+
+
 def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR, name=None, checker=None, hear=None,
                     library_dir=None, bank_file=None, log=print, approved=(), light=False):
     """What the owner's gameplay in a rendered Short may not have: (not_ready, flags, spans). spans: what of it got on
@@ -1114,6 +1141,7 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     files = list(spelled.values())
     unplaced = []
     shown = footage_short.shown_spans(run_log, files, root, unplaced)
+    hidden = hidden_subtitles(run_log, spelled, root)          # Dec 18: seconds whose game subtitles a shot blurs
     # Every piece of footage on screen is checked, each card of a compare too, not every file once (R2#2, Nov 30: a
     # compare's cards were never found, and a recording also shown in another shot passed): a piece the log can't place
     # is NOT READY
@@ -1249,13 +1277,16 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                 not_ready += [f"{where}: never shown: {w}" for w in safety.never_shown(rec, sheets, a, b)]
                 flags += [f"BLOOD at {path.name} {library.hms(x)}-{library.hms(y)}: look at it"
                           for x, y, _ in safety.found(sheets, ("blood_or_gore",))]
-                subs = [(max(a, x), min(b, y)) for x, y, _ in safety.found(sheets, ("subtitles",))]
+                subs = without([(max(a, x), min(b, y)) for x, y, _ in safety.found(sheets, ("subtitles",))], hidden.get(f, []))
                 flags += [f"PROFANITY at {path.name} {library.hms(x)}: {what}"
                           for x, y, what in safety.swearing_in(ck, str(path), subs, work)]
             early = [(a, b) for g, a, b in first if g == f]
             if early:
-                not_ready += [f"{path.name}: in the Short's first 7 s: {w}"
-                              for w in safety.fmt(safety.bad_start(ck, rec, str(path), early, work))]
+                # Dec 18: a shot that hides the game's subtitles has nothing to read there; its blood is still looked for
+                bad = (safety.bad_start(ck, rec, str(path), early, work) if not hidden.get(f) else
+                       safety.gore_in(ck, rec, str(path), early, work)
+                       + safety.swearing_in(ck, str(path), without(early, hidden[f]), work))
+                not_ready += [f"{path.name}: in the Short's first 7 s: {w}" for w in safety.fmt(bad)]
         except Exception as e:           # no Ollama, no memory, a broken answer: unchecked footage is not safe footage
             not_ready.append(f"{path.name}: the safety question could not run ({type(e).__name__}: {e}); start the Ollama "
                              "app and make the Short again")
@@ -1367,8 +1398,23 @@ def planned_log(resolved, root, rate):
                          "estimated": not s.get("loop_tail")
                          and s["frames"] != round((s["visual"].get("seconds") or 0) * explainer.FPS),
                          "follows": bool(s["visual"].get("follows")), "sound": bool(s["visual"].get("sound")),
+                         "kind": s["visual"]["kind"], "layout": s["visual"].get("layout") or s["visual"]["kind"],
+                         "card_aspect": s["visual"].get("card_aspect") if s["visual"].get("layout") == "framed" else None,
+                         **shown_crop(s["visual"]),
+                         **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {}),
                          **explainer.game_shot_keys(s)} for s in slots],
             "faults": faults, "locks": [r for line in script["lines"] for v in line["visuals"] for r in [explainer.lock_report(v)] if r]}
+
+
+def shown_crop(visual):
+    """{"crop", "size"}: the part of a video a shot shows (explainer.crop_box, in its own pixels), or {} for anything else."""
+    import explainer
+    if visual.get("kind") != "video" or "size" not in visual:
+        return {}
+    try:
+        return {"crop": list(explainer.crop_box(visual)[:4]), "size": list(visual["size"])}
+    except (KeyError, TypeError):
+        return {}
 
 
 def follows_problems(run_log):
@@ -1412,6 +1458,8 @@ def game_audio_checks(run_log, root):
         if seconds > explainer.MAX_GAP_S and not v.get("marks"):
             warnings.append(f"{where}: nothing changes on screen for {seconds:g} s, and the pacing check stops a Short at "
                             f"{explainer.MAX_GAP_S:g} s: split it in two framings, the second with \"follows\": true")
+        if v.get("hide_subtitles"):          # Dec 18: blurred in the picture, so no crop can cut them
+            continue
         try:
             cut = subtitle_crop.cut_by(Path(root) / name, at, seconds, v["crop"], v["size"])
         except subtitle_crop.SubtitleError as e:          # Dec 17 (#2): what can't be looked at is no pass
@@ -1556,6 +1604,22 @@ def opening_report(run_log, resolved, root, library_dir=None):
             out.append(f"    WARNING: the opening hardly moves (under {meme_short.START_PIC_FLOOR:g}, meme rule 2's floor)")
     if unmeasured:
         out.append(f"    Movement: not measured in {', '.join(unmeasured)} (the measure needs a file with picture and sound)")
+    first = next((v for v in run_log.get("visuals") or [] if not v.get("loop_tail") and float(v["start_s"]) < 0.05), None)
+    if first and (first.get("layout") == "framed" or first.get("kind") in ("card", "snippet", "compare", "count")):
+        shape = f" ({first['card_aspect']})" if first.get("card_aspect") else ""
+        out.append(f"    WARNING: the first shot is a card{shape}, not full screen: a phone shows it small (Dec 18: a payoff "
+                   "is full screen or a lock-on)")
+
+    def crop_of(v):
+        shown = [(n, at) for n, at in shown_sources(v) if isinstance(at, (int, float)) and Path(n).suffix.lower() in VIDEO_EXTS]
+        return (Path(root) / shown[0][0], float(shown[0][1]), v["crop"]) if shown and v.get("crop") else None
+    light, measured = opening_light(run_log.get("visuals") or [], root, crop_of)
+    if light is not None:
+        out.append(f"    Light: {light:.1f} of 255, the recording's gray level under each shot's crop ({measured:.1f} s of the "
+                   f"opening); the darkest opening you posted is {OPENING_DARK:g}")
+        if light < OPENING_DARK:
+            out.append(f"    WARNING: the opening is darker than any Short you posted ({light:.1f}; the darkest opened on "
+                       f"{OPENING_DARK:g}): pick a brighter first shot")
     words = text_at_start(resolved)
     lead = sum(float(b.get("seconds") or 0) for b in leading_game_shots(resolved))
     low, high = (lead + x for x in FIRST_WORD_S)
@@ -1569,6 +1633,163 @@ def opening_report(run_log, resolved, root, library_dir=None):
     if high > HOOK_VOICE_BY_S:
         out.append(f"    WARNING: nobody speaks in the first {HOOK_VOICE_BY_S:g} s")
     return out
+
+
+# --- B (Dec 18): the opening's card and light. "Light" is the recording's own gray level (0-255, the Y plane, as ffmpeg's gray
+# reads it) under each shot's crop, 4 frames a second over the opening, averaged by how long each shot is up: what --check can
+# measure before anything is rendered. OPENING_DARK is the darkest opening of the owner's posted Shorts measured so
+# (posted_opening_lights; 10 of the 22 posted have a log.json naming their opening footage, Dec 18): 10b, "Rob a GTA 6 pawn
+# shop with zero stars" (drafts-2026-11-28). safety.dark_not_black (Dec 17) is no such limit: it only decides whether the
+# safety question's "loading or black screen" is a real black screen or night gameplay ---
+OPENING_DARK = 51.0
+LIGHT_FPS = 4
+
+
+def picture_light(path, at, seconds, crop):
+    """The mean gray (0-255) of a video's frames at..at+seconds under crop (x, y, width, height in its own pixels; the crop
+    keeps the frame's whole height, as every full shot and card of a 16:9 recording does), LIGHT_FPS a second; None when no
+    frame could be read."""
+    import numpy as np
+    x, _, w, _ = (int(round(n)) for n in crop)
+    done = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(float(at), 0):.3f}", "-i", str(path), "-t", f"{seconds:.3f}",
+                           "-an", "-vf", f"fps={LIGHT_FPS},crop={w}:ih:{x}:0,scale=36:64:flags=area,format=gray", "-f", "rawvideo",
+                           "-"], capture_output=True)
+    frames = np.frombuffer(done.stdout[:len(done.stdout) // 2304 * 2304], np.uint8).reshape(-1, 64, 36)
+    return float(frames.mean()) if len(frames) else None
+
+
+def opening_light(visuals, root, crop_of):
+    """(light, how many seconds were measured) of the opening's footage, OPENING_S from 0:00: each shot under its crop
+    (crop_of(visual) -> (path, crop) or None for one that can't be measured), weighted by its seconds in the opening."""
+    total = weight = 0.0
+    for v in visuals:
+        start, seconds = float(v.get("start_s") or 0.0), float(v.get("seconds") or 0.0)
+        seconds = min(seconds, OPENING_S - start)
+        if v.get("loop_tail") or seconds < 0.05:
+            continue
+        got = crop_of(v)
+        if not got:
+            continue
+        path, at, crop = got
+        light = picture_light(path, at, seconds, crop)
+        if light is not None:
+            total, weight = total + light * seconds, weight + seconds
+    return (total / weight if weight else None), weight
+
+
+def posted_opening_lights(shorts_dir=SHORTS_DIR, root=GTA_ROOT):
+    """[(name, light)] of every Short _used_footage.json says the owner posted: its opening measured as --check measures one,
+    from its log.json (each shot's file, second, focus and card shape) on the recording; light None where the log names no
+    footage it can find. It only reads."""
+    import explainer
+    import footage_short
+    used = footage_short.load_used(shorts_dir).get("shorts") or []
+    out = []
+    for entry in used:
+        if entry.get("status") != "posted":
+            continue
+        name = str(entry.get("name") or "")
+        stem, _, where = name.partition("@")
+        where = where.split(" ")[0]
+        folders = [Path(shorts_dir) / stem] if where in ("", "shorts") else [Path(shorts_dir) / where / stem,
+                                                                             Path(shorts_dir) / where, Path(shorts_dir) / stem]
+        folder = next((f for f in folders if (f / "log.json").is_file()), None)
+        if folder is None:
+            out.append((name, None))
+            continue
+        try:
+            log = json.loads((folder / "log.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            out.append((name, None))
+            continue
+
+        def crop_of(v):
+            m = re.match(r"(.+?\.(?:webm|mp4|mkv|mov))@", str(v.get("source") or ""), re.I)
+            at = v.get("source_start_s")
+            if not m or not isinstance(at, (int, float)):
+                return None
+            path = Path(m.group(1))
+            path = path if path.is_absolute() else Path(root) / path
+            if not path.is_file():
+                return None
+            video = explainer.stream_of(explainer.probe(str(path)), "video") or {}
+            size = (int(video.get("width") or 0), int(video.get("height") or 0))
+            if not all(size):
+                return None
+            focus = v.get("focus")
+            fx, fy = (focus[0], focus[1]) if isinstance(focus, list) else (focus if isinstance(focus, (int, float)) else 0.5, 0.5)
+            framed = v.get("layout") == "framed" or v.get("beat") == "card"
+            aspect = explainer.CARD_ASPECTS.get(v.get("card_aspect")) if framed else None
+            return path, float(at), explainer.crop_box({"size": size, "focus": fx, "focus_y": fy,
+                                                         "aspect": aspect or (explainer.W, explainer.H)})[:4]
+        out.append((name, opening_light(log.get("visuals") or [], root, crop_of)[0]))
+    return out
+
+
+# --- One story (Dec 18, Part 2 A): the owner rejected Part 4 (Dec 18): its line 1 started the security car's story and then
+# jumped to other things. A Short of the "story" series (one_story on) tells one event, in order after its opening payoff.
+# --check says so, or warns; it never stops a Short ---
+STORY_GAP_S = 90.0          # one event's shots may be this far apart in the recording: Short 3's drive from the red light to the
+                            # burning field (_20261217165506, 1:54 to 3:00) is 66 s of one event
+STORY_BACK_S = 0.25         # a shot that starts this much earlier in the recording than the one before it goes back
+
+
+def story_shots(run_log, root, payoff_used):
+    """The footage shots after the opening payoff, in the Short's order: [{line, rec, a, b, name, at}], a and b in the
+    recording's own seconds (a saved clip placed in its recording by its name's time, footage_place)."""
+    visuals = [v for v in run_log.get("visuals") or [] if not v.get("loop_tail")]
+    if payoff_used and visuals:
+        visuals = visuals[1:]                         # the flash at 0:00 shows the payoff ahead of the story
+    out = []
+    for v in visuals:
+        for name, start in shown_sources(v):
+            if not isinstance(start, (int, float)) or isinstance(start, bool) or Path(name).suffix.lower() not in VIDEO_EXTS:
+                continue
+            place = footage_place(name, root)
+            rec, shift = (place["recording"], place["from_s"] or 0.0) if place["recording"] else (Path(name).stem, 0.0)
+            a = float(start) + shift
+            out.append({"line": v["line"], "rec": rec, "a": a, "b": a + float(v["seconds"]), "name": Path(name).name,
+                        "at": float(start)})
+    return out
+
+
+def story_report(run_log, root, payoff_used):
+    """What --check prints for a one_story script: a line saying how many events its shots come from and whether they run in
+    order after the opening, and a WARNING for more than one event (shots of two recordings, or of one further apart than
+    STORY_GAP_S) and for each shot that goes back in its recording."""
+    shots = story_shots(run_log, root, payoff_used)
+    if not shots:
+        return ["  One story: no footage after the opening, so nothing to say"]
+    events = []
+    for rec in dict.fromkeys(s["rec"] for s in shots):
+        mine = sorted((s for s in shots if s["rec"] == rec), key=lambda s: s["a"])
+        group = [mine[0]]
+        for s in mine[1:]:
+            if s["a"] - max(x["b"] for x in group) > STORY_GAP_S:
+                events.append((rec, group))
+                group = []
+            group.append(s)
+        events.append((rec, group))
+
+    def said(rec, group):
+        lines = sorted({s["line"] for s in group})
+        return (f"{rec} {clock(min(s['a'] for s in group))}-{clock(max(s['b'] for s in group))} "
+                f"(line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines))})")
+    out, back, last = [], [], {}
+    for s in shots:
+        before = last.get(s["rec"])
+        if before is not None and s["a"] < before["a"] - STORY_BACK_S:
+            back.append(f"  WARNING: one story: line {s['line']} goes back in the recording: {s['name']} {clock(s['at'])} comes "
+                        f"after {clock(before['at'])} (line {before['line']}); after the opening payoff the story runs forward")
+        last[s["rec"]] = s
+    out.append(f"  One story: {len(events)} event{'s' if len(events) != 1 else ''} ("
+               + "; ".join(said(rec, g) for rec, g in events) + "), "
+               + ("in order after the opening" if not back else f"{len(back)} step{'s' if len(back) != 1 else ''} back"))
+    if len(events) > 1:
+        out.append(f"  WARNING: one story: the shots come from {len(events)} events: "
+                   + "; ".join(said(rec, g) for rec, g in events)
+                   + f" (one event is one recording, its shots no more than {STORY_GAP_S:g} s apart); tell one in a Short")
+    return out + back
 
 
 def leading_game_shots(resolved):
@@ -1619,6 +1840,9 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
             if source in files and isinstance(start, (int, float)):
                 log(f"  Footage, estimated: line {v['line']}: {Path(source).name} {clock(start)}-{clock(start + v['seconds'])}"
                     + (" (the loop ending)" if v["loop_tail"] else " (behind a text card)" if v["behind"] else ""))
+    if (((result.get("settings") or {}).get("settings") or {}).get("one_story") or {}).get("value") is True:
+        for line in story_report(run_log, root, bool(payoff.get("used"))):     # Dec 18: one event, in order
+            log(line)
 
     def check(off):
         """gameplay_checks with every estimated shot `off` seconds longer (or shorter)."""

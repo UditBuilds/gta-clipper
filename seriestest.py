@@ -1695,8 +1695,8 @@ def the_opening_report_warns_when_the_opening_is_too_dark():
     value = lambda g: float(re.search(r"Light: ([0-9.]+)", " ".join(light(g))).group(1)) if light(g) else None
     limit = getattr(make_short, "OPENING_DARK", None)
     return (isinstance(limit, (int, float)) and len(light(got[24])) == 1 and len(light(got[160])) == 1
-            and value(got[24]) < limit < value(got[160]) and abs(value(got[24]) - (16 + 24 * 219 / 255)) < 4
-            and abs(value(got[160]) - (16 + 160 * 219 / 255)) < 4 and len(dark(got[24])) == 1 and not dark(got[160])), (
+            and value(got[24]) < limit < value(got[160]) and abs(value(got[24]) - 24) < 4
+            and abs(value(got[160]) - 160) < 4 and len(dark(got[24])) == 1 and not dark(got[160])), (
         light(got[24]), light(got[160]), dark(got[24]), limit)
 
 
@@ -1797,7 +1797,11 @@ def hide_subtitles_is_checked_and_its_seconds_skip_the_subtitle_checks():
         kept = game_check(root, game_script([shot(1), shot(3)], [shot(6), {**{k: v for k, v in heard(8.5).items() if k != "card_aspect"}, "beat": "full", "hide_subtitles": True}],
                                             [shot(13)], [shot(17)]))
     visuals = lambda hide: [{"line": 1, "source": f"{shorttest.GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.6,
-                             "start_s": 0.0, **({"hide_subtitles": True} if hide else {})}]
+                             "start_s": 0.0, **({"hide_subtitles": True} if hide else {})},      # gameplay_run's own shots
+                            {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{shorttest.DEER}", "seconds": 2.0, "start_s": 1.6},
+                            {"line": 7, "source": f"rockstar/{shorttest.GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5},
+                            {"line": 7, "source": f"{shorttest.GAME}@0:10.0, focus 0.5", "source_start_s": 8.5, "seconds": 1.5,
+                             "loop_tail": True, "start_s": 34.5}]
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         swear = lambda: shorttest.GameChecker({10.0: {"subtitles": True}}, {10: "Get the fuck out"})

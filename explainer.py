@@ -226,10 +226,10 @@ MARK_SIZE, MARK_EARLIEST_S = 92, 0.3
 # text card). "count": a text card whose number counts up. The four below have their own settings.
 BEATS = ("full", "lockon", "card", "compare", "snippet", "count", "banner")
 BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds", "follows",
-                      "min_seconds", "audio", "game_music", "caption"},
-             "lockon": {"file", "at", "weight", "box", "label", "zoom_max"},
+                      "min_seconds", "audio", "game_music", "caption", "hide_subtitles"},
+             "lockon": {"file", "at", "weight", "box", "label", "zoom_max", "hide_subtitles"},
              "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound",
-                      "seconds", "follows", "min_seconds", "audio", "game_music", "caption"},
+                      "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles"},
              "compare": {"top", "bottom", "weight"},
              "snippet": {"text", "highlight", "weight", "bg", "label"},
              "count": {"card", "weight", "bg", "label"},
@@ -303,7 +303,7 @@ FOCUS_NAMES = {"left": 1 / 6, "center": 0.5, "centre": 0.5, "right": 5 / 6}
 FOCUS_Y_NAMES = {"top": 1 / 6, "middle": 0.5, "center": 0.5, "centre": 0.5, "bottom": 5 / 6}
 PAN_DIRECTIONS = {"right": (0.0, 1.0), "left": (1.0, 0.0)}   # right: from the left edge to the right edge
 SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_aspect", "label", "marks", "bg", "beat",
-             "sound", "seconds", "follows", "min_seconds", "audio", "game_music", "caption"}
+             "sound", "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles"}
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
                "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner", "game_music",
@@ -872,6 +872,13 @@ def parse_shot_object(raw, root):
             raise ScriptError(f"{name}: min_seconds goes with seconds: how short the shot may get so its line's other "
                               "shots get on screen, above 0 and up to its seconds")
         extra["min_seconds"] = float(low)
+    if "hide_subtitles" in raw:
+        # Dec 18 (Part 2 C): the game's subtitles of this shot are blurred out (HIDE_BAND), for one whose subtitles swear
+        if not isinstance(raw["hide_subtitles"], bool) or Path(name).suffix.lower() not in VIDEO_EXTS:
+            raise ScriptError(f"{name}: hide_subtitles is true (the game's subtitles in this shot are blurred out) or false, "
+                              "and only on a video")
+        if raw["hide_subtitles"]:
+            extra["hide_subtitles"] = True
     if "follows" in raw:
         # A video that runs on from where the shot before it (the same file) stops, and not before its own "at" (Nov 30,
         # D2: make_short.py's closing shot after a payoff, whose start is only known once the voice is timed)
@@ -3419,10 +3426,29 @@ def plan_videos(slots):
             slot["fill"] = fill_mode(visual, slot["start_s"], slot["frames"])
 
 
+# Dec 18 (Part 2 C): "hide_subtitles": the part of the frame GTA 6 writes its subtitles in (shares of the width and the
+# height: centred, up to three quarters wide, the last lines a speaker's name above them; seen Dec 18 from 0.24-0.76 across
+# and 0.75-0.93 down), blurred past reading. The big minimap's right edge (0.234) is inside it only in a 16:9 card.
+HIDE_BAND = ((0.15, 0.85), (0.72, 0.99))
+HIDE_SIGMA = 16                          # px of the source: GTA 6's subtitle letters are about 30 px high at 1080p
+
+
 def source_graph(slot, source="[0:v]"):
     """The start of a filter graph for a shot's video: nothing, and the input itself, for a shot that just plays. For
     a loop ending that bounces: the clip's frames in bounce_order, as runs played forwards or backwards and joined,
-    named [src]. Returns the graph's text and the name to read from."""
+    named [src]. A shot with "hide_subtitles" (Dec 18) then has HIDE_BAND blurred, named [hid]. Returns the graph's
+    text and the name to read from."""
+    graph, name = bounce_graph(slot, source)
+    if not slot.get("visual", {}).get("hide_subtitles"):
+        return graph, name
+    (x0, x1), (y0, y1) = HIDE_BAND
+    return (graph + f"{name}split=2[hkeep][hband];[hband]crop=trunc(iw*{x1 - x0:.3f}/2)*2:trunc(ih*{y1 - y0:.3f}/2)*2:"
+            f"trunc(iw*{x0:.3f}/2)*2:trunc(ih*{y0:.3f}/2)*2,gblur=sigma={HIDE_SIGMA}:steps=3[hblur];"
+            f"[hkeep][hblur]overlay=x='trunc(W*{x0:.3f}/2)*2':y='trunc(H*{y0:.3f}/2)*2'[hid];"), "[hid]"
+
+
+def bounce_graph(slot, source="[0:v]"):
+    """source_graph's part for a loop ending that bounces (until Dec 18 all of it), or nothing and the input itself."""
     order = slot.get("bounce")
     if not order:
         return "", source
@@ -4068,7 +4094,8 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
                             "snippet": ({"card": list(s["visual"]["snippet"]["card"]), "size": s["visual"]["snippet"]["size"],
                                          "lines": len(s["visual"]["snippet"]["lines"])}
                                         if s["visual"]["kind"] == "snippet" else None),
-                            "banner": s["visual"]["banner"]["text"] if s["visual"].get("banner") else None}
+                            "banner": s["visual"]["banner"]["text"] if s["visual"].get("banner") else None,
+                            **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {})}
                            for s in slots],
                "pacing": pacing,
                "end_pill": {"text": pill["text"], "pos": pill["pos"], "y": pill["y"], "from_s": round(pill_frames(total_frames)[0] / FPS, 3),
