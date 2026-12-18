@@ -1349,7 +1349,7 @@ def v4_captions_pause_over_a_game_audio_shot_too():
 
 @check
 def check_runs_on_every_series_of_series_json():
-    """#12: --check on a script of each of the four real series (series.json as it is, in a made-up C:\\AI\\gta with one track in
+    """#12: --check on a script of each of the five real series (story since Dec 18; series.json as it is, in a made-up C:\\AI\\gta with one track in
     music and one in music\\mystery) prints the series and its settings and comes to a verdict, never a crash"""
     got = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -1361,7 +1361,7 @@ def check_runs_on_every_series_of_series_json():
             explainer.ffmpeg(["-f", "lavfi", "-i", "sine=f=200:d=60", root / "music" / folder / "track.wav"])
         for name in names:
             got[name] = game_check(root, game_script([shot(1), shot(3)], *REST, series=name))
-    return (len(got) == 4 and all(g["error"] is None and f"Series: {n}" in g["text"] and ("CHECK OK" in g["last"] or "NOT READY" in g["last"])
+    return (len(got) == 5 and all(g["error"] is None and f"Series: {n}" in g["text"] and ("CHECK OK" in g["last"] or "NOT READY" in g["last"])
                                   for n, g in got.items())), {n: g["error"] or g["last"] for n, g in got.items()}
 
 
