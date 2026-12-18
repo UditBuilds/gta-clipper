@@ -1,0 +1,77 @@
+{
+  "topic": "One story: a car with a security system I stole called the cops, took the wheel, refused me the brakes, and told Lucia off for swearing (the owner's own footage, _20261216152321, 1:06-2:05). Dec 18 build day: facts unconfirmed, one approval needed",
+  "topic_score": {
+    "score": 4,
+    "why": "one strange thing any player can run into, told start to end in the owner's own footage, with the car's own voice"
+  },
+  "title": "This Car Called The COPS On Me In GTA 6",
+  "description": "I stole the wrong car in GTA 6. It called the cops, took the wheel, and wouldn't let me use the brakes. All my own gameplay on PS5. Comment which car I should steal next.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "voice": "am_puck",
+  "speed": 1.0,
+  "music": "auto",
+  "sfx": true,
+  "caption_style": "v4",
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "What happens if you steal the wrong car in GTA 6? This one called the cops on me while I was still inside.",
+      "facts": ["own-security-car-called-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:08.6", "focus": 0.55, "seconds": 1.5},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:10.1", "focus": 0.5, "seconds": 1.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:11.5", "focus": 0.5}
+      ],
+      "green": ["COPS"],
+      "red": []
+    },
+    {
+      "say": "I took it out of a garage, and a few seconds later it said theft detected and took the wheel.",
+      "facts": ["own-security-car-called-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:14.6", "focus": 0.5, "seconds": 1.5},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:23.9", "focus": 0.5, "seconds": 1.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:31.6", "focus": 0.5}
+      ],
+      "green": ["THEFT DETECTED"],
+      "red": []
+    },
+    {
+      "say": "I hit the brakes, and it told me this.",
+      "facts": ["own-security-car-called-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:40.6", "focus": 0.5}
+      ],
+      "green": [],
+      "red": ["BRAKES"]
+    },
+    {
+      "say": "So I jumped out while it was moving. I ran back, Lucia swore, and the car told her off for it.",
+      "facts": ["own-security-car-called-cops"],
+      "beats": [
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:43.0", "card_aspect": "16:9", "seconds": 2.75, "audio": "game", "caption": "Brakes can only be used by this|vehicle's registered driver."},
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:45.75", "card_aspect": "1:1", "focus": 0.5, "seconds": 2.75, "audio": "game", "follows": true, "caption": "You are not a|*registered driver.*"},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:50.2", "focus": 0.42, "seconds": 2.2, "payoff": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:52.4", "focus": 0.4},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:54.35", "focus": 0.5, "seconds": 1.5}
+      ],
+      "green": ["JUMPED OUT"],
+      "red": []
+    },
+    {
+      "say": "Comment which car I should steal next.",
+      "facts": [],
+      "beats": [
+        {"beat": "card", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:59.75", "card_aspect": "1:1", "focus": 0.5, "seconds": 2.7, "audio": "game", "caption": "*Profanity* is prohibited|by A.S.S."},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "2:02.6", "focus": 0.45}
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}
