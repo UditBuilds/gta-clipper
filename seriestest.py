@@ -1957,6 +1957,111 @@ def r6_check_says_listen_when_the_only_game_sound_is_the_payoff_flash():
     return len(listen) == 1, (got["last"], got["text"][-600:])
 
 
+# Gemini's review of PR #71 (Dec 18 c): findings a-f, each a check that failed on the code before its fix.
+
+@check
+def g1_video_size_takes_off_the_containers_frame_cropping():
+    """(a): make_short.video_size reads a picture's size as explainer.parse_file does. A PS5 .webm is stored 1920x1088 and its
+    container crops the bottom 8 rows ("Frame Cropping"); a HUD region's box is scaled to 1920x1080, not 1920x1088. A
+    picture without cropping keeps its size (the made-up 1280x720 recording)"""
+    ps5 = {"streams": [{"codec_type": "video", "width": 1920, "height": 1088, "side_data_list": [
+        {"side_data_type": "Frame Cropping", "crop_top": 0, "crop_bottom": 8, "crop_left": 0, "crop_right": 0}]}]}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        explainer.probe.cache_clear()
+        plain = make_short.video_size(root / FILE)
+        old = explainer.probe
+        explainer.probe = lambda path: ps5
+        try:
+            cropped = make_short.video_size(root / FILE)
+        finally:
+            explainer.probe = old
+    return cropped == (1920, 1080) and plain == (1280, 720), (cropped, plain)
+
+
+def lock_of(root, **beat):
+    """explainer.py's reading of a lock-on at 5 s of the made-up recording (1280x720), ending line 2 of four."""
+    lock = {"beat": "lockon", "file": FILE, "at": "5", **beat}
+    return loaded(game_script([shot(1), shot(3)], [shot(2), lock], [shot(9)], [shot(13)]), root)["lines"][1]["visuals"][-1]
+
+
+@check
+def g2_a_lock_on_zooms_no_further_than_its_zoom_max_under_1_6():
+    """(b): a plain lock-on (zoom_max 1.1-1.6) zooms no further than its zoom_max: a small region in the middle zooms to 1.6x
+    without one, and to 1.3x at most with "zoom_max": 1.3"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        free = lock_of(root, box=[620, 330, 40, 40])["lock"]
+        held = lock_of(root, box=[620, 330, 40, 40], zoom_max=1.3)["lock"]
+    return (abs(free["zoom"] - explainer.LOCK_ZOOM_MAX) < 1e-9 and explainer.LOCK_ZOOM_MIN <= held["zoom"] <= 1.3 + 1e-9
+            and held.get("deep") is False), (free["zoom"], held["zoom"], held.get("deep"))
+
+
+@check
+def g3_a_lock_ons_slow_creep_stops_where_the_fit_check_stopped_looking():
+    """(c): after the lock-on lands, its slow creep goes on for 4 s at most, the creep place_lock and place_deep_lock fit into
+    the safe area; a 10 s lock-on ends no deeper than that, in lock_zoom and in the ffmpeg sum lock_motion gives, and a 2 s
+    one is as before"""
+    lock = {"zoom": 1.5, "anchor": (540.0, 960.0)}
+    cap = lock["zoom"] + 4 * explainer.LOCK_CREEP_PER_S
+    expr = lambda frames: explainer.lock_motion({"lock": lock}, frames)["expr"][0]
+    sums = {"pow": pow, "clip": lambda v, a, b: min(max(v, a), b), "max": max, "min": min}
+    run = lambda frames, n: eval(expr(frames), {"__builtins__": {}}, {**sums, "on": n})
+    long_n, short_n = 10 * explainer.FPS, 2 * explainer.FPS
+    lands, ends = explainer.lock_frames(short_n)
+    before = 1 + (lock["zoom"] - 1) + explainer.LOCK_CREEP_PER_S / explainer.FPS * (short_n - 1 - ends)
+    long_end, short_end = explainer.lock_zoom(lock, long_n - 1, long_n), explainer.lock_zoom(lock, short_n - 1, short_n)
+    return (long_end <= cap + 1e-9 and abs(long_end - cap) < 1e-6 and abs(run(long_n, long_n - 1) - long_end) < 1e-4
+            and abs(short_end - before) < 1e-9 and abs(run(short_n, short_n - 1) - short_end) < 1e-4), (
+        long_end, cap, run(long_n, long_n - 1), short_end, before)
+
+
+@check
+def g4_a_lock_on_payoff_flashes_where_its_box_is():
+    """(d): a lock-on marked as the payoff, with no payoff_focus, flashes at 0:00 framed on its box (the box's middle across the
+    picture), not on the middle of the frame; a payoff_focus still wins"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        lock = lambda **more: {"beat": "lockon", "file": FILE, "at": "13", "box": [1000, 300, 60, 60], "payoff": True, **more}
+        flash = lambda beat: make_short.check_script(game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [beat, shot(17)]),
+                                                     facts_file.load_facts(), {}, root=root)["resolved"]["lines"][0]["beats"][0]
+        boxed, chosen = flash(lock()), flash(lock(payoff_focus=0.3))
+    return (abs((boxed.get("focus") or 0) - 1030 / 1280) < 0.002 and chosen.get("focus") == 0.3), (boxed, chosen)
+
+
+@check
+def g5_a_hud_that_is_not_a_name_is_a_problem_not_a_crash():
+    """(e): "hud" on a lock-on that isn't text (a list, an object, a number) is reported as a problem, naming the parts there
+    are; resolve_regions doesn't raise"""
+    got = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        for name, hud in (("list", ["stars"]), ("object", {"stars": 1}), ("number", 5)):
+            beat = {"beat": "lockon", "file": FILE, "at": "5", "hud": hud}
+            try:
+                got[name] = make_short.resolve_regions(game_script([shot(1), shot(3)], [shot(2), beat], [shot(9)]), root)[1]
+            except Exception as e:  # noqa: BLE001 (the finding: it raised)
+                got[name] = f"raised {type(e).__name__}: {e}"
+    return all(isinstance(p, list) and len(p) == 1 and "hud" in p[0] and "stars" in p[0] for p in got.values()), got
+
+
+@check
+def g6_with_no_index_the_layout_comes_from_the_recordings_date():
+    """(f): a cut whose _sources.json names a recording of Dec 4 (the small minimap) that has no index is read as gta6, though
+    its own file name says Dec 5; a recording of Dec 5 in input with no index is gta6_bigmap"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        cuts = root / "shorts" / "cuts"
+        cuts.mkdir(parents=True)
+        clip = "Grand Theft Auto VI_20261205010000.mp4"
+        (cuts / clip).write_bytes(b"")
+        (cuts / make_short.CUT_SOURCES).write_text(json.dumps(
+            {clip: {"recording": "Grand Theft Auto VI_20261204230000.webm", "from_s": 10}}), encoding="utf-8")
+        cut = make_short.layout_of(f"shorts/cuts/{clip}", root)
+        late = make_short.layout_of("input/Grand Theft Auto VI_20261205020000.webm", root)
+    return cut == "gta6" and late == "gta6_bigmap", (cut, late)
+
+
 def main():
     heavy.main_guard("seriestest.py")     # one heavy job at a time: it makes tiny videos with ffmpeg
     sys.exit(0 if testkit.run(CHECKS) else 1)
