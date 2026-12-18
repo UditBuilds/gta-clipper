@@ -20,7 +20,7 @@
   "loop_ending": false,
   "lines": [
     {
-      "say": "If you want a free car from a GTA 6 dealership, you can drive it straight out through the glass.",
+      "say": "If you steal a car from a GTA 6 showroom, don't look for the door.",
       "facts": [
         "own-showroom-cypher-through-glass"
       ],
@@ -28,85 +28,12 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:48.4",
-          "focus": 0.5,
-          "seconds": 1.4
-        },
-        {
-          "beat": "full",
-          "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:52.0",
+          "at": "0:47.8",
           "focus": 0.5
-        },
-        {
-          "beat": "full",
-          "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:54.2",
-          "focus": 0.5,
-          "seconds": 1.8,
-          "audio": "game"
         }
       ],
       "green": [
-        "THROUGH THE GLASS"
-      ],
-      "red": []
-    },
-    {
-      "say": "I walked into the showroom and picked the Ubermacht Cypher.",
-      "facts": [
-        "own-showroom-cypher-through-glass"
-      ],
-      "beats": [
-        {
-          "beat": "full",
-          "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:22.6",
-          "focus": 0.84,
-          "seconds": 1.6
-        },
-        {
-          "beat": "full",
-          "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:24.6",
-          "focus": 0.73
-        }
-      ],
-      "green": [
-        "UBERMACHT CYPHER"
-      ],
-      "red": []
-    },
-    {
-      "say": "I cloned the key at the window, and got in.",
-      "facts": [
-        "own-showroom-cypher-through-glass"
-      ],
-      "beats": [
-        {
-          "beat": "full",
-          "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:38.3",
-          "focus": 0.45,
-          "seconds": 1.0
-        },
-        {
-          "beat": "full",
-          "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:41.6",
-          "focus": 0.45
-        },
-        {
-          "beat": "full",
-          "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:44.5",
-          "focus": 0.47,
-          "seconds": 1.8,
-          "audio": "game"
-        }
-      ],
-      "green": [
-        "CLONED THE KEY"
+        "THE DOOR"
       ],
       "red": []
     },
@@ -119,15 +46,6 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:46.3",
-          "focus": 0.47,
-          "seconds": 2.0,
-          "audio": "game",
-          "payoff": true
-        },
-        {
-          "beat": "full",
-          "file": "input/Grand Theft Auto VI_20261217173419.webm",
           "at": "0:50.7",
           "focus": 0.5,
           "seconds": 0.8
@@ -135,19 +53,93 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:56.2",
+          "at": "0:51.6",
           "focus": 0.5,
-          "seconds": 1.7
+          "seconds": 1.6
         },
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261217173419.webm",
-          "at": "0:57.9",
+          "at": "0:53.4",
           "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:57.8",
+          "focus": 0.5,
+          "seconds": 1.8,
+          "audio": "game"
         }
       ],
       "green": [
         "POLICE"
+      ],
+      "red": []
+    },
+    {
+      "say": "Here's how. I walked in, picked the Ubermacht Cypher, cloned the key at the window, and got in.",
+      "facts": [
+        "own-showroom-cypher-through-glass"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:21.0",
+          "focus": 0.45,
+          "seconds": 1.5
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:24.6",
+          "focus": 0.73,
+          "seconds": 1.4
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:38.3",
+          "focus": 0.45,
+          "seconds": 1.0
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:41.6",
+          "focus": 0.45
+        }
+      ],
+      "green": [
+        "UBERMACHT CYPHER"
+      ],
+      "red": []
+    },
+    {
+      "say": "Then I drove straight out.",
+      "facts": [
+        "own-showroom-cypher-through-glass"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:44.4",
+          "focus": 0.47
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261217173419.webm",
+          "at": "0:45.8",
+          "focus": 0.47,
+          "seconds": 2.0,
+          "audio": "game",
+          "payoff": true
+        }
+      ],
+      "green": [
+        "STRAIGHT OUT"
       ],
       "red": []
     },

@@ -1,5 +1,5 @@
 {
-  "topic": "One story: I walked into a police sobriety test in GTA 6; the cop told me to back up and keep moving, it turned into a fight, and the man they were testing drove off in their police car (the owner's saved clip _20261215155726, 1:48-2:30). Dec 18 build day: the owner's four lines and three of Claude's from the subtitles (49 words were under the 55 a Short needs); the first use of hide_subtitles; facts unconfirmed",
+  "topic": "One story: I walked into a police sobriety test in GTA 6; the cop told me to back up and keep moving, it turned into a fight, and the man they were testing drove off in their police car (the owner's saved clip _20261215155726, 1:48-2:30). Dec 18 build day: the owner's four lines and two of Claude's from the subtitles (49 words were under the 55 a Short needs; the owner took out \"Lucia said, now it's a party.\" on Dec 18, 20:00); the first use of hide_subtitles; facts unconfirmed",
   "topic_score": {
     "score": 4,
     "why": "one strange thing any player can walk into, told start to end in the owner's own footage"
@@ -84,22 +84,6 @@
       "green": [
         "SCIENTIFIC TEST"
       ],
-      "red": []
-    },
-    {
-      "say": "Lucia said, now it's a party.",
-      "facts": [
-        "own-sobriety-test-cop-car-stolen"
-      ],
-      "beats": [
-        {
-          "beat": "full",
-          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
-          "at": "2:13.4",
-          "focus": 0.58
-        }
-      ],
-      "green": [],
       "red": []
     },
     {

@@ -51,7 +51,7 @@
       "red": ["BRAKES"]
     },
     {
-      "say": "So I jumped out while it was moving. I ran back, Lucia swore, and the car told her off for it.",
+      "say": "So I jumped out while it was moving. I ran back, swore... and the car had one more thing to say.",
       "facts": ["own-security-car-called-cops"],
       "beats": [
         {"beat": "card", "file": "input/Grand Theft Auto VI_20261216152321.webm", "at": "1:43.0", "card_aspect": "16:9", "seconds": 2.75, "audio": "game", "caption": "Brakes can only be used by this|vehicle's registered driver."},
