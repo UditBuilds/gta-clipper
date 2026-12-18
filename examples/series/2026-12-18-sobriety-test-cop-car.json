@@ -71,7 +71,14 @@
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261215155726.webm",
           "at": "2:03.6",
-          "focus": 0.45
+          "focus": 0.45,
+          "seconds": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "2:05.3",
+          "focus": 0.5
         }
       ],
       "green": [
