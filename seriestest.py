@@ -11,6 +11,7 @@ import copy
 import functools
 import json
 import math
+import re
 import subprocess
 import sys
 import tempfile
@@ -165,15 +166,15 @@ def game_check(root, script, **more):
 
 @check
 def every_series_of_the_repo_is_usable():
-    """series.json has tests, mystery, cars and npc; each gives every setting, with a value that is allowed, a banner
+    """series.json has tests, mystery, cars, npc and story (Dec 18); each gives every setting, with a value that is allowed, a banner
     explainer.py takes and words the facts check has no number to refuse in; series.py's own limits are explainer.py's and
     make_short.py's (it can't import them: it is standard library only)"""
     names = list(json.loads(series.SERIES_FILE.read_text(encoding="utf-8")))
     entries = {n: series.load_series(n) for n in names}
     banners = {n: explainer.parse_top_banner(e["top_banner"])[1] for n, e in entries.items()}
-    numbers = {n: facts_file.numbers_in(e["top_banner"]["text"]) + facts_file.numbers_in(e["closing_line"])
-               for n, e in entries.items()}
-    return (names == ["tests", "mystery", "cars", "npc"] and not any(banners.values()) and not any(numbers.values())
+    numbers = {n: facts_file.numbers_in((e["top_banner"] or {}).get("text") or "") + facts_file.numbers_in(e["closing_line"] or "")
+               for n, e in entries.items()}                 # story (Dec 18) has no banner and no closing line
+    return (names == ["tests", "mystery", "cars", "npc", "story"] and not any(banners.values()) and not any(numbers.values())
             and all(set(e) == set(series.DEFAULTS) | {"about"} for e in entries.values())
             and series.LENGTH_S == (explainer.MIN_TOTAL_S, explainer.MAX_TOTAL_S)
             and series.FLASH_S == make_short.PAYOFF_FLASH_RANGE and series.CAPTION_STYLES == explainer.CAPTION_STYLES
@@ -196,7 +197,7 @@ def a_script_with_nothing_new_is_left_alone():
 
 @check
 def check_prints_every_setting_and_where_it_came_from():
-    """a script of a made-up series that gives its own music_volume and length_s: --check prints all ten settings, each with
+    """a script of a made-up series that gives its own music_volume and length_s: --check prints all eleven settings, each with
     its value and script, series or default; the made-up script that asked for nothing new gets none of it"""
     script = plain(series="mine", music_volume=1.3, length_s=[18, 40])
     with series_file(mine=SERIES), tempfile.TemporaryDirectory() as tmp:
@@ -206,7 +207,8 @@ def check_prints_every_setting_and_where_it_came_from():
             "length_s": ("[18, 40]", "script"), "payoff_flash_s": ("1.5", "series"),
             "closing_line": ('"Comment what I should test next."', "series"), "caption_style": ('"v4"', "series"),
             "game_music": ('"cut"', "series"), "game_shot_volume": ("1.0", "default"),
-            "line_payoff_full": ("false", "default")}           # Dec 17 b: the tenth setting
+            "line_payoff_full": ("false", "default"),           # Dec 17 b: the tenth setting
+            "one_story": ("false", "default")}                  # Dec 18: the eleventh
     found = {k: [x for x in lines if x.startswith(k + " ")] for k in want}
     return (got["ready"] is True and "Series: mine (a made-up one)" in lines
             and set(want) == set(series.DEFAULTS)
@@ -1569,6 +1571,245 @@ def an_approval_lets_the_banks_cutscene_through_as_it_lets_the_safety_questions(
     return (blocked(got["none"]) and got["approved"]["ready"] is True and "the bank never shows" in got["approved"]["text"]
             and "FLAG: APPROVED" in got["approved"]["text"] and got["phone"]["ready"] is True
             and all(blocked(got[k]) for k in ("part", "body", "menu", "both"))), {k: g["last"] for k, g in got.items()}
+
+
+# --- Dec 18 (build day, Part 2): one story (A), the opening's card and light (B), hiding the game's subtitles (C) ---
+
+REC2 = "Grand Theft Auto VI_20261211170000"
+FILE2 = f"input/{REC2}.webm"
+
+
+def second_recording(root):
+    """Another of the owner's recordings in the made-up world: the same picture under another name, with its own index."""
+    (root / FILE2).write_bytes((root / FILE).read_bytes())
+    lib = root / "library" / REC2
+    lib.mkdir(parents=True, exist_ok=True)
+    (lib / "index.json").write_text(json.dumps({
+        "video": {"stem": REC2, "path": str(root / FILE2), "duration_s": 30.0}, "profile": {"name": "gta6_bigmap", "game": "GTA 6"},
+        "every": 6.0, "sheets": [], "segments": [{"activity": "on_foot", "start_s": 0.0, "end_s": 30.0, "never_use": False}]}),
+        encoding="utf-8")
+
+
+def story_lines(text):
+    return [x.strip() for x in text.splitlines() if "one story" in x.lower()]
+
+
+@check
+def the_story_series_tells_one_event_in_order():
+    """series.json has a "story" series: Part 1's look (no top banner, v4 captions, music auto at the normal volume), each line's
+    payoff full screen, and one_story on; every other series has one_story off, and a script may set it itself"""
+    entries = {n: series.load_series(n) for n in json.loads(series.SERIES_FILE.read_text(encoding="utf-8"))}
+    story = entries.get("story") or {}
+    own, report = series.apply(plain(one_story=True))
+    return (story.get("top_banner", "x") is None and story.get("caption_style") == "v4" and story.get("music") == "auto"
+            and story.get("music_volume") == 1.0 and story.get("line_payoff_full") is True and story.get("one_story") is True
+            and all(e.get("one_story") is False for n, e in entries.items() if n != "story")
+            and series.DEFAULTS.get("one_story") is False and report is not None
+            and report["settings"]["one_story"] == {"value": True, "from": "script"}), (story, sorted(entries))
+
+
+@check
+def one_story_warns_when_the_shots_come_from_more_than_one_event():
+    """--check with one_story: shots of two recordings are two events, and so are two stretches of one recording further apart
+    than STORY_GAP_S; each is a WARNING that names the events and their lines (never a NOT READY). Shots of one stretch say
+    "1 event", and a script without one_story prints no story lines at all"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        second_recording(root)
+        two = game_check(root, game_script([shot(1), shot(3)], [shot(6), shot(9)], [shot(13)],
+                                           [{"beat": "full", "file": FILE2, "at": "15"}], one_story=True))
+        one = game_check(root, game_script([shot(1), shot(3)], [shot(6), shot(9)], [shot(13)], [shot(17)], one_story=True))
+        off = game_check(root, game_script([shot(1), shot(3)], [shot(6), shot(9)], [shot(13)],
+                                           [{"beat": "full", "file": FILE2, "at": "15"}]))
+        gap_was = getattr(make_short, "STORY_GAP_S", None)
+        make_short.STORY_GAP_S = 4.0
+        try:
+            apart = game_check(root, game_script([shot(1), shot(2)], [shot(3)], [shot(20)], [shot(22)], one_story=True))
+        finally:
+            make_short.STORY_GAP_S = gap_was
+    warned = lambda g: [x for x in story_lines(g["text"]) if x.startswith("WARNING")]
+    return (len(warned(two)) == 1 and "2 events" in warned(two)[0] and REC2 in warned(two)[0] and "line 4" in warned(two)[0]
+            and two["ready"] is True and not warned(one) and any("1 event" in x for x in story_lines(one["text"]))
+            and not story_lines(off["text"]) and len(warned(apart)) == 1 and "2 events" in warned(apart)[0]
+            and isinstance(gap_was, (int, float)) and gap_was >= 60), (story_lines(two["text"]), story_lines(one["text"]),
+                                                                          story_lines(apart["text"]), gap_was)
+
+
+@check
+def one_story_warns_when_the_story_goes_back_after_the_opening():
+    """--check with one_story: after the opening payoff each shot starts no earlier in the recording than the one before it;
+    a line that goes back is a WARNING naming the line and both seconds. The payoff flash at 0:00 (from later in the
+    recording) and the payoff in its own place don't count as going back"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        back = game_check(root, game_script([shot(1), shot(3)], [shot(6), shot(9)], [shot(2)], [shot(13)], one_story=True))
+        flash = game_check(root, game_script([shot(1), shot(3)], [shot(6), shot(9)], [shot(13, payoff=True)], [shot(17)],
+                                             one_story=True))
+    warned = lambda g: [x for x in story_lines(g["text"]) if x.startswith("WARNING")]
+    return (len(warned(back)) == 1 and "line 3" in warned(back)[0] and "goes back" in warned(back)[0]
+            and "0:02" in warned(back)[0] and back["ready"] is True and not warned(flash)
+            and any("in order" in x for x in story_lines(flash["text"]))), (story_lines(back["text"]), story_lines(flash["text"]))
+
+
+def card_shot(at, **more):
+    return {"beat": "card", "card_aspect": "16:9", "file": FILE, "at": str(at), **more}
+
+
+@check
+def the_opening_report_warns_when_the_first_shot_is_a_card():
+    """--check --opening: a card at 0:00 (line 1's first shot, or a payoff flash shown as its card) is a WARNING, as
+    line_payoff_full refuses a card at a line's end; a full-screen first shot is not"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        first = game_check(root, game_script([card_shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13)]), opening=True)
+        flash = game_check(root, game_script([shot(1), shot(3)], [shot(6)], [card_shot(13, payoff=True)], [shot(17)]),
+                           opening=True)
+        full = game_check(root, game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13)]), opening=True)
+    card = lambda g: [x.strip() for x in g["text"].splitlines() if "WARNING" in x and "card" in x and "first shot" in x]
+    return (len(card(first)) == 1 and len(card(flash)) == 1 and not card(full)
+            and all(g["ready"] is True for g in (first, flash, full))), (card(first), card(flash), card(full))
+
+
+def flat_recording(tmp, gray):
+    """30 s of one gray (0-255) at 1280x720 with a tone: a stand-in for a dark or a bright recording."""
+    path = Path(tmp) / f"flat{gray}.mkv"
+    explainer.ffmpeg(["-f", "lavfi", "-i", f"color=c=0x{gray:02x}{gray:02x}{gray:02x}:s=1280x720:r=30:d=30", "-f", "lavfi", "-i",
+                      "sine=f=500:r=48000:d=30", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p",
+                      "-c:a", "pcm_s16le", "-t", "30", path])
+    return path
+
+
+@check
+def the_opening_report_warns_when_the_opening_is_too_dark():
+    """--check --opening: the light of the opening (the recording's gray level, 0-255, under each shot's crop, 0-1.5 s) is
+    printed; under OPENING_DARK, the darkest opening the owner posted, it is a WARNING. A dark recording warns, a bright one
+    doesn't, and each number is that recording's own gray level"""
+    got = {}
+    for gray in (24, 160):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = game_world(tmp)
+            (root / FILE).write_bytes(flat_recording(tmp, gray).read_bytes())
+            got[gray] = game_check(root, game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13)]), opening=True)
+    light = lambda g: [x.strip() for x in g["text"].splitlines() if x.strip().startswith("Light:")]
+    dark = lambda g: [x.strip() for x in g["text"].splitlines() if "WARNING" in x and "darker" in x]
+    value = lambda g: float(re.search(r"Light: ([0-9.]+)", " ".join(light(g))).group(1)) if light(g) else None
+    limit = getattr(make_short, "OPENING_DARK", None)
+    return (isinstance(limit, (int, float)) and len(light(got[24])) == 1 and len(light(got[160])) == 1
+            and value(got[24]) < limit < value(got[160]) and abs(value(got[24]) - (16 + 24 * 219 / 255)) < 4
+            and abs(value(got[160]) - (16 + 160 * 219 / 255)) < 4 and len(dark(got[24])) == 1 and not dark(got[160])), (
+        light(got[24]), light(got[160]), dark(got[24]), limit)
+
+
+@check
+@testkit.needs("gta")
+def the_dark_limit_is_the_darkest_opening_the_owner_posted():
+    """OPENING_DARK is not a guess: make_short.posted_opening_lights measures every Short _used_footage.json says the owner
+    posted whose log.json names its opening footage, the same way --check measures an opening, and the limit is the darkest of
+    them (it only reads)"""
+    lights = make_short.posted_opening_lights()
+    values = [v for _, v in lights if v is not None]
+    return (len(values) >= 8 and abs(min(values) - make_short.OPENING_DARK) < 0.05), (sorted(lights, key=lambda x: x[1] or 0)[:4],
+                                                                                    getattr(make_short, "OPENING_DARK", None))
+
+
+def hidden_frames(tmp, hide):
+    """The recording's own frames at 8.5-10.5 s through explainer's source graph of a shot with or without hide_subtitles."""
+    visual = {"kind": "video", "path": str(recording()), "size": (1280, 720), **({"hide_subtitles": True} if hide else {})}
+    before, name = explainer.source_graph({"visual": visual})
+    out = Path(tmp) / f"hidden{int(hide)}.mkv"
+    explainer.ffmpeg(["-ss", "8.5", "-i", str(recording()), "-t", "2", "-an", "-filter_complex", f"{before}{name}null",
+                      "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", out])
+    return out
+
+
+def frame_rows(path, at=1.0):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(at), "-i", str(path), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt",
+                          "gray", "-"], capture_output=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(720, 1280).astype(int)
+
+
+@check
+def hide_subtitles_blurs_the_games_subtitles_and_nothing_else():
+    """a shot with "hide_subtitles": true: its source frames have the subtitle band blurred, so subtitle_crop finds no line
+    where it finds the made-up recording's subtitle without it; above the band the picture is the same"""
+    with tempfile.TemporaryDirectory() as tmp:
+        plain_file, hidden_file = hidden_frames(tmp, False), hidden_frames(tmp, True)
+        seen, gone = subtitle_crop.text_box(plain_file, 0, 2), subtitle_crop.text_box(hidden_file, 0, 2)
+        a, b = frame_rows(plain_file), frame_rows(hidden_file)
+    top = round(720 * explainer.HIDE_BAND[1][0]) - 4
+    return (seen is not None and gone is None and float(np.abs(a[:top] - b[:top]).mean()) < 0.5
+            and float(np.abs(a[top + 8:] - b[top + 8:]).mean()) > 1.0), (seen, gone)
+
+
+OLD_SOURCE_GRAPH = """def source_graph(slot, source="[0:v]"):
+    order = slot.get("bounce")
+    if not order:
+        return "", source
+    runs = [[order[0]]]
+    for frame in order[1:]:
+        run = runs[-1]
+        if abs(frame - run[-1]) == 1 and (len(run) == 1 or frame - run[-1] == run[-1] - run[-2]):
+            run.append(frame)
+        else:
+            runs.append([frame])
+    graph = f"{source}fps={FPS},format=yuv420p,split={len(runs)}" + "".join(f"[s{i}]" for i in range(len(runs))) + ";"
+    for i, run in enumerate(runs):
+        back = ",reverse" if run[0] > run[-1] else ""
+        graph += f"[s{i}]trim=start_frame={min(run)}:end_frame={max(run) + 1}{back},setpts=N/{FPS}/TB[r{i}];"
+    if len(runs) == 1:
+        return graph + "[r0]null[src];", "[src]"
+    return graph + "".join(f"[r{i}]" for i in range(len(runs))) + f"concat=n={len(runs)}:v=1:a=0[src];", "[src]"
+"""
+
+
+@check
+def a_shot_without_hide_subtitles_renders_as_before():
+    """old scripts render the same: for a shot that doesn't ask, source_graph (where every video shot's filters start) gives
+    what it gave before Dec 18, for a plain shot and for loop endings that bounce, and explainer.py's reading of the shot
+    has no hide_subtitles in it"""
+    old = {"FPS": explainer.FPS}
+    exec(OLD_SOURCE_GRAPH, old)
+    slots = [{"visual": {"kind": "video"}}, {"visual": {"kind": "video"}, "bounce": [3, 4, 5, 4, 3]},
+             {"visual": {"kind": "video"}, "bounce": [7]}, {"visual": {"kind": "video"}, "bounce": [1, 2, 3, 9, 8, 7]}]
+    same = all(explainer.source_graph(s, src) == old["source_graph"](s, src) for s in slots for src in ("[0:v]", "[1:v]"))
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        read = loaded(game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13)]), root)
+    keys = {k for line in read["lines"] for v in line["visuals"] for k in v}
+    return same and "hide_subtitles" not in keys, sorted(keys)
+
+
+@check
+def hide_subtitles_is_checked_and_its_seconds_skip_the_subtitle_checks():
+    """hide_subtitles is true or false, on a video: anything else is a script error. A full-screen game-audio shot over the
+    made-up subtitle is stopped for cutting it, and not when it hides it. The safety's subtitle reading skips a hidden shot's
+    seconds, in the first 7 s and later, while blood there still stops the Short"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        bad = {}
+        for value in ("yes", 1):
+            try:
+                loaded(game_script([shot(1), shot(3)], [shot(6, hide_subtitles=value)], [shot(9)], [shot(13)]), root)
+                bad[value] = None
+            except (explainer.ScriptError, make_short.ShortError) as e:
+                bad[value] = str(e)
+        cut = game_check(root, game_script([shot(1), shot(3)], [shot(6), {**{k: v for k, v in heard(8.5).items() if k != "card_aspect"}, "beat": "full"}], [shot(13)], [shot(17)]))
+        kept = game_check(root, game_script([shot(1), shot(3)], [shot(6), {**{k: v for k, v in heard(8.5).items() if k != "card_aspect"}, "beat": "full", "hide_subtitles": True}],
+                                            [shot(13)], [shot(17)]))
+    visuals = lambda hide: [{"line": 1, "source": f"{shorttest.GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.6,
+                             "start_s": 0.0, **({"hide_subtitles": True} if hide else {})}]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        swear = lambda: shorttest.GameChecker({10.0: {"subtitles": True}}, {10: "Get the fuck out"})
+        shown = shorttest.gameplay_run(t / "shown", checker=swear(), visuals=visuals(False))
+        hidden = shorttest.gameplay_run(t / "hidden", checker=swear(), visuals=visuals(True))
+        gore = shorttest.gameplay_run(t / "gore", checker=shorttest.GameChecker({10.5: {"blood_or_gore": True}}),
+                                      visuals=visuals(True))
+    return (all(bad.values()) and "hide_subtitles" in " ".join(bad.values()) and cut["ready"] is False
+            and "subtitles" in cut["last"] and kept["ready"] is True and shown["ready"] is False and "first 7 s" in shown["why"]
+            and hidden["ready"] is True and "PROFANITY" not in hidden["why"] and gore["ready"] is False
+            and "first 7 s" in gore["why"]), (bad, cut["last"], kept["last"], shown["why"], hidden["why"], gore["why"])
+
 
 
 def main():
