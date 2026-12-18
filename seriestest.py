@@ -1834,14 +1834,17 @@ def hide_subtitles_is_checked_and_its_seconds_skip_the_subtitle_checks():
 
 @check
 def r1_a_game_audio_shot_the_loop_ending_moves_earlier_is_a_fault():
-    """#1: with the loop ending on, a 1.0 s game-audio shot at the end of the last line is moved earlier by plan_slots (onto the
-    voice's words), keeping its length; game_shot_faults must say so, as it says when the shot is cut short"""
+    """#1: with the loop ending on, a 1.0 s game-audio shot that opens a short last line ("Comment below.") is moved earlier by
+    plan_slots, onto the line before's words, keeping its length; game_shot_faults must say so, as it says when the shot is cut
+    short. (A last game-audio shot at the very end is refused already, by explainer.load_script.)"""
+    def script(loop):
+        s = game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(11)], [heard(16, 1.0), shot(13)], loop_ending=loop)
+        s["lines"][-1]["say"] = "Comment below."
+        return s
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
-        script = loaded(game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13), heard(16, 1.0)], loop_ending=True), root)
-        slots, audio, rate, words = timeline(script)
-        plain = loaded(game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13), heard(16, 1.0)]), root)
-        kept = timeline(plain)[0]
+        slots, audio, rate, words = timeline(loaded(script(True), root))
+        kept = timeline(loaded(script(False), root))[0]
     game = [s for s in slots if explainer.is_game_audio(s["visual"]) and not s.get("loop_tail")]
     said = [w for w in words for s in game if w["start"] < s["end"] / 30 and s["start"] / 30 < w["end"]]
     faults = explainer.game_shot_faults(slots)
