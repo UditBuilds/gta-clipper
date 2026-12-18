@@ -1816,6 +1816,130 @@ def hide_subtitles_is_checked_and_its_seconds_skip_the_subtitle_checks():
 
 
 
+# --- Dec 18 (Part 3): Gemini's review of PR #69, findings 1-6 (docs/build-day-2026-12-18.md) ---
+
+@check
+def r1_a_game_audio_shot_the_loop_ending_moves_earlier_is_a_fault():
+    """#1: with the loop ending on, a 1.0 s game-audio shot at the end of the last line is moved earlier by plan_slots (onto the
+    voice's words), keeping its length; game_shot_faults must say so, as it says when the shot is cut short"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        script = loaded(game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13), heard(16, 1.0)], loop_ending=True), root)
+        slots, audio, rate, words = timeline(script)
+        plain = loaded(game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13), heard(16, 1.0)]), root)
+        kept = timeline(plain)[0]
+    game = [s for s in slots if explainer.is_game_audio(s["visual"]) and not s.get("loop_tail")]
+    said = [w for w in words for s in game if w["start"] < s["end"] / 30 and s["start"] / 30 < w["end"]]
+    faults = explainer.game_shot_faults(slots)
+    return (len(game) == 1 and said and len(faults) == 1 and "loop ending" in faults[0] and "earlier" in faults[0]
+            and explainer.game_shot_faults(kept) == []), (faults, [(s["start"], s["end"]) for s in game], len(said))
+
+
+@check
+def r2_a_map_line_from_other_seconds_never_lets_a_map_through():
+    """#2: map_lines reads only a..b: when the index has sheets there and none of them reads as a map, the segment's own lines
+    are not used instead; with no sheet there, only the segment's lines inside a..b are. So a map approval doesn't let through
+    seconds the index calls something else because the map is said elsewhere in the segment"""
+    seg = {"activity": "menu_map", "start_s": 0.0, "end_s": 12.0, "never_use": True,
+           "notable": [{"t": 7.0, "text": "Player views the map with a destination marker."}]}
+    walking = {"every": 6.0, "segments": [seg], "sheets": [{"t": 0.0, "activity": "on_foot", "notable": "Player walks to a car."},
+                                                          {"t": 6.0, "activity": "menu_map", "notable": "Player views the map with a destination marker."}]}
+    bare = {"every": 6.0, "segments": [seg], "sheets": []}
+    early, late = make_short.map_lines(walking, seg, 0.0, 5.0), make_short.map_lines(walking, seg, 6.5, 11.0)
+    none, inside = make_short.map_lines(bare, seg, 0.0, 5.0), make_short.map_lines(bare, seg, 6.0, 11.0)
+    view = make_short.approved_index(walking, [(0.0, 12.0)], [(0.0, 12.0)])
+    usable = [(s["start_s"], s["end_s"]) for s in view["segments"] if not s.get("never_use")]
+    return (not any(map(make_short.reads_as_map, early)) and all(map(make_short.reads_as_map, late)) and late
+            and none == [] and inside == ["Player views the map with a destination marker."]
+            and usable == [(6.0, 12.0)]), (early, late, none, inside, usable)
+
+
+def two_line_recording(tmp):
+    """10 s at 1280x720: a wide subtitle line at 0.80 of the height and a shorter second line at 0.90, as GTA 6 writes two."""
+    font = str(explainer.CHUNKY_FILE).replace("\\", "/").replace(":", "\\:")
+    text = lambda words, y: (f"drawtext=fontfile='{font}':text='{words}':fontcolor=0xE6E6E6:borderw=2:bordercolor=black:"
+                             f"fontsize=28:x=(w-text_w)/2:y=h*{y}")
+    path = Path(tmp) / "two.mkv"
+    explainer.ffmpeg(["-f", "lavfi", "-i", "gradients=s=1280x720:r=30:d=10:c0=0x203040:c1=0x406050:speed=0.02", "-vf",
+                      text("Security System - Brakes can only be used by the registered driver", 0.80) + ","
+                      + text("You are not a registered driver", 0.90), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
+                      "-t", "10", path])
+    return path
+
+
+@check
+def r3_the_subtitle_look_needs_its_whole_shot_and_every_line():
+    """#3: subtitle_crop reads as many looks as the shot is long (one short at most): a shot past the file's end is a
+    SubtitleError, not 2 frames read as fine; and every line of the subtitle is judged, so a crop that keeps the widest line
+    but cuts the second one is found"""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = two_line_recording(tmp)
+        try:
+            subtitle_crop.frames_of(path, 9.4, 3.0)
+            short = None
+        except subtitle_crop.SubtitleError as e:
+            short = str(e)
+        whole = len(subtitle_crop.frames_of(path, 2.0, 3.0))
+        box = subtitle_crop.text_box(path, 2.0, 2.0)
+        cut = subtitle_crop.cut_by(path, 2.0, 2.0, (0, 0, 1280, round(720 * 0.87)), (1280, 720))
+        kept = subtitle_crop.cut_by(path, 2.0, 2.0, (0, 0, 1280, 720), (1280, 720))
+    return (short is not None and whole >= 11 and box is not None and box[3] > 0.9 and cut is not None
+            and cut.bottom > cut.crop_bottom and kept is None), (short, whole, box, cut)
+
+
+@check
+def r4_the_closing_jump_check_uses_where_a_following_shot_starts():
+    """#4: when the Short ends on a game-audio payoff whose last shot "follows" the one before it, the check that the closing
+    shot can't jump uses where that shot really starts (the one before it, at + seconds), not its own "at": a follower that
+    runs past the flash's seconds passes, one that stops inside them is still refused"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        ends = lambda payoff, second: game_check(root, game_script(
+            [shot(1), shot(3)], [shot(6)], [shot(9)],
+            [shot(13), heard(16, payoff, payoff=True), heard(16, second, follows=True)]))
+        runs_on, stops = ends(2.0, 1.0), ends(1.0, 0.5)     # the flash is 16-18 s: the follower plays 18-19 s, or 17-17.5 s
+    jump = lambda g: "the game's sound would jump" in (g["error"] or g["text"])
+    return (not jump(runs_on) and jump(stops)), (runs_on["last"], stops["last"])
+
+
+@check
+def r5_a_follower_is_judged_by_the_file_not_its_spelling_nor_its_card():
+    """#5: follows_problems refuses a game-audio shot that follows an estimated shot of the same file whatever the spelling
+    (slashes, case), a text card whose background is that file, and a shot whose length min_seconds may shorten"""
+    def log(before, **v):
+        return {"visuals": [dict({"line": 1, "start_s": 0.0, "seconds": 2.0, "estimated": True}, **before),
+                            dict({"line": 1, "start_s": 2.0, "seconds": 1.5, "audio": "game", "follows": True,
+                                  "source": f"{FILE}@0:05", "source_start_s": 5.0}, **v)]}
+    same = make_short.follows_problems(log({"source": f"{FILE}@0:03"}))
+    spelled = make_short.follows_problems(log({"source": f"{FILE.replace('/', chr(92)).upper()}@0:03"}))
+    card = make_short.follows_problems(log({"source": "card:THE TEST", "behind": f"{FILE}@0:03"}))
+    shrinks = make_short.follows_problems(log({"source": f"{FILE}@0:03", "estimated": False, "min_seconds": 1.0}))
+    fixed = make_short.follows_problems(log({"source": f"{FILE}@0:03", "estimated": False}))
+    other = make_short.follows_problems(log({"source": f"input/{REC2}.webm@0:03"}))
+    return (len(same) == len(spelled) == len(card) == len(shrinks) == 1 and fixed == [] and other == []), (
+        same, spelled, card, shrinks, fixed, other)
+
+
+def rockstar_clip(root):
+    """A video that isn't the owner's footage, with sound: rockstar/clip.mkv."""
+    (root / "rockstar").mkdir(exist_ok=True)
+    (root / "rockstar" / "clip.mkv").write_bytes(recording().read_bytes())
+    return "rockstar/clip.mkv"
+
+
+@check
+def r6_check_says_listen_when_the_only_game_sound_is_the_payoff_flash():
+    """#6: --check on a script whose only game sound is its payoff flash (a video that isn't the owner's footage, "sound": true)
+    still prints the flash's FLAG: LISTEN; it returned before it when there was no owner footage and no game-audio shot"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        clip = rockstar_clip(root)
+        beat = lambda at, **more: {"beat": "full", "file": clip, "at": str(at), **more}
+        got = game_check(root, game_script([beat(1), beat(3)], [beat(6)], [beat(9, payoff=True, sound=True)], [beat(13)]))
+    listen = [x for x in got["text"].splitlines() if x.startswith("FLAG: LISTEN") and "opening flash" in x]
+    return len(listen) == 1, (got["last"], got["text"][-600:])
+
+
 def main():
     heavy.main_guard("seriestest.py")     # one heavy job at a time: it makes tiny videos with ffmpeg
     sys.exit(0 if testkit.run(CHECKS) else 1)
