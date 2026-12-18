@@ -46,6 +46,7 @@
   {"name": "stand in the road", "type": "discovery", "posted": "2026-12-11", "added": "2026-12-11T22:48:24", "rules": [{"all_words": ["road"]}]},
   {"name": "human statue cops arrest", "type": "meme", "posted": "2026-12-12", "added": "2026-12-12T17:26:33", "rules": [{"all_words": ["this", "human", "statue"]}]},
   {"name": "dumpster lawyer", "type": "meme", "posted": "2026-12-13", "added": "2026-12-13T18:20:16", "rules": [{"all_words": ["lawyer", "works", "dumpster"]}]},
-  {"name": "free McClane garage", "type": "discovery", "posted": "2026-12-15", "added": "2026-12-15T21:38:18", "rules": [{"all_words": ["mcclane", "garage"]}]}
+  {"name": "free McClane garage", "type": "discovery", "posted": "2026-12-15", "added": "2026-12-15T21:38:18", "rules": [{"all_words": ["mcclane", "garage"]}]},
+  {"name": "4 Things I TESTED in GTA 6 Part 3", "type": "discovery", "posted": "2026-12-16", "added": "2026-12-18T20:09:52", "rules": [{"all_words": ["pump", "bomb"]}]}
  ]
 }
