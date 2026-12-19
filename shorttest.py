@@ -1787,6 +1787,72 @@ def a_script_with_no_payoff_keeps_the_old_opening_and_says_so_loudly():
             and note.get("used") is False and "NO PAYOFF BEAT" in note.get("why", "")), (warned, note)
 
 
+def no_flash_visuals(payoff_s=2.0):
+    """A render's log with no opening flash: line 1's own shots first, then the full payoff (up payoff_s) and the gator."""
+    return [{"line": 1, "source": f"{GAME}@0:10.0", "source_start_s": 10.0, "seconds": 3.0, "start_s": 0.0},
+            {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{DEER}", "seconds": 2.0, "start_s": 3.0},
+            {"line": 6, "source": f"{GAME}@0:12.0", "source_start_s": 12.0, "seconds": payoff_s, "start_s": 28.0},
+            {"line": 7, "source": f"rockstar/{GATOR}", "behind": None, "seconds": 3.0, "start_s": 33.0}]
+
+
+def without_open_on(script):
+    script = dict(script)
+    script.pop("open_on", None)
+    return script
+
+
+@check
+def dec19_a_payoff_alone_no_longer_opens_the_short():
+    """Dec 19 (the owner's numbers: the best-kept Shorts open on one unbroken 3 s shot, before the result, with no payoff flash;
+    with the flash they kept 51-60 %): a beat marked "payoff": true no longer puts the payoff at 0:00 by itself. The Short opens
+    on line 1's own shot, the full payoff plays where the script has it, the script's loop ending is its own, and log.json and
+    the run say how it opened. A marked payoff is not "NO PAYOFF BEAT"; its shot must still be up 1 s (Dec 1), with no flash
+    left out of the count"""
+    with tempfile.TemporaryDirectory() as tmp:
+        run = gameplay_run(Path(tmp) / "ok", script=without_open_on(payoff_script()), visuals=no_flash_visuals(),
+                           log_extra={"word_times": WORDS})
+        note = json.loads((run["out"] / "log.json").read_text(encoding="utf-8")).get("payoff_first", {}) if run["out"] else {}
+        brief = gameplay_run(Path(tmp) / "brief", script=without_open_on(payoff_script()), visuals=no_flash_visuals(0.6),
+                             log_extra={"word_times": WORDS})
+    resolved = run["rendered"][0] if run["rendered"] else {}
+    lines = resolved.get("lines", [])
+    return (run["ready"] and lines and lines[0]["beats"][0] == {"beat": "full", "file": GAME, "at": "0:10.0"}
+            and len(lines[0]["beats"]) == 2 and "loop_ending" not in resolved and '"open_on' not in json.dumps(resolved)
+            and lines[5]["beats"] == [{"beat": "full", "file": GAME, "at": "0:12.0"}]
+            and note.get("used") is False and "line 1" in note.get("why", "")
+            and not any("NO PAYOFF BEAT" in line for line in run["lines"])
+            and any(line.strip().startswith("Opening: line 1's own shot") for line in run["lines"])
+            and not brief["ready"] and "payoff shot" in brief["why"] and "0.60 s" in brief["why"]), (
+        run["lines"][-3:], lines[:1], note, brief["why"])
+
+
+@check
+def dec19_open_on_payoff_brings_the_flash_back_and_nothing_else_does():
+    """Dec 19: "open_on": "payoff" in the script opens on the payoff as before (2 s of it at 0:00, no loop ending); "line1" is
+    the default said aloud; any other value stops the Short before the render, naming open_on. A script that ends on its payoff
+    gets the closing shot (D2) only with the flash: without it the loop runs from the payoff into line 1's shot, not into a
+    flash of the payoff"""
+    def resolved(script, visuals=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = gameplay_run(Path(tmp), script=script, visuals=visuals or payoff_visuals(), log_extra={"word_times": WORDS})
+        return run, (run["rendered"][0] if run["rendered"] else {})
+    flash, flashed = resolved(payoff_script(open_on="payoff"))
+    plain, said = resolved(payoff_script(open_on="line1"), no_flash_visuals())
+    wrong, _ = resolved(payoff_script(open_on="flash"))
+    ends = without_open_on(payoff_script())
+    ends["lines"][-1]["beats"] = [dict(PAYOFF_BEAT)]
+    ends["lines"][5]["beats"] = [{"beat": "card", "card": "WAIT"}]
+    ended, closed = resolved(ends, no_flash_visuals()[:2] + [
+        {"line": 6, "source": "card:WAIT", "behind": None, "seconds": 2.0, "start_s": 28.0},
+        {"line": 7, "source": f"{GAME}@0:12.0", "source_start_s": 12.0, "seconds": 3.0, "start_s": 30.0}])
+    return (flash["ready"] and flashed["lines"][0]["beats"][0] == {"beat": "full", "file": GAME, "at": "0:14.5", "seconds": 2.0}
+            and flashed.get("loop_ending") is False
+            and plain["ready"] and said["lines"][0]["beats"][0] == {"beat": "full", "file": GAME, "at": "0:10.0"}
+            and not wrong["rendered"] and "open_on" in (wrong["error"] or "")
+            and ended["ready"] and closed["lines"][-1]["beats"] == [{"beat": "full", "file": GAME, "at": "0:12.0"}]), (
+        flash["why"], said.get("lines", [{}])[0], wrong["error"], ended["why"], closed.get("lines", [{}])[-1])
+
+
 @check
 def a_payoff_marking_that_breaks_a_rule_stops_the_short_before_the_render():
     """Nov 30: two payoffs; a payoff that is a picture or a text card (it must be footage of the result); a payoff in line

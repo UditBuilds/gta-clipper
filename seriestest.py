@@ -2062,6 +2062,81 @@ def g6_with_no_index_the_layout_comes_from_the_recordings_date():
     return cut == "gta6" and late == "gta6_bigmap", (cut, late)
 
 
+# --- Dec 19: open on line 1's own shot; the payoff flash only when asked ---
+
+@check
+def u1_a_series_may_ask_for_the_payoff_flash_and_a_script_may_say_otherwise():
+    """Dec 19: open_on is a setting like the others: "line1" (the default: the Short opens on line 1's own shot) or "payoff" (2 s
+    of the marked payoff at 0:00, as before Dec 19). A series that asks for the flash gets it, a script of it that says "line1"
+    doesn't, and --check prints open_on with where it came from; a script with no series and a payoff gets no flash"""
+    asks = dict(SERIES, open_on="payoff")
+    rest = [[shot(2), shot(4)], [shot(6)], [shot(13), shot(16, payoff=True), shot(25)]]
+    with series_file(mine=asks), tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        flash = game_check(root, game_script([shot(1)], *rest, series="mine"))
+        mine = game_check(root, game_script([shot(1)], *rest, series="mine", open_on="line1"))
+        bare = game_check(root, game_script([shot(1)], *rest))
+    said = lambda got: [x.split() for x in got["text"].splitlines() if x.strip().startswith("open_on ")]
+    opening = lambda got: [x.strip() for x in got["text"].splitlines() if x.strip().startswith("Opening:")]
+    return (flash["ready"] is True and said(flash) == [["open_on", '"payoff"', "(from:", "series)"]]
+            and opening(flash)[0].startswith("Opening: payoff first")
+            and mine["ready"] is True and said(mine) == [["open_on", '"line1"', "(from:", "script)"]]
+            and opening(mine)[0].startswith("Opening: line 1's own shot")
+            and bare["ready"] is True and opening(bare)[0].startswith("Opening: line 1's own shot")
+            and "NO PAYOFF BEAT" not in bare["text"]), (said(flash), opening(flash), said(mine), opening(mine), opening(bare),
+                                                        flash["last"], mine["last"], bare["last"])
+
+
+@check
+def u2_the_opening_picture_is_measured_to_its_first_cut():
+    """Dec 19: how long the Short's first picture stays up before it first cuts. Two shots of the same file whose seconds join
+    (to 0.1 s) and that look the same (both full screen, or the same card) are one picture: the showroom's flash, 0:45.8 for
+    2.0 s, runs on into line 1's 0:47.8 (4.03 s unbroken). A card after a full-screen shot of the same seconds, a gap in the
+    file's seconds, or another file is a cut; the loop ending's repeat is never counted"""
+    full = lambda a, s, start, f=FILE, **more: {"line": 1, "source": f"{f}@{a}", "source_start_s": a, "seconds": s,
+                                                "start_s": start, "layout": "full", "card_aspect": None, **more}
+    cut = make_short.opening_cut_s
+    showroom = [full(45.8, 2.0, 0.0), full(47.8, 2.033, 2.0), full(50.7, 0.8, 4.033)]
+    card = [full(45.8, 2.0, 0.0), full(47.8, 2.0, 2.0, layout="framed", card_aspect="1:1")]
+    gap = [full(10.0, 1.5, 0.0), full(12.0, 2.0, 1.5)]
+    other = [full(10.0, 1.6, 0.0), full(11.6, 2.0, 1.6, f="input/other.webm")]
+    alone = [full(10.0, 3.0, 0.0), full(20.0, 1.0, 3.0)]
+    looped = [full(10.0, 2.0, 0.0, loop_tail=True), full(12.0, 2.0, 2.0)]
+    got = {k: cut(v) for k, v in dict(showroom=showroom, card=card, gap=gap, other=other, alone=alone, looped=looped).items()}
+    return (got == {"showroom": 4.033, "card": 2.0, "gap": 1.5, "other": 1.6, "alone": 3.0, "looped": 2.0}
+            and cut([]) is None and make_short.OPENING_UNBROKEN_S == 3.0), got
+
+
+@check
+def u3_check_and_render_warn_when_the_picture_cuts_before_3_s_and_never_block():
+    """Dec 19: --check (on its estimated shots) and a render (on the log's) print a WARNING when the first picture cuts before
+    3.0 s, saying when; it never makes a Short NOT READY. An opening of one 3.0 s shot, or of two joined shots of the same file,
+    gets none. The render writes the measure into log.json ("opening_unbroken_s")"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        early = game_check(root, game_script([shot(1, 1.5), shot(5)], *REST))
+        long_ = game_check(root, game_script([shot(1, 3.0), shot(5)], *REST))
+        joined = game_check(root, game_script([shot(1, 1.5), shot(2.5, 1.6), shot(9)], *REST))
+    warned = lambda got: [x.strip() for x in got["text"].splitlines() if "WARNING: opening:" in x]
+    render = []
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        game = shorttest.GAME
+        for name, first in (("cut", 1.6), ("whole", 3.0)):
+            visuals = [{"line": 1, "source": f"{game}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": first, "start_s": 0.0},
+                       {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{shorttest.DEER}", "seconds": 2.0, "start_s": first},
+                       {"line": 7, "source": f"rockstar/{shorttest.GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+            run = shorttest.gameplay_run(t / name, visuals=visuals)
+            log = json.loads((run["out"] / "log.json").read_text(encoding="utf-8")) if run["out"] else {}
+            render.append((run["ready"], [x for x in run["lines"] if "WARNING: opening:" in x], log.get("opening_unbroken_s")))
+    (cut_ready, cut_warn, cut_s), (whole_ready, whole_warn, whole_s) = render
+    return (early["ready"] is True and len(warned(early)) == 1 and "1.5 s" in warned(early)[0] and "3 s" in warned(early)[0]
+            and long_["ready"] is True and not warned(long_) and joined["ready"] is True and not warned(joined)
+            and cut_ready is True and len(cut_warn) == 1 and "1.6 s" in cut_warn[0] and cut_s == 1.6
+            and whole_ready is True and not whole_warn and whole_s == 3.0), (warned(early), warned(long_), warned(joined),
+                                                                             early["last"], render)
+
+
 def main():
     heavy.main_guard("seriestest.py")     # one heavy job at a time: it makes tiny videos with ffmpeg
     sys.exit(0 if testkit.run(CHECKS) else 1)
