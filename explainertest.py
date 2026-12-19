@@ -482,6 +482,54 @@ def unrelated_phonemes_are_refused():
     return ex.word_starts(["xyz", "qqq"], list("ɐ mˈæp ʌvðə")) is None and ex.word_starts(["mˈæp", ""], list("mˈæp")) is None
 
 
+@check
+def dec19_pronounce_changes_only_what_the_voice_says():
+    """Dec 19 (the owner: "check how the voice says El Joven; the caption must be spelled right"): a line's "pronounce" maps a
+    word of its "say" to one word the voice speaks instead ("Joven": "Hoven"; Kokoro says the street's name "JOH-vun"). The
+    voice gets the respelling, in place, punctuation kept; the words (so the captions and the tags) keep the line's own
+    spelling. A line without it is spoken as written"""
+    heard = []
+
+    def speak(kokoro, sentence, voice, speed):
+        heard.append(sentence)
+        tokens = ex.spoken_tokens(sentence)
+        return (np.zeros(2400, dtype=np.float32), 24000, tokens, [(i * 0.1, i * 0.1 + 0.1) for i in range(len(tokens))],
+                True)
+
+    real, ex.speak_sentence = ex.speak_sentence, speak
+    try:
+        tags = {colour: [] for colour in ex.COLOURS}
+        lines = [{"say": "It is on El Joven Boulevard, by the airport. Joven, yes.", "tags": tags,
+                  "pronounce": {"Joven": "Hoven"}},
+                 {"say": "Joven again.", "tags": tags}]
+        _, _, words, _, _ = ex.synthesize(None, lines, "am_puck", 1.0)
+    finally:
+        ex.speak_sentence = real
+    return (heard == ["It is on El Hoven Boulevard, by the airport.", "Hoven, yes.", "Joven again."]
+            and [w["text"] for w in words] == "IT IS ON EL JOVEN BOULEVARD BY THE AIRPORT JOVEN YES JOVEN AGAIN".split())
+
+
+@check
+def dec19_pronounce_is_read_and_checked():
+    """Dec 19: "pronounce" is {a word the line says: the one word the voice says instead}. A word the line doesn't say, a
+    respelling of two words or of none, or another shape is a problem named with its line, before anything renders"""
+    assets()
+    say = "On El Joven Boulevard."
+    good = write_script("say_as.json", title="T", lines=[{"say": say, "visuals": ["shot.png"], "pronounce": {"Joven": "Hoven"}}])
+    plain = write_script("say_plain.json", title="T", lines=[{"say": say, "visuals": ["shot.png"]}])
+    wrongs = []
+    for wrong in ({"Jove": "Hoven"}, {"Joven": "Ho ven"}, {"Joven": ""}, ["Joven", "Hoven"], {"Joven": 3}, {}):
+        path = write_script("say_as_bad.json", title="T", lines=[{"say": say, "visuals": ["shot.png"], "pronounce": wrong}])
+        try:
+            ex.load_script(path, ROOT)
+            wrongs.append(None)
+        except ex.ScriptError as e:
+            wrongs.append(str(e))
+    return (ex.load_script(good, ROOT)["lines"][0].get("pronounce") == {"Joven": "Hoven"}
+            and "pronounce" not in ex.load_script(plain, ROOT)["lines"][0]
+            and all(w and "line 1: pronounce" in w for w in wrongs))
+
+
 # --- Captions ---
 
 def fake_word(text, sentence=0, colour=None, tag=None, pause=False, start=0.0, end=0.0):
