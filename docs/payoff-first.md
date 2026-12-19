@@ -1,5 +1,9 @@
 # Payoff first: info Shorts open on the result (Nov 30)
 
+**Dec 19: the flash is on request.** A marked payoff no longer opens the Short by itself: add `"open_on": "payoff"` (the script,
+or its series) for everything below. Without it the Short opens on line 1's own shot and the payoff plays where the script has it
+([series.md](series.md), section 8).
+
 The owner's rule after Gemini's whole-repo review of Nov 29: **open on the action**. The review said every Short wastes its
 first 2-4 s, even the overpass jump. Checked on the posted files before any change (numbers below): **confirmed**. Each
 info Short shows the result it promises 23.8-30.4 s in. In the first second the picture moves less than the meme rule 2

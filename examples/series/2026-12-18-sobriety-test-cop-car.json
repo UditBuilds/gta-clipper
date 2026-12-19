@@ -1,5 +1,5 @@
 {
-  "topic": "One story: I walked into a police sobriety test in GTA 6; the cop told me to back up and keep moving, it turned into a fight, and the man they were testing drove off in their police car (the owner's saved clip _20261215155726, 1:48-2:30). Dec 18 build day: the owner's four lines and two of Claude's from the subtitles (49 words were under the 55 a Short needs; the owner took out \"Lucia said, now it's a party.\" on Dec 18, 20:00); the first use of hide_subtitles; facts unconfirmed",
+  "topic": "One story: I walked into a police sobriety test in GTA 6; the cop told me to back up and keep moving, it turned into a fight, and the man they were testing drove off in their police car (the owner's saved clip _20261215155726, 1:48-2:30). Dec 18 build day: the owner's four lines and two of Claude's from the subtitles (49 words were under the 55 a Short needs; the owner took out \"Lucia said, now it's a party.\" on Dec 18, 20:00); the first use of hide_subtitles; facts unconfirmed; Dec 19 (v3, the owner): no payoff flash, opens on the clip's best unbroken 3 s shot (the drive-up from behind the car, 1:26.0-1:29.0), line 1 a statement",
   "topic_score": {
     "score": 4,
     "why": "one strange thing any player can walk into, told start to end in the owner's own footage"
@@ -19,7 +19,7 @@
   "loop_ending": false,
   "lines": [
     {
-      "say": "What happens if you walk into a police sobriety test in GTA 6?",
+      "say": "I walked into a police sobriety test in GTA 6, and the guy they were testing would not take it seriously.",
       "facts": [
         "own-sobriety-test-cop-car-stolen"
       ],
@@ -27,8 +27,25 @@
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261215155726.webm",
-          "at": "1:48.8",
-          "focus": 0.45
+          "at": "1:26.0",
+          "focus": 0.45,
+          "seconds": 3.0,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "1:30.5",
+          "focus": 0.55,
+          "seconds": 1.4,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261215155726.webm",
+          "at": "1:32.4",
+          "focus": 0.55,
+          "hide_subtitles": true
         }
       ],
       "green": [

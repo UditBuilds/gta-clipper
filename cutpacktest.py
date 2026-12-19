@@ -474,6 +474,7 @@ def a_script_gets_a_pack_for_each_shot_and_lines_md():
     already packed is not made twice; lines.md has each line's words, its shots, their packs and a checklist row"""
     root = gta()
     script = {"title": "I tried the BARN door in GTA 6 and it opened", "description": "x", "hashtags": ["#GTA6"],
+              "open_on": "payoff",                     # Dec 19: the opening flash only when asked
               "lines": [{"say": "Can you open the barn?", "facts": [], "beats": [
                              {"beat": "full", "file": f"input/{REC}.mp4", "at": "0:05.0", "focus": 0.3},
                              {"beat": "count", "card": "1 DOOR"}]},

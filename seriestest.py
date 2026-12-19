@@ -197,7 +197,7 @@ def a_script_with_nothing_new_is_left_alone():
 
 @check
 def check_prints_every_setting_and_where_it_came_from():
-    """a script of a made-up series that gives its own music_volume and length_s: --check prints all eleven settings, each with
+    """a script of a made-up series that gives its own music_volume and length_s: --check prints all twelve settings, each with
     its value and script, series or default; the made-up script that asked for nothing new gets none of it"""
     script = plain(series="mine", music_volume=1.3, length_s=[18, 40])
     with series_file(mine=SERIES), tempfile.TemporaryDirectory() as tmp:
@@ -208,7 +208,8 @@ def check_prints_every_setting_and_where_it_came_from():
             "closing_line": ('"Comment what I should test next."', "series"), "caption_style": ('"v4"', "series"),
             "game_music": ('"cut"', "series"), "game_shot_volume": ("1.0", "default"),
             "line_payoff_full": ("false", "default"),           # Dec 17 b: the tenth setting
-            "one_story": ("false", "default")}                  # Dec 18: the eleventh
+            "one_story": ("false", "default"),                  # Dec 18: the eleventh
+            "open_on": ('"line1"', "default")}                  # Dec 19: the twelfth
     found = {k: [x for x in lines if x.startswith(k + " ")] for k in want}
     return (got["ready"] is True and "Series: mine (a made-up one)" in lines
             and set(want) == set(series.DEFAULTS)
@@ -680,7 +681,8 @@ def a_payoff_with_the_games_sound_opens_and_closes_the_short():
     sound, so no words are needed there, and the plan holds together"""
     # Dec 17: the payoff is 2 s, as long as the flash; 1.5 s left a 0.5 s jump before the closing shot (its ends were 16.0-17.5
     # and 18.0), which #7 of the review now refuses (a_last_game_audio_payoff_shorter_than_the_flash_is_refused)
-    script = game_script([shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13), heard(16, 2.0, payoff=True)])
+    script = game_script([shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13), heard(16, 2.0, payoff=True)],
+                         open_on="payoff")                     # Dec 19: the flash only when asked
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
         got = make_short.check_script(script, facts_file.load_facts(), {}, root=root)
@@ -889,7 +891,7 @@ def the_opening_report_says_what_the_first_seconds_are():
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp, segments=[{"activity": "driving", "start_s": 0.0, "end_s": 12.0},
                                          {"activity": "on_foot", "start_s": 12.0, "end_s": 30.0, "max_stars": 2}])
-        paid = game_check(root, game_script([shot(1)], *rest, length_s=[18, 60], **banner))
+        paid = game_check(root, game_script([shot(1)], *rest, length_s=[18, 60], open_on="payoff", **banner))   # Dec 19
         bare = game_check(root, game_script([shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13)], length_s=[18, 60]))
         sound = game_check(root, game_script([heard(3, 2.0, caption="listen"), shot(1)], [shot(2), shot(4)], [shot(6)], [shot(13)]))
     a, b, c = map(report_of, (paid, bare, sound))
@@ -1007,7 +1009,8 @@ def check_flags_every_game_audio_shot_and_a_flash_with_sound_listen_to_it():
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
         two = game_check(root, game_script([shot(1), heard(5, 2.0)], [heard(9, 1.5), shot(6)], *REST[1:]))
-        flash = game_check(root, game_script([shot(1)], *REST[:2], [shot(13), shot(16, payoff=True, sound=True), shot(25)]))
+        flash = game_check(root, game_script([shot(1)], *REST[:2], [shot(13), shot(16, payoff=True, sound=True), shot(25)],
+                                             open_on="payoff"))           # Dec 19: the flash only when asked
         none = game_check(root, game_script([shot(1)], *REST))
     a, b, c = (listen_lines(g["text"]) for g in (two, flash, none))
     return (len(a) == 2 and all(x.startswith("FLAG: LISTEN") and "listen to it" in x and "no Whisper" in x for x in a)
@@ -1116,7 +1119,8 @@ def a_game_audio_shot_that_follows_an_estimated_shot_is_refused():
         bad = game_script([shot(1), heard(2, 2.0, follows=True)], *REST)
         refused = game_check(root, bad)
         fine = game_check(root, game_script([shot(1), heard(5, 2.0), heard(7, 1.5, follows=True)], *REST))
-        closing = game_check(root, game_script([shot(1)], *REST[:2], [shot(13), shot(10), heard(16, 2.0, payoff=True)]))
+        closing = game_check(root, game_script([shot(1)], *REST[:2], [shot(13), shot(10), heard(16, 2.0, payoff=True)],
+                                               open_on="payoff"))         # Dec 19: the closing shot comes with the flash
         rendered = game_render(root, bad)
     return (refused["ready"] is False and "follows" in refused["last"] and "estimated" in refused["last"]
             and fine["ready"] is True and closing["ready"] is True
@@ -1250,7 +1254,7 @@ def a_last_game_audio_payoff_shorter_than_the_flash_is_refused():
     """#7: a game-audio payoff that ends the script is followed by the closing shot the tool adds, which runs on from it; under the
     flash's seconds (2.0 s here) it would start inside them, so 1.0 s is a problem before the render; 2.0 s, and 1.0 s that isn't
     the last shot, aren't"""
-    end = lambda *beats: game_script([shot(1)], *REST[:2], [shot(13), *beats])
+    end = lambda *beats: game_script([shot(1)], *REST[:2], [shot(13), *beats], open_on="payoff")     # Dec 19
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
         got = {k: make_short.check_script(s, facts_file.load_facts(), {}, root=root)["problems"] for k, s in {
@@ -1579,7 +1583,8 @@ def a_payoff_that_hides_its_subtitles_hides_them_in_its_flash_and_closing_shot()
     runs on from it; when the payoff shot has "hide_subtitles", both have it too (the flash showed the game's swearing at 0:01)"""
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
-        script = game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13), shot(16, hide_subtitles=True, payoff=True)])
+        script = game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13), shot(16, hide_subtitles=True, payoff=True)],
+                             open_on="payoff")                 # Dec 19: the flash only when asked
         resolved = make_short.check_script(script, facts_file.load_facts(), {}, root=root)["resolved"]
     beats = lambda line: line.get("beats") or line.get("visuals") or []
     flash, closing = beats(resolved["lines"][0])[0], beats(resolved["lines"][-1])[-1]
@@ -1658,7 +1663,7 @@ def one_story_warns_when_the_story_goes_back_after_the_opening():
         root = game_world(tmp)
         back = game_check(root, game_script([shot(1), shot(3)], [shot(6), shot(9)], [shot(2)], [shot(13)], one_story=True))
         flash = game_check(root, game_script([shot(1), shot(3)], [shot(6), shot(9)], [shot(13, payoff=True)], [shot(17)],
-                                             one_story=True))
+                                             one_story=True, open_on="payoff"))      # Dec 19: the flash only when asked
     warned = lambda g: [x for x in story_lines(g["text"]) if x.startswith("WARNING")]
     return (len(warned(back)) == 1 and "line 3" in warned(back)[0] and "goes back" in warned(back)[0]
             and "0:02" in warned(back)[0] and back["ready"] is True and not warned(flash)
@@ -1676,8 +1681,8 @@ def the_opening_report_warns_when_the_first_shot_is_a_card():
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
         first = game_check(root, game_script([card_shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13)]), opening=True)
-        flash = game_check(root, game_script([shot(1), shot(3)], [shot(6)], [card_shot(13, payoff=True)], [shot(17)]),
-                           opening=True)
+        flash = game_check(root, game_script([shot(1), shot(3)], [shot(6)], [card_shot(13, payoff=True)], [shot(17)],
+                                             open_on="payoff"), opening=True)       # Dec 19: the flash only when asked
         full = game_check(root, game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13)]), opening=True)
     card = lambda g: [x.strip() for x in g["text"].splitlines() if "WARNING" in x and "card" in x and "first shot" in x]
     return (len(card(first)) == 1 and len(card(flash)) == 1 and not card(full)
@@ -1913,7 +1918,7 @@ def r4_the_closing_jump_check_uses_where_a_following_shot_starts():
         root = game_world(tmp)
         ends = lambda payoff, second: game_check(root, game_script(
             [shot(1), shot(3)], [shot(6)], [shot(9)],
-            [shot(13), heard(16, payoff, payoff=True), heard(16, second, follows=True)]))
+            [shot(13), heard(16, payoff, payoff=True), heard(16, second, follows=True)], open_on="payoff"))     # Dec 19
         runs_on, stops = ends(2.0, 1.0), ends(1.0, 0.5)     # the flash is 16-18 s: the follower plays 18-19 s, or 17-17.5 s
     jump = lambda g: "the game's sound would jump" in (g["error"] or g["text"])
     return (not jump(runs_on) and jump(stops)), (runs_on["last"], stops["last"])
@@ -1952,7 +1957,8 @@ def r6_check_says_listen_when_the_only_game_sound_is_the_payoff_flash():
         root = game_world(tmp)
         clip = rockstar_clip(root)
         beat = lambda at, **more: {"beat": "full", "file": clip, "at": str(at), **more}
-        got = game_check(root, game_script([beat(1), beat(3)], [beat(6)], [beat(9, payoff=True, sound=True)], [beat(13)]))
+        got = game_check(root, game_script([beat(1), beat(3)], [beat(6)], [beat(9, payoff=True, sound=True)], [beat(13)],
+                                           open_on="payoff"))                  # Dec 19: the flash only when asked
     listen = [x for x in got["text"].splitlines() if x.startswith("FLAG: LISTEN") and "opening flash" in x]
     return len(listen) == 1, (got["last"], got["text"][-600:])
 
@@ -2023,7 +2029,8 @@ def g4_a_lock_on_payoff_flashes_where_its_box_is():
     with tempfile.TemporaryDirectory() as tmp:
         root = game_world(tmp)
         lock = lambda **more: {"beat": "lockon", "file": FILE, "at": "13", "box": [1000, 300, 60, 60], "payoff": True, **more}
-        flash = lambda beat: make_short.check_script(game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [beat, shot(17)]),
+        flash = lambda beat: make_short.check_script(game_script([shot(1), shot(3)], [shot(6)], [shot(9)], [beat, shot(17)],
+                                                                 open_on="payoff"),          # Dec 19
                                                      facts_file.load_facts(), {}, root=root)["resolved"]["lines"][0]["beats"][0]
         boxed, chosen = flash(lock()), flash(lock(payoff_focus=0.3))
     return (abs((boxed.get("focus") or 0) - 1030 / 1280) < 0.002 and chosen.get("focus") == 0.3), (boxed, chosen)
@@ -2060,6 +2067,81 @@ def g6_with_no_index_the_layout_comes_from_the_recordings_date():
         cut = make_short.layout_of(f"shorts/cuts/{clip}", root)
         late = make_short.layout_of("input/Grand Theft Auto VI_20261205020000.webm", root)
     return cut == "gta6" and late == "gta6_bigmap", (cut, late)
+
+
+# --- Dec 19: open on line 1's own shot; the payoff flash only when asked ---
+
+@check
+def u1_a_series_may_ask_for_the_payoff_flash_and_a_script_may_say_otherwise():
+    """Dec 19: open_on is a setting like the others: "line1" (the default: the Short opens on line 1's own shot) or "payoff" (2 s
+    of the marked payoff at 0:00, as before Dec 19). A series that asks for the flash gets it, a script of it that says "line1"
+    doesn't, and --check prints open_on with where it came from; a script with no series and a payoff gets no flash"""
+    asks = dict(SERIES, open_on="payoff")
+    rest = [[shot(2), shot(4)], [shot(6)], [shot(13), shot(16, payoff=True), shot(25)]]
+    with series_file(mine=asks), tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        flash = game_check(root, game_script([shot(1)], *rest, series="mine"))
+        mine = game_check(root, game_script([shot(1)], *rest, series="mine", open_on="line1"))
+        bare = game_check(root, game_script([shot(1)], *rest))
+    said = lambda got: [x.split() for x in got["text"].splitlines() if x.strip().startswith("open_on ")]
+    opening = lambda got: [x.strip() for x in got["text"].splitlines() if x.strip().startswith("Opening:")]
+    return (flash["ready"] is True and said(flash) == [["open_on", '"payoff"', "(from:", "series)"]]
+            and opening(flash)[0].startswith("Opening: payoff first")
+            and mine["ready"] is True and said(mine) == [["open_on", '"line1"', "(from:", "script)"]]
+            and opening(mine)[0].startswith("Opening: line 1's own shot")
+            and bare["ready"] is True and opening(bare)[0].startswith("Opening: line 1's own shot")
+            and "NO PAYOFF BEAT" not in bare["text"]), (said(flash), opening(flash), said(mine), opening(mine), opening(bare),
+                                                        flash["last"], mine["last"], bare["last"])
+
+
+@check
+def u2_the_opening_picture_is_measured_to_its_first_cut():
+    """Dec 19: how long the Short's first picture stays up before it first cuts. Two shots of the same file whose seconds join
+    (to 0.1 s) and that look the same (both full screen, or the same card) are one picture: the showroom's flash, 0:45.8 for
+    2.0 s, runs on into line 1's 0:47.8 (4.03 s unbroken). A card after a full-screen shot of the same seconds, a gap in the
+    file's seconds, or another file is a cut; the loop ending's repeat is never counted"""
+    full = lambda a, s, start, f=FILE, **more: {"line": 1, "source": f"{f}@{a}", "source_start_s": a, "seconds": s,
+                                                "start_s": start, "layout": "full", "card_aspect": None, **more}
+    cut = make_short.opening_cut_s
+    showroom = [full(45.8, 2.0, 0.0), full(47.8, 2.033, 2.0), full(50.7, 0.8, 4.033)]
+    card = [full(45.8, 2.0, 0.0), full(47.8, 2.0, 2.0, layout="framed", card_aspect="1:1")]
+    gap = [full(10.0, 1.5, 0.0), full(12.0, 2.0, 1.5)]
+    other = [full(10.0, 1.6, 0.0), full(11.6, 2.0, 1.6, f="input/other.webm")]
+    alone = [full(10.0, 3.0, 0.0), full(20.0, 1.0, 3.0)]
+    looped = [full(10.0, 2.0, 0.0, loop_tail=True), full(12.0, 2.0, 2.0)]
+    got = {k: cut(v) for k, v in dict(showroom=showroom, card=card, gap=gap, other=other, alone=alone, looped=looped).items()}
+    return (got == {"showroom": 4.033, "card": 2.0, "gap": 1.5, "other": 1.6, "alone": 3.0, "looped": 2.0}
+            and cut([]) is None and make_short.OPENING_UNBROKEN_S == 3.0), got
+
+
+@check
+def u3_check_and_render_warn_when_the_picture_cuts_before_3_s_and_never_block():
+    """Dec 19: --check (on its estimated shots) and a render (on the log's) print a WARNING when the first picture cuts before
+    3.0 s, saying when; it never makes a Short NOT READY. An opening of one 3.0 s shot, or of two joined shots of the same file,
+    gets none. The render writes the measure into log.json ("opening_unbroken_s")"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        early = game_check(root, game_script([shot(1, 1.5), shot(5)], *REST))
+        long_ = game_check(root, game_script([shot(1, 3.0), shot(5)], *REST))
+        joined = game_check(root, game_script([shot(1, 1.5), shot(2.5, 1.6), shot(9)], *REST))
+    warned = lambda got: [x.strip() for x in got["text"].splitlines() if "WARNING: opening:" in x]
+    render = []
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        game = shorttest.GAME
+        for name, first in (("cut", 1.6), ("whole", 3.0)):
+            visuals = [{"line": 1, "source": f"{game}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": first, "start_s": 0.0},
+                       {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{shorttest.DEER}", "seconds": 2.0, "start_s": first},
+                       {"line": 7, "source": f"rockstar/{shorttest.GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+            run = shorttest.gameplay_run(t / name, visuals=visuals)
+            log = json.loads((run["out"] / "log.json").read_text(encoding="utf-8")) if run["out"] else {}
+            render.append((run["ready"], [x for x in run["lines"] if "WARNING: opening:" in x], log.get("opening_unbroken_s")))
+    (cut_ready, cut_warn, cut_s), (whole_ready, whole_warn, whole_s) = render
+    return (early["ready"] is True and len(warned(early)) == 1 and "1.5 s" in warned(early)[0] and "3 s" in warned(early)[0]
+            and long_["ready"] is True and not warned(long_) and joined["ready"] is True and not warned(joined)
+            and cut_ready is True and len(cut_warn) == 1 and "1.6 s" in cut_warn[0] and cut_s == 1.6
+            and whole_ready is True and not whole_warn and whole_s == 3.0), (warned(early), warned(long_), warned(joined),
+                                                                             early["last"], render)
 
 
 def main():
