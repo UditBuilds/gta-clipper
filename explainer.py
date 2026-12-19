@@ -953,6 +953,41 @@ def spoken_tokens(text):
     return [t for t in text.split() if any(c.isalnum() for c in t)]
 
 
+# A line's "pronounce" (Dec 19, the owner: "check how the voice says El Joven; the caption must be spelled right"):
+# {"Joven": "Hoven"} has the voice say "Hoven" where the line says "Joven" (Kokoro reads the street's Spanish name as
+# "JOH-vun"). Only what the voice is given changes: the words, so the captions, the tags and every check of the script's
+# words, keep the line's own spelling. One word for one word, so the voice's word times still fall on the line's words.
+def word_core(token):
+    return token.strip(".,;:!?\"'()[]…—–“”‘’")
+
+
+def pronounce_problem(value, say):
+    """What is wrong with a line's "pronounce", or None."""
+    if not isinstance(value, dict) or not value:
+        return "is {\"a word the line says\": \"the one word the voice says instead\"}, such as {\"Joven\": \"Hoven\"}"
+    said = {word_core(t) for t in spoken_tokens(say)}
+    for word, sound in value.items():
+        if word not in said:
+            return f"names {word!r}, which isn't a word this line says (it is matched as written, capitals too)"
+        if not isinstance(sound, str) or len(spoken_tokens(sound)) != 1 or sound.strip() != sound or " " in sound:
+            return f"gives {word!r} {sound!r}: say it as one word, such as \"Hoven\""
+    return None
+
+
+def respelled(sentence, pronounce):
+    """The sentence as the voice says it: each whole word "pronounce" names swapped for its sound, punctuation kept."""
+    if not pronounce:
+        return sentence
+    out = []
+    for piece in re.split(r"(\s+)", sentence):
+        core = word_core(piece)
+        if core and core in pronounce:
+            at = piece.index(core)
+            piece = piece[:at] + pronounce[core] + piece[at + len(core):]
+        out.append(piece)
+    return "".join(out)
+
+
 def find_phrase(keys, phrase):
     """Every place the phrase's words sit in a row in keys, as start indexes."""
     want = [word_key(t) for t in phrase.split()]
@@ -1064,7 +1099,7 @@ def load_script(path, root):
             problems.append(f"line {n}: must be an object with say and visuals")
             continue
         problems += [f"line {n}: unknown setting {k!r}" for k in line
-                     if k not in {"say", "visuals", "beats", "green", "red"}]
+                     if k not in {"say", "visuals", "beats", "green", "red", "pronounce"}]
         if "visuals" in line and "beats" in line:
             problems.append(f"line {n}: beats is another name for visuals; use one of the two")
         say = line.get("say")
@@ -1093,6 +1128,12 @@ def load_script(path, root):
             problems += [f"line {n}: {colour} tag {t!r} isn't in what this line says" for t in tags[colour]
                          if say and not find_phrase(keys, t)]
         parsed.append({"say": say, "visuals": visuals, "tags": tags})
+        if "pronounce" in line:           # Dec 19: only the voice says these words differently
+            wrong = pronounce_problem(line["pronounce"], say)
+            if wrong:
+                problems.append(f"line {n}: pronounce {wrong}")
+            else:
+                parsed[-1]["pronounce"] = dict(line["pronounce"])
     problems += game_line_problems(parsed, loop_ending)
     for line in parsed:
         for visual in filter(is_game_audio, line["visuals"]):
@@ -1759,7 +1800,10 @@ def synthesize(kokoro, lines, voice, speed):
     for line in lines:
         first_word = len(words)
         for sentence in split_sentences(line["say"]):
-            audio, rate, tokens, times, exact = speak_sentence(kokoro, sentence, voice, speed)
+            spoken = respelled(sentence, line.get("pronounce"))          # Dec 19: the voice's words only
+            audio, rate, tokens, times, exact = speak_sentence(kokoro, spoken, voice, speed)
+            if spoken != sentence:            # one word for one word: the line's own spelling goes on the same times
+                tokens = spoken_tokens(sentence)
             splits += not exact
             if parts:
                 parts.append(np.zeros(int(GAP_S * rate), dtype=audio.dtype))
