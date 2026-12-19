@@ -1730,8 +1730,9 @@ WORDS = [{"text": "THE", "start_s": 0.05, "end_s": 0.2}]
 
 def payoff_script(beat=None, **changes):
     """short_script with the owner's recording in line 1 (0:10) and the payoff (0:12, the result on screen at 0:14.5) as
-    line 6's shot; line 7 (the gator) closes."""
-    script = short_script(**changes)
+    line 6's shot; line 7 (the gator) closes. Since Dec 19 the flash is asked for ("open_on": "payoff"): every check of the
+    payoff-first opening needs it."""
+    script = short_script(**{"open_on": "payoff", **changes})
     script["lines"][0]["beats"][0] = {"beat": "full", "file": GAME, "at": "0:10.0"}
     script["lines"][5]["beats"] = [dict(beat or PAYOFF_BEAT)]
     return script

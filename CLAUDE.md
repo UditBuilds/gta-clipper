@@ -42,6 +42,9 @@ how to test, and what not to touch.
    settings where the script gives none (the owner tunes that file); `"audio": "game"` with `"seconds"` on a shot plays the game's
    own sound with the voice silent; `--check` then prints every setting's origin and what the first 1.5 s show (`--opening` for any
    script). Whisper misses much game speech: say "listen to it" for every game-audio shot.
+   **Openings (Dec 19, docs/series.md section 8):** a Short opens on line 1's own shot; `"payoff": true` alone no longer flashes
+   the payoff at 0:00, `"open_on": "payoff"` (script or series) does. `--check` and renders WARN (never NOT READY) when the
+   first picture cuts before 3.0 s. A line's `"pronounce": {"Joven": "Hoven"}` changes only what the voice says.
    Check each line against the footage first: `.\.venv-tts\Scripts\python.exe cut_pack.py STEM FROM TO` or
    `cut_pack.py --script script.json` puts a cut's frames, HUD, words and labels in one folder (docs/cut-pack.md).
 4. The owner watches every Short and uploads it, then locks its footage:

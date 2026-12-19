@@ -217,6 +217,33 @@ a copy of the Dec 17 one).
 - It hides the game's words only: what is heard is checked as before (Whisper), and a game-audio shot still says FLAG: LISTEN.
 - The band covers the right edge of the big minimap (it ends at 23.4 % across) only where that is in the picture: a 16:9 card.
 
+## 8. The opening: line 1's own shot unless asked (Dec 19)
+
+The owner's numbers ("stayed to watch", 10 Shorts, a strong hint and not proof): the three best (Part 1 83.1 %, cops-forget-you
+73.6 %, black SUV 71.5 %) all open on one unbroken 3 s shot from behind a moving car in daylight, before the result is shown, with
+no payoff flash. With the flash: 51.0-59.8 %. On foot or a parked car: 48-61 %.
+
+- **`open_on`** is a setting like the others (script, then series, then default): `"line1"` (the default) or `"payoff"`. Every
+  series in series.json says `"line1"`.
+- **`"payoff": true` alone no longer opens the Short.** The Short opens on line 1's own shot; the marked payoff plays where the
+  script has it. Still checked there: its shot is up 1 s or more, and so is every shot of the last line (Dec 1). Not done without
+  the flash: the flash itself, the hook's first word by 0.3 s, the forced end of the loop ending (the script's own `loop_ending`
+  counts), and the closing shot the tool added when a script ends on its payoff (it was there so the loop would not run from the
+  payoff into the flash of the same payoff). The marking's own rules (one payoff, footage, not in line 1, a time) still stop a script.
+- **`"open_on": "payoff"`** brings the flash back exactly as before (payoff_flash_s, the closing shot, every payoff-first check).
+  With no shot marked, it stops the script: there is nothing to open on.
+- **The 3 s warning.** `--check` (on its estimated shots) and every render print `WARNING: opening: the picture cuts at X s, before
+  3 s` when the first picture is up less than 3.0 s. Shots of one footage file whose seconds join (to 0.1 s) and that look the same
+  (both full screen, or the same card) count as one picture: the showroom's flash at 0:45.8 runs on into line 1's 0:47.8 (4.03 s).
+  A card after a full-screen shot of the same seconds is a cut. It never makes a Short NOT READY. The render writes the measure
+  into log.json and opening.json as `opening_unbroken_s`. --check measures it only when it plans the shots (a script with footage,
+  game audio, a series, a banner or `--opening`).
+- **The pacing limit still holds:** nothing may stay up more than 3.0 s (explainer's MAX_GAP_S), so an unbroken opening is one
+  shot of exactly 3.0 s ("seconds": 3.0), or shots of one file that join.
+- Scripts in the repo that mark a payoff and would now open on line 1 if made again: the security car and the mystery
+  (examples/series), the scooter bros and four tests Part 3 (examples), and the payoff-first and payoff-visible samples. The
+  showroom asks for the flash (`"open_on": "payoff"`), so its opening is the same as v2.
+
 ## What `--check` reads now
 
 It still starts no video encode, no Ollama, no Whisper and no voice, and takes no lock ([light-check.md](light-check.md)). For a
@@ -228,4 +255,4 @@ script that uses something above, it also reads the first 1.5 s of the opening f
 anything yet: a Short to post needs facts you confirmed. It starts at 19.0 s because the index calls the crash itself (14.0-18.5 s)
 a cutscene, and only you can approve that.
 
-Checks: `seriestest.py` (62: 28 of Dec 16, 19 of the review of Dec 17, 7 of Dec 17 b and c, 8 of Dec 18; [build-day-2026-12-17.md](build-day-2026-12-17.md), [build-day-2026-12-18.md](build-day-2026-12-18.md)).
+Checks: `seriestest.py` (79 with Dec 18's review fixes and Dec 19's u1-u3; 62 were: 28 of Dec 16, 19 of the review of Dec 17, 7 of Dec 17 b and c, 8 of Dec 18; [build-day-2026-12-17.md](build-day-2026-12-17.md), [build-day-2026-12-18.md](build-day-2026-12-18.md)).

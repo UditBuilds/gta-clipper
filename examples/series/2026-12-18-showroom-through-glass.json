@@ -18,6 +18,7 @@
   "sfx": true,
   "caption_style": "v4",
   "loop_ending": false,
+  "open_on": "payoff",
   "lines": [
     {
       "say": "If you steal a car from a GTA 6 showroom, don't look for the door.",
@@ -92,7 +93,7 @@
           "file": "input/Grand Theft Auto VI_20261217173419.webm",
           "at": "0:09.5",
           "focus": 0.5,
-          "seconds": 2.2
+          "seconds": 2.7
         },
         {
           "beat": "full",

@@ -85,7 +85,8 @@ OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
             "closing_s", "approved",      # settings explainer.py doesn't know
             "series", "part", "length_s", "closing_line",             # ...and the series's (series.py, Dec 16)
             "line_payoff_full",                                        # (Dec 17 b)
-            "one_story")                                               # (Dec 18)
+            "one_story",                                               # (Dec 18)
+            "open_on")                                                 # (Dec 19)
 MIN_TOPIC_SCORE = 3
 # Payoff first (Nov 30; the owner's rule after Gemini's review of Nov 29: open on the action). A beat marked "payoff": true
 # is the shot that shows the result the Short promises (the "+11%" notice, the stars gone); "payoff_at" is when in the
@@ -99,8 +100,18 @@ PAYOFF_FLASH_S, PAYOFF_FLASH_RANGE = 2.0, (1.5, 2.5)
 CLOSING_S, CLOSING_RANGE = 1.5, (1.0, 2.0)
 HOOK_VOICE_BY_S = 0.3                     # the hook's first word, at the latest, in a payoff-first Short
 BEAT_OWN_KEYS = ("payoff", "payoff_at", "payoff_focus")   # make_short.py's own beat settings, out before explainer.py
-NO_PAYOFF = ("NO PAYOFF BEAT: no shot is marked \"payoff\": true, so this Short keeps the old opening (line 1's own "
-             "shots) and does not open on the action. Mark the shot that shows the result to open on it")
+NO_PAYOFF = ("NO PAYOFF BEAT: no shot is marked \"payoff\": true, so nothing checks that the result the Short promises is on "
+             "screen for 1 s or more. Mark the shot that shows the result (and add \"open_on\": \"payoff\" to open on it)")
+# Dec 19 (the owner's numbers: the three Shorts that kept the most viewers, 72-83 %, open on one unbroken 3 s shot from behind a
+# moving car, before the result, with no payoff flash; with the flash 51-60 %): a marked payoff no longer opens the Short by
+# itself. open_on (a script's or its series's, series.py) is "line1", the default: the Short opens on line 1's own shot and the
+# payoff plays where the script has it (its 1 s on screen still checked, Dec 1); or "payoff": the flash at 0:00, as before.
+OPEN_ON = ("line1", "payoff")             # series.OPEN_ON
+OPENS_ON_LINE1 = ("the Short opens on line 1's own shot (open_on \"line1\", the default since Dec 19); the payoff, {where}, "
+                  "plays where the script has it, and none of it is shown at 0:00 (\"open_on\": \"payoff\" opens on 2 s of it)")
+# ...and --check and every render WARN (never NOT READY) when the first picture cuts before OPENING_UNBROKEN_S. Shots of one file
+# whose seconds join (to JOIN_S) and that look the same (full screen, or the same card) are one picture.
+OPENING_UNBROKEN_S, JOIN_S, ONE_FRAME_S = 3.0, 0.1, 1 / 30
 FONT = "C\\:/Windows/Fonts/arial.ttf"     # escaped for an ffmpeg filter
 ROW_W, ROW_H, THUMB_W, THUMB_H = 1500, 300, 330, 280
 
@@ -333,6 +344,9 @@ def payoff_plan(script, root=GTA_ROOT):
         problems.append(f"payoff_flash_s is how long the payoff shows at 0:00, {PAYOFF_FLASH_RANGE[0]:g}-"
                         f"{PAYOFF_FLASH_RANGE[1]:g} s")
     if not marked:
+        if script.get("open_on") == "payoff":        # Dec 19: asked for the flash, and there is nothing to flash
+            problems.append("open_on is \"payoff\", and no shot is marked \"payoff\": true: mark the shot that shows the result, "
+                            "or leave open_on out (line 1's own shot opens the Short)")
         return {"used": False, "why": NO_PAYOFF, "problems": problems}
     if len(marked) > 1:
         problems.append(f"{len(marked)} shots are marked \"payoff\": true ("
@@ -379,10 +393,14 @@ def payoff_plan(script, root=GTA_ROOT):
         flash["sound"] = True
     if beat.get("hide_subtitles") is True:      # Dec 18: the flash shows the payoff's seconds, with its subtitles hidden too
         flash["hide_subtitles"] = True
-    return {"used": True, "why": f"{where} shows the result: {Path(file).name} at {at}", "problems": [],
+    plan = {"used": True, "why": f"{where} shows the result: {Path(file).name} at {at}", "problems": [],
             "line": n + 1, "shot": i + 1, "file": file, "at": str(at), "at_s": at_s, "flash_s": float(flash_s),
             "flash": flash, "beat_at_s": seconds_at(beat.get("at")) if beat.get("at") is not None else at_s,
             "closing_s": float(closing_s), "beat": beat}
+    if script.get("open_on", OPEN_ON[0]) != "payoff":       # Dec 19: the flash only when asked
+        return {**plan, "used": False, "marked": True, "flash": None,
+                "why": OPENS_ON_LINE1.format(where=f"{where} ({Path(file).name} at {beat.get('at', at)})")}
+    return plan
 
 
 def closing_shot(script, plan, root=None):
@@ -466,7 +484,7 @@ def last_line_problems(run_log, resolved, closing=True):
 MIN_ON_SCREEN_S = 1.0     # Dec 1 (the owner): the payoff shot and every shot of the last line are up this long or more
 
 
-def on_screen_problems(run_log, resolved, plan, root=None):
+def on_screen_problems(run_log, resolved, plan, root=None, flash=True):
     """NOT READY reasons (Dec 1, the owner) when the payoff shot (the full payoff where the script has it, not the
     opening flash) never gets on screen or is up under MIN_ON_SCREEN_S, or a shot of the last line is up under it.
     Until then one frame counted: last_line_problems counted the last line's shots, and the payoff shot wasn't measured.
@@ -476,7 +494,8 @@ def on_screen_problems(run_log, resolved, plan, root=None):
     payoff, name = footage_path(plan["file"], root), Path(plan["file"]).name
     seconds = lambda v: v["seconds"] if isinstance(v.get("seconds"), (int, float)) else 0.0
     short = lambda v: round(seconds(v), 3) < MIN_ON_SCREEN_S - 0.0005
-    mine = [v for v in visuals[1:] if v.get("line") == plan["line"] and footage_path(v.get("source"), root) == payoff
+    mine = [v for v in (visuals[1:] if flash else visuals) if v.get("line") == plan["line"]   # flash: Dec 19
+            and footage_path(v.get("source"), root) == payoff
             and isinstance(v.get("source_start_s"), (int, float)) and abs(v["source_start_s"] - plan["beat_at_s"]) <= 0.05]
     where = f"line {plan['line']}, {name} at {plan['beat'].get('at', plan['at'])}"
     out = []
@@ -574,6 +593,36 @@ def hook_line_problems(run_log, resolved, plan):
             "or a shorter flash (payoff_flash_s)"]
 
 
+def opening_cut_s(visuals, root=None):
+    """How long the Short's first picture is up before the picture first cuts, in seconds (Dec 19), or None with no shots. Shots
+    of one footage file whose seconds join (to JOIN_S) and that look the same (full screen, or the same card) are one picture:
+    the showroom's flash (0:45.8, 2.0 s) runs on into line 1's 0:47.8, 4.03 s unbroken. The loop ending's repeat is left out."""
+    shown = [v for v in visuals or [] if isinstance(v, dict) and not v.get("loop_tail")]
+    look = lambda v: (v.get("layout") or "full", None if (v.get("layout") or "full") == "full" else v.get("card_aspect"))
+    total, last = 0.0, None
+    for v in shown:
+        if not isinstance(v.get("seconds"), (int, float)):
+            break
+        if last is not None:
+            path, a, was, b = (footage_path(v.get("source"), root), v.get("source_start_s"),
+                               footage_path(last.get("source"), root), last.get("source_start_s"))
+            if not (path is not None and path == was and isinstance(a, (int, float)) and isinstance(b, (int, float))
+                    and abs(b + last["seconds"] - a) <= JOIN_S and look(v) == look(last)):
+                break
+        total, last = total + v["seconds"], v
+    return round(total, 3) if last is not None else None
+
+
+def opening_cut_warning(visuals, root=None):
+    """The warning (Dec 19; never a NOT READY) when the first picture cuts before OPENING_UNBROKEN_S, or None."""
+    cut = opening_cut_s(visuals, root)
+    if cut is None or cut >= OPENING_UNBROKEN_S - ONE_FRAME_S:
+        return None
+    return (f"opening: the picture cuts at {cut:.1f} s, before {OPENING_UNBROKEN_S:g} s. The Shorts that kept the most viewers "
+            f"open on one unbroken {OPENING_UNBROKEN_S:g} s shot (shots of one file whose seconds join count as one). It stops "
+            "nothing")
+
+
 SQUEEZED_S = 1.0                          # a hook-line shot shorter than this after the flash is warned about
 
 
@@ -662,7 +711,7 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
         else:                            # GR#7 (Nov 30): was a KeyError or a TypeError, not a reason
             payoff["problems"].append("line 1 has no list of shots (\"beats\"): the payoff flash goes first in line "
                                       "1's shots, so give line 1 its \"beats\"")
-    elif not payoff["problems"]:
+    elif not payoff["problems"] and not payoff.get("marked"):
         warnings.append(NO_PAYOFF)
     return {"problems": problems + fact_problems + pick_problems + payoff["problems"] + approval_problems,
             "warnings": warnings + fact_warnings + pick_warnings, "claims": claims, "picks": picks, "resolved": resolved,
@@ -1870,6 +1919,9 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     if not files and not game_audio_s(resolved) and not opening and not resolved.get("top_banner") and not flash_sound:
         return bad
     run_log = planned_log(resolved, root, word_rate(speed)[1])
+    cut_warning = opening_cut_warning(run_log["visuals"], root)          # Dec 19: a warning, never NOT READY
+    if cut_warning:
+        log(f"  WARNING: {cut_warning} (estimated: a shot with no \"seconds\" may stop a little sooner or later)")
     for line in opening_report(run_log, resolved, root, library_dir) if opening else []:
         log(line)
     for line in run_log["locks"]:                         # Dec 17 b: how sharp a deep lock-on can be
@@ -2090,8 +2142,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         log(f"  APPROVED by you: {approval_line(x)}. {means[0].upper()}{means[1:]}")
     payoff = result["payoff"]
     log(f"  Opening: payoff first, {payoff['flash_s']:g} s of {Path(payoff['file']).name} at {payoff['at']} at 0:00, "
-        "no loop ending" if payoff["used"] else "  Opening: the old one (line 1's own shots); see the NO PAYOFF BEAT "
-                                                "warning above")
+        "no loop ending" if payoff["used"] else f"  Opening: line 1's own shot: {payoff['why']}" if payoff.get("marked")
+        else "  Opening: the old one (line 1's own shots); see the NO PAYOFF BEAT warning above")
     if check_only:
         # With a stand-in for the render (the tests) there is no explainer.py run to plan, as for explainer_problems
         why = light_checks(result, root, shorts_dir, name, library_dir, bank_file, log,
@@ -2142,6 +2194,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
                                    for x in result["approved"]]
         if settings:                          # the series and every setting's value and origin (Dec 16)
             run_log["series"] = {"name": settings["series"], "settings": settings["settings"]}
+        # How long the first picture is up before it cuts (Dec 19): in the one log.json written before short.mp4 is swapped in
+        run_log["opening_unbroken_s"] = opening_cut_s(run_log.get("visuals"), root)
         # Not ready until every check below has passed (Dec 15): a run that stops in between leaves no Short that looks
         # ready (write_verdict writes what the checks said)
         run_log["ready"], run_log["not_ready"] = False, [UNFINISHED]
@@ -2187,6 +2241,13 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             not_ready += closing_problems(run_log, payoff, root)
         not_ready += (last_line_problems(run_log, result["resolved"], closing=bool(payoff.get("closing")))
                       + on_screen_problems(run_log, result["resolved"], payoff, root))
+    elif payoff.get("marked"):            # Dec 19: no flash, so no closing shot (it kept the loop from running into the flash)
+        not_ready += (last_line_problems(run_log, result["resolved"], closing=False)
+                      + on_screen_problems(run_log, result["resolved"], payoff, root, flash=False))
+    cut_warning = opening_cut_warning(run_log.get("visuals"), root)      # Dec 19: a warning, never NOT READY
+    if cut_warning:
+        with open(out / "pacing.txt", "a", encoding="utf-8") as f:
+            f.write(f"  WARNING: {cut_warning}\n")
     # Every picture on picks.jpg must get on screen. explainer.py gives each shot its time even when the loop ending
     # squeezes the last line (plan_slots), so a picture with none is a fault: the sheet marks it, the Short is NOT
     # READY, and the picture doesn't count as used. The loop ending's repeat of the first shot is not counted.
@@ -2246,7 +2307,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     if review:
         numbers = opening_numbers(out / "short.mp4" if measure else out / "-", run_log,
                                   payoff.get("file"), payoff.get("at_s"), root)
-        numbers.update({"payoff_first": run_log["payoff_first"], "ready": ready, "not_ready": not_ready})
+        numbers.update({"payoff_first": run_log["payoff_first"], "ready": ready, "not_ready": not_ready,
+                        "opening_unbroken_s": run_log["opening_unbroken_s"]})
         index.write_text(out / "opening.json", json.dumps(numbers, indent=1, ensure_ascii=False, default=str))
     for v in run_log.get("visuals") or []:          # Dec 17 b: how sharp each deep lock-on came out
         lock = v.get("lock") or {}
@@ -2256,8 +2318,10 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     log(f"Folder: {out}")
     for item in ("short.mp4", "script.json", "title.txt", "upload.txt", "claims.txt", "picks.jpg", "pacing.txt"):
         log(f"  {out / item}")
-    if not payoff["used"]:
+    if not payoff["used"] and not payoff.get("marked"):
         log(f"WARNING: {NO_PAYOFF}")
+    if cut_warning:
+        log(f"WARNING: {cut_warning}")
     for warning in squeezed:
         log(f"WARNING: {warning}")
     log(("REVIEW ONLY (NOT-POSTABLE.txt): nothing recorded. " if review else "")

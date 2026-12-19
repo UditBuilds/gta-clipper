@@ -11,7 +11,8 @@
     "game_music": "duck",
     "game_shot_volume": 1.0,
     "line_payoff_full": true,
-    "one_story": false
+    "one_story": false,
+    "open_on": "line1"
   },
   "mystery": {
     "about": "creepy side quests and 3 AM finds: the sound is the content",
@@ -25,7 +26,8 @@
     "game_music": "cut",
     "game_shot_volume": 1.2,
     "line_payoff_full": false,
-    "one_story": false
+    "one_story": false,
+    "open_on": "line1"
   },
   "cars": {
     "about": "where a rare car is, with a map shot",
@@ -39,7 +41,8 @@
     "game_music": "duck",
     "game_shot_volume": 0.8,
     "line_payoff_full": true,
-    "one_story": false
+    "one_story": false,
+    "open_on": "line1"
   },
   "npc": {
     "about": "how the people of GTA 6 react, in their own voices",
@@ -53,7 +56,8 @@
     "game_music": "cut",
     "game_shot_volume": 1.0,
     "line_payoff_full": false,
-    "one_story": false
+    "one_story": false,
+    "open_on": "line1"
   },
   "story": {
     "about": "one event, told start to end after its payoff: Part 1's look (Dec 18)",
@@ -67,6 +71,7 @@
     "game_music": "duck",
     "game_shot_volume": 1.0,
     "line_payoff_full": true,
-    "one_story": true
+    "one_story": true,
+    "open_on": "line1"
   }
 }

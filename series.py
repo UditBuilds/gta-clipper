@@ -22,6 +22,8 @@ The settings, under the names a script uses for them:
   line_payoff_full  true: each line's last shot, its payoff, is full screen or a lock-on, never a card (Dec 17 b)
   one_story         true: --check says how many events the shots come from and whether the story runs forward after the
                     opening payoff, and warns when not (Dec 18: make_short.story_report)
+  open_on           "line1": the Short opens on line 1's own shot (the default since Dec 19); "payoff": it opens on 2 s of
+                    the shot marked "payoff": true (make_short.payoff_plan), as every payoff-marked Short did before Dec 19
 
 A top_banner's text and a closing_line may hold {n}: the script's "part". The filled words are checked like any others, so
 the number needs a confirmed fact behind it, as "Part 1" and "Part 2" had (facts.py).
@@ -43,12 +45,13 @@ GAME_MUSIC = ("duck", "cut")              # explainer.GAME_MUSIC
 # Each setting's value when neither the script nor its series gives one: what the tools did before there were series
 DEFAULTS = {"top_banner": None, "music": None, "music_volume": 1.0, "length_s": list(LENGTH_S), "payoff_flash_s": 2.0,
             "closing_line": None, "caption_style": "word", "game_music": "duck", "game_shot_volume": 1.0,
-            "line_payoff_full": False, "one_story": False}
+            "line_payoff_full": False, "one_story": False, "open_on": "line1"}
 ABOUT = "about"                           # a series's own line on what it is for; not a setting
 CLOSING = "{closing_line}"                # in a line's "say": the closing line's words go here
 PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 NEW_SCRIPT_KEYS = ("series", "part", "length_s", "closing_line", "game_music", "game_shot_volume", "line_payoff_full",
-                   "one_story")
+                   "one_story", "open_on")
+OPEN_ON = ("line1", "payoff")             # make_short.OPEN_ON (Dec 19)
 NEW_SHOT_KEYS = ("audio", "game_music", "caption")
 
 
@@ -88,6 +91,9 @@ def setting_problem(key, value):
         return None if isinstance(value, bool) else "is true (each line's last shot is full screen or a lock-on) or false"
     if key == "one_story":
         return None if isinstance(value, bool) else "is true (--check warns when the shots are more than one event or go back) or false"
+    if key == "open_on":
+        return None if value in OPEN_ON else ("is \"line1\" (open on line 1's own shot) or \"payoff\" (open on 2 s of the shot "
+                                              "marked \"payoff\": true)")
     return f"is not a setting; the settings are {', '.join(DEFAULTS)}"
 
 

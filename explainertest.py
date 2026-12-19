@@ -2850,7 +2850,8 @@ def payoff_first_opens_on_the_payoff_on_real_frames():
              [shot("0:35"), shot("0:37")]]
     script = {"title": "Watch the GREEN light in this test", "description": "A made-up test Short.",
               "hashtags": ["#GTA6", "#GTAVI", "#Shorts"], "voice": "am_puck", "speed": 1.2, "sfx": False,
-              "caption_style": "v4", "lines": [{"say": s, "facts": [], "beats": b} for s, b in zip(says, beats)]}
+              "caption_style": "v4", "open_on": "payoff",          # Dec 19: the flash only when asked
+              "lines": [{"say": s, "facts": [], "beats": b} for s, b in zip(says, beats)]}
     path = ROOT / "payoff_script.json"
     path.write_text(json.dumps(script), encoding="utf-8")
     (root / "bank.json").write_text(json.dumps({"moments": [], "never_used": []}), encoding="utf-8")
