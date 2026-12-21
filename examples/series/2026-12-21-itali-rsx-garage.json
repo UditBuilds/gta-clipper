@@ -1,5 +1,5 @@
 {
-  "topic": "DRAFT (Dec 21 build day; the owner rewrites every line): a Grotti Itali RSX parked in a house garage on Vespucci Island, the side door broken open, the game's BREAK IN / CLONE KEY choice, driven out through the gate (the owner's saved clip _20261209224503). Opens, by the owner's Dec 21 rule, on her running past the house's garage door in sun (3:11.5), before the reveal; line 1 is a question; the drive from behind (4:38.0) is the last shot. Facts unconfirmed, the map seconds need the owner's approval",
+  "topic": "DRAFT v2 (Dec 21 evening; the owner's feedback on v1: when the car is shown, the voice says what it looks like): a Grotti Itali RSX parked in a house garage on Vespucci Island, the side door broken open, the game's BREAK IN / CLONE KEY choice, driven out through the gate (the owner's saved clip _20261209224503). Opens, by the owner's Dec 21 rule, on her running past the house's garage door in sun (3:11.5), before the reveal; line 1 is a question. The reveal says its colour and pattern over the lit garage (3:48.2, 3:51.2); a new line says its wheels and rear wing over her spin at a junction in sun (4:34.1, 4:36.2) and the drive from behind (4:38.0); the drive from behind (4:40.9) is the last shot. Facts unconfirmed; the map approval is the owner's own (Dec 21)",
   "topic_score": {
     "score": 4,
     "why": "a car any player can go and get, shown from the garage to the drive out in the owner's own footage, with the HUD's own area name and the map"
@@ -20,6 +20,9 @@
   "speed": 1.0,
   "sfx": true,
   "loop_ending": false,
+  "approved": [
+    {"file": "marked/Grand Theft Auto VI_20261209224503.webm", "from_s": "4:13.5", "to_s": "4:18.0", "why": "My own map with my marker on Vespucci Island. No story spoilers on it.", "map": true}
+  ],
   "lines": [
     {
       "say": "What's hiding in this garage in GTA 6?",
@@ -45,13 +48,15 @@
       "red": []
     },
     {
-      "say": "Break open the side door, and there it is: a Grotti Itali RSX.",
+      "say": "Break open the side door, and there it is: a black Grotti Itali RSX with white slashes down the side.",
       "facts": [
-        "own-garage-car-itali-rsx"
+        "own-garage-car-itali-rsx",
+        "own-garage-car-itali-rsx-look"
       ],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:15.9", "focus": 0.5, "seconds": 2.5},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:48.2", "focus": 0.5, "payoff": true}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:15.7", "focus": 0.5, "seconds": 2.7},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:48.2", "focus": 0.6, "seconds": 1.9, "payoff": true},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:51.2", "focus": 0.7}
       ],
       "green": ["GROTTI ITALI RSX"],
       "red": []
@@ -63,11 +68,24 @@
       ],
       "beats": [
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:50.2", "focus": 0.5, "seconds": 0.8},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:52.8", "focus": 0.5, "seconds": 1.3},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:52.9", "focus": 0.5, "seconds": 1.2},
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:54.3", "focus": 0.5, "seconds": 1.0},
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:08.3", "focus": 0.5}
       ],
       "green": ["CLONE THE KEY"],
+      "red": []
+    },
+    {
+      "say": "Out in the sun, you see white wheels with thin black spokes, and a black wing on the back.",
+      "facts": [
+        "own-garage-car-itali-rsx-look"
+      ],
+      "beats": [
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:34.1", "focus": 0.5, "seconds": 1.4},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:36.2", "focus": 0.4, "seconds": 1.5},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:38.0", "focus": 0.5}
+      ],
+      "green": ["WHITE WHEELS"],
       "red": []
     },
     {
@@ -77,7 +95,7 @@
       ],
       "beats": [
         {"beat": "lockon", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:02.0", "box": [30, 285, 420, 70], "zoom_max": 2.5},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:38.0", "focus": 0.5}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:40.9", "focus": 0.5}
       ],
       "green": ["RANDY"],
       "red": []
