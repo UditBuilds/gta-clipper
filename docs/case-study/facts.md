@@ -204,3 +204,79 @@ Dates are merge dates from `gh pr list --state merged` unless a commit is named.
 | 2026-12-16 to 12-18 | Series templates, game-audio shots, map approvals and an opening report (#69); Gemini's reviews of #69 and #71 fixed; Dec 17-18 work merged in one (#79) | PRs #69, #79; `docs/build-day-2026-12-17.md`, `docs/build-day-2026-12-18.md` |
 | 2026-12-19 | **Retention-driven:** the payoff flash at 0:00 becomes opt-in (`"open_on": "payoff"`), and a WARNING when the first picture cuts before 3 s, after the owner's "stayed to watch" numbers | PR #80; `docs/build-day-2026-12-19.md` lines 8-10, 47-62 |
 | 2026-12-20 / 12-21 | Two container-car Shorts opening on a 3 s drive (#81); then the owner's opening rule (frame 1 shows what line 1 talks about, just before the outcome, line 1 a question, no top banner): the Penumbra Short re-cut to open on the grinder and posted Dec 21 | PR #81; `docs/build-day-2026-12-20.md`; `docs/build-day-2026-12-21.md` lines 9-24; commit fb4907c |
+
+## 7. Decisions and mistakes
+
+**1. The vision-model veto: a negative result, kept (Oct 24).**
+- What happened: the held-out test was planned before its two videos were opened. On held-out, the frozen config made
+  exactly the same clips as no model, for 69.4 s of model time. A code rule written after the model's 3 dev mistakes turned
+  2 right calls into wrong ones on held-out.
+- What changed: the veto is off by default; the held-out videos count as dev data now, so a new claim needs new footage.
+- Proof: PR #8; `eval/HELDOUT_PLAN.md`; `README.md` lines 61-73 and 113-114. Its own limit: 14 rated clips from 2 videos
+  (`README.md` lines 141-142).
+
+**2. Fully automatic Shorts did not work; a human in the loop did (Nov 19-28).**
+- What happened: on launch night `/launch` made 1 Short instead of 3, and it was raw gameplay. The narrated Shorts that
+  followed got 203-1,241 views. An automatic finder picked a "funny" moment for the swearing in its dialogue: "The AI
+  couldn't judge funny."
+- What changed: the owner marks moments while playing and confirms every fact; the finders only suggest; `/launch` is
+  frozen (kept and tested, never run).
+- Proof: `docs/ENGINEERING_LOG.md` lines 872-876; `README.md` lines 86-88 and 100-109; PRs #39, #40; `CLAUDE.md`, "Build
+  freeze".
+
+**3. A slow ffmpeg start, found by measuring (Nov 23 to Dec 1).**
+- What happened: the installed ffmpeg took 1.9 s to start, every time; Windows held the new process before ffmpeg ran,
+  "most likely the virus scanner" (never proven which program). The suites run one by one took 75.5 min for 522 checks.
+- What changed: a byte-identical, SHA-256-checked copy starts in 0.03 s; the README says the full test run went from 75.5 min
+  to about 8 min, with more checks. On Dec 1 the slow start moved to the copy, so every run now times both once and uses the
+  faster.
+- Proof: `README.md` lines 122-127; `docs/ENGINEERING_LOG.md` line 1375; `fastff.py`; PR #32 (commit 445692a); PR #47
+  (commit 032570d).
+
+**4. The Dec 15 re-index accident led to the test guard (Dec 15-16).**
+- What happened: a deliberately broken check ran `bank.py build` with its default folders, and a real re-index changed the
+  owner's library: 5 files, review pages and 180 frame pictures.
+- What changed: that check got stand-ins; then `testguard.py` refuses every test write under the owner's folders, and one
+  refused write fails the run. A Gemini review of the guard found gaps, and was itself partly wrong once ("the flags in #8
+  are 0, not None"). The guard's known gaps are written down.
+- Proof: `docs/test-guard.md` lines 3-5 and 197; PR #68's body; `CLAUDE.md`, "Tests" ("Known gaps").
+
+**5. Openings: payoff first, then an unbroken drive, then the step before the reveal (Nov 30 to Dec 21).**
+- Nov 30: Gemini's whole-repo review said every Short wastes its first 2-4 s. Checked on the posted files: the info Shorts
+  showed their result 23.8-30.4 s in. Change: open on 2 s of the payoff, the hook spoken over it. (Proof:
+  `docs/payoff-first.md` lines 7-12; PR #45.)
+- Dec 19: the owner's "stayed to watch" numbers for 10 Shorts: with the payoff flash 51.0-59.8 %; the three best (83.1 %,
+  73.6 %, 71.5 %) open on one unbroken 3 s shot from behind a moving car in daylight, before the result. "A strong hint, not
+  proof." Change: the flash only on request (`"open_on": "payoff"`) and a 3 s opening warning. (Proof:
+  `docs/build-day-2026-12-19.md` lines 8-10; `docs/series.md` lines 220-224; PR #80.)
+- Dec 20: both container-car drafts open on a 3 s drive from behind the car. (Proof: `docs/build-day-2026-12-20.md`
+  lines 12-13; PR #81.)
+- Dec 21: the showroom Short (posted Dec 19; it opens on its payoff, the car driving out through the glass, joined to line
+  1's shot) kept 64.3 % against a channel average of 63.4 %, "so that opening was not proven". Change: the owner's rule
+  (frame 1 shows what line 1 talks about; bright and moving just before the outcome; line 1 doesn't give the ending away; no
+  top banner). The Penumbra Short now opens on the grinder cutting the lock, under the question "What's locked inside this
+  shipping container in GTA 6?", and was posted Dec 21. Its result: pending (owner). (Proof:
+  `docs/build-day-2026-12-21.md` lines 9-24, 40-42, 57; `examples/series/2026-12-18-showroom-through-glass.json`
+  (`"open_on": "payoff"`); commit fb4907c.)
+
+**6. The top banner, added then dropped (Dec 8 to Dec 21).**
+- What happened: a title banner of up to 5 words for 0-8 s was built for "4 Things I TESTED in GTA 6 Part 2", because "it
+  works in the first 2-3 s, where the swipe is decided"; after the first render the owner asked for it bigger (size 64 to 120).
+- What changed: from Dec 18 the Shorts use "Part 1's look": no top banner. On Dec 21 "No top banner" became part of the
+  owner's opening rule.
+- Proof: `docs/post-freeze-plan-2026-12-07.md` line 347; PR #53; commit 5676967; `docs/build-day-2026-12-18.md` line 22;
+  `docs/build-day-2026-12-21.md` line 14. The banner Short's own retention: not found in the repo.
+
+**7. Not every review finding is taken (Nov 30).**
+- What happened: Gemini's read-only review of PR #45 said "not safe to merge". Of the 12 findings the owner picked, 11 were
+  confirmed and fixed. GR#2's proposed fix would have brought back the morning's G#6 bug (a mark cut from the night before).
+- What changed: GR#2 was taken only partly (a date on the line itself pins the day), and the owner decides.
+- Proof: `docs/ENGINEERING_LOG.md` lines 1317-1320; `docs/fixes-2026-11-30.md` lines 22-28.
+
+**8. False cutscenes from a misread HUD icon (Nov 24).**
+- What happened: the index calls a stretch a cutscene when the minimap's player arrow isn't seen for 1.5 s. GTA 6 draws
+  that icon two ways, and the reader knew only one, so real gameplay was labelled "cutscene".
+- What changed: the reader learned the second look (PR #36): 34 of the 35 stretches whose minimap is on screen were fixed.
+  Not fixed: the grey icon under water (26.5 s still called a cutscene). GTA 6's bigger minimap from Dec 5 needed a second
+  layout (PR #55).
+- Proof: `docs/false-cutscenes-pr36.md` lines 3-8 and 103-107; PR #36's body; PR #55; `CLAUDE.md`, "Rules".
