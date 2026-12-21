@@ -5,7 +5,7 @@
     "why": "a car any player can go and get, shown from the map to the drive out in the owner's own footage"
   },
   "title": "This Car Was LOCKED In A Container In GTA 6",
-  "description": "I found a car locked in a shipping container in GTA 6, cut the lock and drove it out. Location: Gellhorn Motorsports Park, just south of Port Gellhorn. All my own gameplay on PS5. Comment which car I should find next.",
+  "description": "I found a car locked in a shipping container in GTA 6, cut the lock and drove it out. Location: Gellhorn Motorsports Park (Gellhorn Raceway on the map), just south of Port Gellhorn. All my own gameplay on PS5. Comment which car I should find next.",
   "hashtags": [
     "#GTA6",
     "#GTAVI",
@@ -66,7 +66,7 @@
       ],
       "beats": [
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:32.1", "focus": 0.5, "seconds": 1.1},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:33.6", "focus": 0.5, "seconds": 0.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:35.0", "focus": 0.5, "seconds": 0.9},
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:46.0", "focus": 0.5, "payoff": true}
       ],
       "green": ["BLUE DRAKE PENUMBRA"],
