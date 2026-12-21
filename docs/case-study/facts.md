@@ -280,3 +280,58 @@ Dates are merge dates from `gh pr list --state merged` unless a commit is named.
   Not fixed: the grey icon under water (26.5 s still called a cutscene). GTA 6's bigger minimap from Dec 5 needed a second
   layout (PR #55).
 - Proof: `docs/false-cutscenes-pr36.md` lines 3-8 and 103-107; PR #36's body; PR #55; `CLAUDE.md`, "Rules".
+
+## 8. Honest limits
+
+**Still manual** (each step is the owner's)
+
+- Playing and recording on the PS5, copying to a USB stick, and running the import. (Proof: `CLAUDE.md` step 1.)
+- Marking the moments for meme Shorts (a PS5 saved clip, or a line in `marks.txt`). (Proof: `CLAUDE.md` step 2;
+  `README.md` line 143: "Meme Shorts are only as good as my marks.")
+- Info Short scripts are written by Claude in chat; the owner confirms each fact and gives each cutscene or map approval in
+  their own words. (Proof: `CLAUDE.md` step 3.)
+- Watching every Short, uploading it by hand and running `bank.py posted`. Nothing uploads automatically. (Proof:
+  `CLAUDE.md` step 4; `README.md` line 8.)
+- Listening: Whisper misses much game speech and can miss mumbled swearing, so every game-audio shot still says "listen to
+  it". (Proof: `CLAUDE.md` step 3; `README.md` lines 144-145.)
+- Picking ideas: the scout prepares pages and Gemini writes candidates; the owner chooses. (Proof: `docs/scout.md`.)
+
+**What didn't work**
+
+- Fully automatic Shorts (`/launch`): 1 Short of raw gameplay on launch night, then flat narrated Shorts (203-1,241 views);
+  frozen since Dec 1. (Proof: `docs/ENGINEERING_LOG.md` line 874; `README.md` lines 86-88, 100-105; `CLAUDE.md`.)
+- The vision-model veto on GTA V: no gain on held-out. (Proof: `README.md` lines 61-73.)
+- Payoff-flash openings kept 51.0-59.8 % of viewers, below the drive openings' 71.5-83.1 %; the showroom opening (64.3 %)
+  was "not proven". (Proof: `docs/build-day-2026-12-19.md` line 8-10; `docs/build-day-2026-12-21.md` lines 16-19.)
+- The top banner was dropped (part 7, item 6).
+- On Dec 17 no NPC compilation could be made: no 4 clear reactions on one theme in footage a Short may use. (Proof:
+  `docs/build-day-2026-12-17.md` lines 125-126.)
+- "Memes bring almost no subscribers": owner's statement; not found in the repo.
+
+**What isn't proven**
+
+- The evidence is small: the GTA V held-out test is 14 rated clips from 2 videos, the GTA 6 mini-eval is in-sample, and
+  there is no held-out GTA 6 test. (Proof: `README.md` lines 141-142.)
+- The retention pattern behind the openings is 10 Shorts: "a strong hint, not proof". (Proof:
+  `docs/build-day-2026-12-19.md` line 8; PR #80's body.)
+- The grinder opening's result is pending (owner). Shorts B and C of Dec 21 are unposted drafts. (Proof:
+  `docs/build-day-2026-12-21.md` lines 66-130.)
+- The slow ffmpeg start's cause: "most likely the virus scanner", never proven. (Proof: `README.md` lines 124-125.)
+- The vision model misreads (a fall counts as a "stunt"; unsure labels are left out rather than fixed). (Proof:
+  `README.md` lines 144-145.)
+- The test guard stops accidents, not everything; its known gaps are listed. (Proof: `CLAUDE.md`, "Tests";
+  `docs/test-guard.md` section 6.)
+- Who confirms a fact: the code checks a fact's status, not who set it. 4 facts say `"status": "confirmed"` with
+  `"checked_by": "claude"` (public news facts, checked Nov 13-17), while `facts.json`'s own rule says only the owner gives a
+  fact as confirmed. Who set those 4 to confirmed: not found. (Proof: `facts.py:183-194`; `facts.json`, its `about` list
+  and those 4 facts.)
+- The README's test counts (947 / 940 / 866) are older than the last runs (942 quick on Dec 21, 1012 full on Dec 19, 929 on
+  GitHub). (Proof: `README.md` lines 7-8 and 90-92; part 3.)
+
+**Scope and money**
+
+- Built for one Windows laptop: Windows paths, Ollama for the index and the safety question, an NVIDIA GPU used when there
+  is one; the recordings are not in the repo. (Proof: `README.md` lines 146-147.)
+- The program is 39 Python files at the repo's root (32,137 lines) and `launch.py` alone is 3,348 lines. (Proof: part 3.)
+- The channel earns nothing yet: owner's statement; not found in the repo.
+- 27 subscribers: owner, YouTube Studio; not found in the repo.
