@@ -8,7 +8,7 @@ choices: where the subject is ("focus"), a slide across the whole picture ("pan"
 layout ("framed" card or "full" screen), the card's shape ("card_aspect"), a pill "label" and "marks" on the picture.
 The README lists them all. Everything is checked first, so a missing file or a bad setting stops before anything renders.
 
-The look (PR 17, "Neon Getaway"): a landscape picture floats as a framed card over a blurred, darkened copy of itself;
+The look (PR 17, the channel's own look): a landscape picture floats as a framed card over a blurred, darkened copy of itself;
 a portrait one fills the screen. Text cards sit over a blurred picture too, never on black. Captions show one chunky
 yellow word at a time.
 
@@ -325,7 +325,7 @@ COLOUR_OUT = "out_color_matrix=bt709:out_range=tv"
 COLOUR_TAGS = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
 
 
-HANDLE = "@NeonGetawayYT"       # the channel (Nov 26: some end cards left out its "YT", another handle)
+HANDLE = "@ProofinVice"         # the channel (Dec 21: renamed from Neon Getaway; its old handle is refused like any other)
 
 
 def handle_problem(text):

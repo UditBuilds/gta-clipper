@@ -47,7 +47,7 @@ voice, lines) with footage beats:
   "description": "One or two plain sentences. No hashtags here.",
   "hashtags": ["#GTA5", "#GTA6", "#Shorts"],
   "voice": "am_puck", "speed": 1.05, "music": "auto", "sfx": true,
-  "end_pill": "@NeonGetawayYT • Subscribe",
+  "end_pill": "@ProofinVice • Subscribe",
   "footage": {"game_audio": true, "profile": "gta5"},
   "lines": [
     {"say": "What the voice says.", "facts": [],

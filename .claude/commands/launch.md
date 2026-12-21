@@ -204,7 +204,7 @@ spoken call to action (and since PR 30 no subscribe pill either: the Short ends 
 
 **Title** 32-46 characters with 1-2 words in ALL CAPS (Title Case is fine), **no hashtags** (they go in `"hashtags"`,
 printed under the description in upload.txt), its key verb the hook's (rule 10); description exactly 2 sentences, 3-5
-hashtags (`#GTA6`, `#GTAVI`, `#Shorts`; a `--game gta5` trial uses `#GTA5`). The channel is **@NeonGetawayYT**: an
+hashtags (`#GTA6`, `#GTAVI`, `#Shorts`; a `--game gta5` trial uses `#GTA5`). The channel is **@ProofinVice**: an
 end card naming any other handle is refused.
 
 Leave a pick out of `shorts.json` if it can't keep these rules; say why in the report. (v4 is the only engine: the old

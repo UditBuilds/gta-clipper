@@ -1242,13 +1242,13 @@ def the_short_ends_as_the_talking_ends_or_on_the_replay():
 @check
 @testkit.full
 def no_subscribe_pill_and_no_click_in_a_v4_short():
-    """the v4 Short has no "@NeonGetaway • Subscribe" pill in its captions and no click in its sound effects (only the
+    """the v4 Short has no "@ProofinVice • Subscribe" pill (nor the old @NeonGetaway one) in its captions and no click in its sound effects (only the
     cuts' whooshes), and its first word is at 0.0 s"""
     made = plain_render()
     ass = (made.out / "captions.ass").read_text(encoding="utf-8")
     log = made.log
     last = max(w["end_s"] for w in log["word_times"])
-    return ("Subscribe" not in ass and "NeonGetaway" not in ass
+    return ("Subscribe" not in ass and "ProofinVice" not in ass and "NeonGetaway" not in ass
             and all(x["kind"] == "whoosh" for x in log["sfx"]) and log["word_times"][0]["start_s"] <= 0.2
             and log["durations"]["video_s"] - last <= cutplan.END_AFTER_WORDS_S + 0.05)
 

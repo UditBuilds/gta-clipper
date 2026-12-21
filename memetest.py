@@ -438,7 +438,7 @@ def the_short_hard_cuts_0_5_to_1_5_s_after_the_punchline():
     replay_long = rule(7, spec(to_s=104.5, reaction_end_s=None, edit={"type": "replay", "back_s": 0.5, "for_s": 3.5}))
     talk_ok = not rule(7, talk())
     card = rule(7, spec(end_card="Subscribe"))
-    pill = rule(7, spec(end_pill="@NeonGetawayYT"))
+    pill = rule(7, spec(end_pill="@ProofinVice"))
     return (bool(ok and soon and late and replay_ok and replay_long and talk_ok and card and pill),
             (soon, late, replay_ok, replay_long, card, pill))
 
