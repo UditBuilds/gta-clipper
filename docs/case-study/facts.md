@@ -53,3 +53,49 @@ which reads the scout's pages (stage 6).
   to the CPU encoder `libx264`. (Proof: `explainer.py:3786`; `clip.py:1031-1036`.)
 - **Two Pythons:** `.venv` (Python 3.14, standard library only) and `.venv-tts` (Python 3.13: Kokoro, numpy,
   faster-whisper). No other pip packages. (Proof: `CLAUDE.md`, "Rules"; `requirements-explainer.txt`.)
+
+## 3. Numbers
+
+Commands ran in Git Bash in the repo's folder on 2026-12-21, unless the line says otherwise. Data files were only read.
+
+### The repo
+
+| number | what it counts | proof (command or file) |
+|---|---|---|
+| **73** merged PRs | #1-#70, #79, #80, #81; first merged 2026-10-22 (#1), last 2026-12-21 (#81) | `gh pr list --state merged --limit 500 --json number --jq length` |
+| 8 open PRs, 0 closed without merging | #71-#78. The work of #71, #72, #76, #77 and #78 reached `main` inside #79 ("Dec 17-18 in one"); #75 was replaced by #81; #73 and #74 are drafts | `gh pr list --state all --limit 500 --json number,state`; PR #79's title and body; PR #81's body |
+| **709** commits on `main` | 617 without merges, 92 merges | `git rev-list --count main`; `--no-merges`; `--merges` |
+| first commit **2026-10-20** | 469363e, "Add v1 gameplay auto-clipper with synthetic self-test" | `git log --reverse --format='%h %ad %s' --date=iso main` |
+| last commit **2026-12-21** | f4b6126, the merge of PR #81 | `git log -1 main` |
+| 50 days with a commit | out of the 63 days from Oct 20 to Dec 21 | `git log main --format=%ad --date=short \| sort -u \| wc -l` |
+| **81** Python files, **66,346** lines | all tracked `.py` files; lines by `wc -l`, so blank and comment lines count | `git ls-files -- '*.py' \| wc -l`; the same list through `xargs cat \| wc -l` |
+| of those: 39 files, 32,137 lines | the program (root `.py` files that are not tests, plus `testguard_site/sitecustomize.py`) | the same commands, leaving out `archive/`, `eval/` and the test files |
+| 29 files, 28,680 lines | the tests (`*test.py`, `testkit.py`, `run_tests.py`) | the same commands |
+| 9 files, 4,804 lines; 4 files, 725 lines | `archive/` (dead code kept, `docs/archive.md`); `eval/` | the same commands |
+| largest files | `explainer.py` 4,412 lines, `banktest.py` 3,559, `launch.py` 3,348 | `git ls-files -- '*.py' \| xargs wc -l \| sort -rn` |
+
+### Tests (from the notes and logs; not re-run for this file)
+
+| number | what | proof |
+|---|---|---|
+| **942** checks, 25 suites, PASS | the last run in the build-day notes: `run_tests.py --quick`, Dec 21, 6.9 min | `docs/build-day-2026-12-21.md` line 134 |
+| **1012** checks, 27 suites, PASS | the last full run: `run_tests.py --full --frozen`, Dec 19, at e7b5927, 12.7 min | `docs/build-day-2026-12-19.md` line 81; PR #80's body |
+| 1012 | the sum of the 27 suites' listed check counts (each suite must run at least its number) | `run_tests.py` lines 63-91 (`SUITES`) |
+| **929** checks, 25 suites, PASS | GitHub's `--ci` on `main` after PR #81 (f4b6126), 10.7 min, Windows runner | `gh run view 50775973916 --log` (line "TOTAL: 929 checks passed in 25 suites") |
+| 522 checks in 75.5 min, then 536 in 8.2 min | the suites run one by one (Nov 23) vs the first `run_tests.py --full` (PR #31) | `docs/ENGINEERING_LOG.md` lines 1375-1376 |
+
+The README's own test numbers (947 / 940 / 866) are older than these. (Proof: `README.md` lines 7-8 and 90-92.)
+
+### The owner's footage and records (in `../gta`, outside the repo)
+
+Read with small `json.load` scripts under `.venv`. `bank.py` was not run.
+
+| number | what | proof |
+|---|---|---|
+| **145** files indexed | 141 GTA 6 (96 recordings in `input`, 45 saved clips in `marked`) and 4 GTA V test files; 15.33 hours in all; every one indexed by `qwen3-vl:4b-instruct` | `../gta/library/library.json` (`"updated": "2026-12-17T21:11:46"`): count of `videos` by `game`, folder and `model`, sum of `duration_s` |
+| **1705** moments in the content bank | from 141 GTA 6 files (14.2 h recorded); status: 1583 new, 107 posted, 15 rendered, 0 rejected | `../gta/bank/content_bank.json` (`"built": "2026-12-17T21:38:47"`; the file was last written on Dec 21 by `bank.py posted`): `len(moments)`, `totals` |
+| 1419 -> 1705 | moments before and after the Dec 17 build of 22 new files (2 h 12 min) | `docs/build-day-2026-12-17.md` line 154 |
+| **33** topics in `posted_topics.json` | **31** with a posted day (2026-11-11 to 2026-12-21), 1 planned (2026-11-21), 1 with no day ("GTA 5 biker clip") | `posted_topics.json`: count of `topics` by `posted` / `planned` |
+| 31 posted, by type | discovery 11, news 5, meme 4, crash 3, star rise 2, stunt 2, and 1 each of gta5 ride, heat-icons, aircraft taken, robbery | the same file, `type` of each posted topic |
+| 26 posted Shorts with locked footage | Shorts that used the owner's own footage; 11 more are "rendered" (no lock) | `../gta/shorts/_used_footage.json`: `shorts` by `status` |
+| **98** facts in `facts.json` | 50 confirmed (46 by the owner, 4 marked `checked_by: claude`), 19 reported, 29 unverified; 58 are about the owner's own footage | `facts.json`: count by `status`, `checked_by`, `kind` |
