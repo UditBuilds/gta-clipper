@@ -1,0 +1,90 @@
+{
+  "topic": "A car locked in an orange SCOOP shipping container at Gellhorn Motorsports Park: the gates, the grinder, the reveal (the HUD names it the Maibatsu Blue Drake Penumbra) and the drive out (the owner's Dec 17 footage, _20261217175655). Dec 20 build day: replaces PR #75's draft; opens on one unbroken 3 s drive from behind the car in daylight (1:13.5), no payoff flash; facts unconfirmed, the map seconds need the owner's approval",
+  "topic_score": {
+    "score": 4,
+    "why": "a car any player can go and get, shown from the map to the drive out in the owner's own footage"
+  },
+  "title": "This Car Was LOCKED In A Container In GTA 6",
+  "description": "I found a car locked in a shipping container in GTA 6, cut the lock and drove it out. Location: Gellhorn Motorsports Park (Gellhorn Raceway on the map), just south of Port Gellhorn. All my own gameplay on PS5. Comment which car I should find next.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "cars",
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "approved": [
+    {"file": "input/Grand Theft Auto VI_20261217175655.webm", "from_s": "0:04.0", "to_s": "0:08.5", "why": "My own map with my marker at the container yard by the race track. No story spoilers on it.", "map": true}
+  ],
+  "lines": [
+    {
+      "say": "What's locked inside this shipping container in GTA 6?",
+      "facts": [
+        "own-container-car-penumbra"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:26.7", "focus": 0.5, "seconds": 2.4, "sound": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:21.6", "focus": 0.5}
+      ],
+      "green": ["SHIPPING CONTAINER"],
+      "red": []
+    },
+    {
+      "say": "It's at Gellhorn Motorsports Park, just south of Port Gellhorn.",
+      "facts": [
+        "own-container-car-map"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "1:12.8", "focus": 0.0},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:04.9", "focus": 0.5, "seconds": 3.0}
+      ],
+      "green": ["GELLHORN MOTORSPORTS PARK"],
+      "red": []
+    },
+    {
+      "say": "Go through the wooden gates, find the orange container, and cut the lock.",
+      "facts": [
+        "own-container-car-penumbra"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:17.7", "focus": 0.5},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:24.4", "focus": 0.5, "seconds": 2.0}
+      ],
+      "green": ["ORANGE CONTAINER"],
+      "red": []
+    },
+    {
+      "say": "Open the doors, and there it is: the Maibatsu Blue Drake Penumbra.",
+      "facts": [
+        "own-container-car-penumbra"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:32.1", "focus": 0.5, "seconds": 1.1},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:35.0", "focus": 0.5, "seconds": 0.9},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:46.0", "focus": 0.5, "payoff": true}
+      ],
+      "green": ["BLUE DRAKE PENUMBRA"],
+      "red": []
+    },
+    {
+      "say": "Then I drove it out, onto the wet roads. {closing_line}",
+      "facts": [
+        "own-container-car-penumbra"
+      ],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:53.0", "focus": 0.5, "seconds": 1.2},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "1:01.8", "focus": 0.5, "seconds": 1.2},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "1:14.0", "focus": 0.5}
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}

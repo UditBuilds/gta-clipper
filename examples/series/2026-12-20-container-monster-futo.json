@@ -1,0 +1,88 @@
+{
+  "topic": "DRAFT (Dec 20 build day; Dec 21: lines 1 and 4 rewritten by Claude to the owner's new opening rule, DRAFT, and line 3's shots changed): a Karin Monster Futo locked in an orange SCOOP shipping container behind an old pink trailer in Port Gellhorn, the neighbours yelling while the lock is cut (the owner's saved clip _20261212125912). Opens on one unbroken 3 s drive from behind the car in daylight (2:46.0); no map shot yet (the clip's map has the story list over it); fact unconfirmed, the trailer and container seconds need the owner's approval",
+  "topic_score": {
+    "score": 4,
+    "why": "a car any player can go and get, with the neighbours' lines as the joke, in the owner's own footage"
+  },
+  "title": "GTA 6 Hid A MONSTER Car Behind This Trailer",
+  "description": "I found a Monster Futo locked in a shipping container behind an old trailer in GTA 6, cut the lock and drove it out. Location: Port Gellhorn, behind an old pink trailer. All my own gameplay on PS5. Comment which car I should find next.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "cars",
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "What's locked in this container behind a trailer in GTA 6?",
+      "facts": [
+        "own-container-car-monster-futo"
+      ],
+      "beats": [
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "2:02.2", "focus": 0.5, "seconds": 2.2},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "1:56.0", "focus": 0.5}
+      ],
+      "green": ["BEHIND A TRAILER"],
+      "red": []
+    },
+    {
+      "say": "It's in Port Gellhorn, behind this old pink trailer.",
+      "facts": [
+        "own-container-car-monster-futo"
+      ],
+      "beats": [
+        {"beat": "lockon", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "0:30.0", "box": [28, 766, 310, 48], "zoom_max": 2.5},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "1:16.2", "focus": 0.5}
+      ],
+      "green": ["PORT GELLHORN"],
+      "red": []
+    },
+    {
+      "say": "Walk through the trailer and out the back door, ignore the guy yelling at you, and cut the lock.",
+      "facts": [
+        "own-container-car-monster-futo"
+      ],
+      "beats": [
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "1:26.4", "focus": 0.5, "seconds": 1.4},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "1:53.2", "focus": 0.5, "seconds": 1.3},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "1:58.0", "focus": 0.5, "seconds": 1.0},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "2:06.6", "focus": 0.5}
+      ],
+      "green": ["BACK DOOR"],
+      "red": []
+    },
+    {
+      "say": "Open the doors, and I found this Karin Monster Futo.",
+      "facts": [
+        "own-container-car-monster-futo"
+      ],
+      "beats": [
+        {"beat": "card", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "2:04.4", "card_aspect": "16:9", "seconds": 2.0, "audio": "game", "caption": "*I can smell you from here.*"},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "2:09.1", "focus": 0.5, "hide_subtitles": true},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "2:11.5", "focus": 0.5, "seconds": 2.0, "payoff": true}
+      ],
+      "green": ["MONSTER FUTO"],
+      "red": []
+    },
+    {
+      "say": "{closing_line}",
+      "facts": [
+        "own-container-car-monster-futo"
+      ],
+      "beats": [
+        {"beat": "card", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "2:14.1", "card_aspect": "16:9", "seconds": 2.8, "audio": "game", "caption": "*Pfft. No one know*|*what a joke is anymore?*"},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212125912.webm", "at": "2:24.6", "focus": 0.5}
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}
