@@ -1,5 +1,5 @@
 {
-  "topic": "DRAFT (Dec 21 build day; the owner rewrites every line): a Grotti Itali RSX parked in a house garage on Vespucci Island, walked into through the side door, the game's BREAK IN / CLONE KEY choice, driven out through the gate (the owner's saved clip _20261209224503). Opens on one unbroken 3 s drive from behind the car in sun (4:38.0); no payoff flash; facts unconfirmed, the map seconds need the owner's approval",
+  "topic": "DRAFT (Dec 21 build day; the owner rewrites every line): a Grotti Itali RSX parked in a house garage on Vespucci Island, the side door broken open, the game's BREAK IN / CLONE KEY choice, driven out through the gate (the owner's saved clip _20261209224503). Opens, by the owner's Dec 21 rule, on her running past the house's garage door in sun (3:11.5), before the reveal; line 1 is a question; the drive from behind (4:38.0) is the last shot. Facts unconfirmed, the map seconds need the owner's approval",
   "topic_score": {
     "score": 4,
     "why": "a car any player can go and get, shown from the garage to the drive out in the owner's own footage, with the HUD's own area name and the map"
@@ -22,15 +22,14 @@
   "loop_ending": false,
   "lines": [
     {
-      "say": "This Grotti Itali RSX was parked in a house garage in GTA 6, and I drove it out.",
+      "say": "What's hiding in this garage in GTA 6?",
       "facts": [
         "own-garage-car-itali-rsx"
       ],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:38.0", "focus": 0.5, "seconds": 3.0},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:48.2", "focus": 0.5}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:11.5", "focus": 0.5}
       ],
-      "green": ["GROTTI ITALI RSX"],
+      "green": ["GARAGE"],
       "red": []
     },
     {
@@ -40,36 +39,35 @@
       ],
       "beats": [
         {"beat": "lockon", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "2:06.2", "box": [30, 698, 305, 44], "zoom_max": 2.5},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:15.2", "focus": 0.5}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:15.2", "focus": 0.5, "seconds": 1.5}
       ],
       "green": ["VESPUCCI ISLAND"],
       "red": []
     },
     {
-      "say": "Walk in through the side door, and the game lets you break in or clone the key.",
+      "say": "Break open the side door, and there it is: a Grotti Itali RSX.",
       "facts": [
         "own-garage-car-itali-rsx"
       ],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:16.8", "focus": 0.5, "seconds": 1.5},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:50.1", "focus": 0.5, "seconds": 0.9},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:52.8", "focus": 0.5, "seconds": 1.3},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:54.3", "focus": 0.5}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:15.9", "focus": 0.5, "seconds": 2.5},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:48.2", "focus": 0.5, "payoff": true}
       ],
-      "green": ["CLONE THE KEY"],
+      "green": ["GROTTI ITALI RSX"],
       "red": []
     },
     {
-      "say": "Get in, back it out of the garage, and drive it out through the gate.",
+      "say": "The game lets you break in or clone the key, then drive it out through the gate.",
       "facts": [
         "own-garage-car-itali-rsx"
       ],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:58.4", "focus": 0.5, "seconds": 0.8},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:03.3", "focus": 0.5, "seconds": 1.4},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:08.3", "focus": 0.5, "payoff": true}
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:50.2", "focus": 0.5, "seconds": 0.8},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:52.8", "focus": 0.5, "seconds": 1.3},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:54.3", "focus": 0.5, "seconds": 1.0},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:08.3", "focus": 0.5}
       ],
-      "green": ["THROUGH THE GATE"],
+      "green": ["CLONE THE KEY"],
       "red": []
     },
     {
@@ -78,8 +76,8 @@
         "own-garage-car-itali-rsx"
       ],
       "beats": [
-        {"beat": "card", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:01.0", "card_aspect": "16:9", "seconds": 2.0},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:10.3", "focus": 0.5}
+        {"beat": "lockon", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:02.0", "box": [30, 285, 420, 70], "zoom_max": 2.5},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:38.0", "focus": 0.5}
       ],
       "green": ["RANDY"],
       "red": []
