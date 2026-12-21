@@ -99,3 +99,22 @@ Read with small `json.load` scripts under `.venv`. `bank.py` was not run.
 | 31 posted, by type | discovery 11, news 5, meme 4, crash 3, star rise 2, stunt 2, and 1 each of gta5 ride, heat-icons, aircraft taken, robbery | the same file, `type` of each posted topic |
 | 26 posted Shorts with locked footage | Shorts that used the owner's own footage; 11 more are "rendered" (no lock) | `../gta/shorts/_used_footage.json`: `shorts` by `status` |
 | **98** facts in `facts.json` | 50 confirmed (46 by the owner, 4 marked `checked_by: claude`), 19 reported, 29 unverified; 58 are about the owner's own footage | `facts.json`: count by `status`, `checked_by`, `kind` |
+
+## 4. Safety and quality gates
+
+A gate that says NOT READY stops a Short; a WARNING only prints. One line each: what it stops, and where.
+
+| gate | what it stops | file (and line) |
+|---|---|---|
+| Owner-confirmed facts | A script line that states an unverified fact; a "reported" fact said in other words than its safe wording; a number no fact backs. Only the owner runs `facts.py confirm`. A time-sensitive fact goes stale after 3 days. | `facts.py:183-184` (unverified), `:189-194` (safe wording), `:36` (`STALE_DAYS = 3`), `:440` ("only the owner does this") |
+| Approvals for cutscenes and maps | Footage the index calls "cutscene" or "phone", unless the script's `"approved"` list covers those seconds with the owner's words ("why"); the full-screen map only with `"map": true` as well. Menus and loading screens are never let through, and every other check still runs. | `make_short.py:22`, `:1044`, `:1084`, `:1153` (`approved_index`); `CLAUDE.md` step 3 |
+| Footage locks | Footage that was posted or rejected, in any Short, ever again. Locks are matched by gameplay time across file names, so a saved clip of locked gameplay is locked too. Only posting locks; a render never does. | `make_short.py:1314`; `footage_short.py:413` (`write_used`), `:435` (`locked`); `saved_clips.py:322` (`lock_view`); `bank.py posted` |
+| The test guard | Any test, or program a test starts, that tries to create, change, rename or delete anything under `../gta`, `../gta-backups` or the backup folder. Reading still works. One refused write fails the run. | `testguard.py:4`, `:30` (`PROTECTED`), `:416` (`sys.addaudithook`); `docs/test-guard.md`; PR #68 |
+| The heavy-job lock | A second heavy job (render, voice, Whisper, vision model, test run) while one runs, on a 24 GB laptop. A second, short lock guards the owner's records while they are written. | `heavy.py:1-15` (why), `:174` (`acquire`), `:230` (`job`) |
+| NOT READY flags | Posting a Short whose checks failed: the folder gets `NOT READY.txt` and `"ready": false`, and `bank.py posted` refuses it unless `--posted-anyway` (for one already on YouTube). | `make_short.py:2010` (`NOT_READY_FILE`); `bank.py:1726`, `:2098`; PR #64 |
+| The safety question | Footage the vision model's notes say may never be shown (a child with guns, shooting, a body or blood; a body with blood); blood in the first 7 s; unchecked footage (no Ollama or a broken answer means NOT READY). | `safety.py:337` (`never_shown`), `:452` (`check_moment`); `prompts/safety_v3.txt`; `make_short.py:1381` |
+| The Whisper swearing check | In an info Short, a swear word heard in the first 7 s fails it; a meme Short keeps the game's own swearing and flags it. Every game-audio shot is flagged "listen to it". | `speech.py:23` (`FIRST_S = 7.0`), `:115` (`swearing`); `make_short.py:1390-1391`; `README.md` lines 53-55 |
+| The pacing check | A Short with more than 6 picture changes every 10 s, fewer than 4, or a picture held over 3 s: make_short's READY needs no pacing warning. (Dec 21: a render at 6.4 changes was NOT READY, so a shot was dropped.) | `explainer.py:276-282` (`MAX_CHANGES_PER_10_S = 6.0`, `MAX_GAP_S = 3.0`), `:4333`; `make_short.py:38`; `docs/build-day-2026-12-21.md` lines 51-52 |
+| True peak | A render whose sound peaks over -1 dBTP: it is limited and measured again. | `safety.py:567` (`guard_true_peak`); `explainer.py:3956`; `meme_short.py:1473` |
+| Damaged records | Any program going on with a damaged record file: it stops with an ERROR instead of reading it as empty. | `index.py:714` (`read_record`); `CLAUDE.md`, "Owner state"; PR #35 (item B1) |
+| The opening warning (warn only) | Nothing: it prints a WARNING when the first picture cuts before 3.0 s. | `make_short.py:596` (`opening_cut_s`); `docs/series.md` section 8 |
