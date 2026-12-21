@@ -118,3 +118,69 @@ A gate that says NOT READY stops a Short; a WARNING only prints. One line each: 
 | True peak | A render whose sound peaks over -1 dBTP: it is limited and measured again. | `safety.py:567` (`guard_true_peak`); `explainer.py:3956`; `meme_short.py:1473` |
 | Damaged records | Any program going on with a damaged record file: it stops with an ERROR instead of reading it as empty. | `index.py:714` (`read_record`); `CLAUDE.md`, "Owner state"; PR #35 (item B1) |
 | The opening warning (warn only) | Nothing: it prints a WARNING when the first picture cuts before 3.0 s. | `make_short.py:596` (`opening_cut_s`); `docs/series.md` section 8 |
+
+## 5. How it was built: the AI-agent workflow
+
+**Who writes the code**
+
+- 613 of the 617 non-merge commits on `main` carry a Claude co-author line: Claude Opus 5.5 on 570 (Oct 20 to Dec 21),
+  Claude Fable 5.2 on 26 (Nov 10-14), Claude Sonnet 5.5 on 17 (Nov 13-29). (Proof:
+  `git log main --no-merges --format=%B | grep -iE '^Co-Authored-By: Claude' | sort | uniq -c`; the dates from
+  `git log main --no-merges --grep="Co-Authored-By: Claude <model>"`.)
+- The 4 without one: two "facts confirmed, Short posted" commits (1c8a02a, Dec 11; fd80d83, Dec 15), a "WIP" commit of
+  Nov 16 (e70df72) and a README edit on GitHub (0ed4038, Oct 25). (Proof: the same `git log`, listing commits without the line.)
+- "I don't write code by hand": the owner's statement. The trailers above support it; the repo can't prove it. The README
+  says "Built with Claude Code. I designed the evals, rated every clip, marked the moments, confirmed every fact and made the
+  decisions at each step." (Proof: `README.md` lines 196-197.)
+
+**Briefs and build days**
+
+- A build day starts from the owner's plan and runs unattended; the notes are written as it goes, "so a crash or a lost
+  context loses nothing". (Proof: `docs/build-day-2026-12-17.md` lines 1-4; the first line of each build-day file says
+  "unattended".)
+- Where the work differs from the brief, the notes say so and why: for example "Changed from the brief, and why" (Dec 20)
+  and "What the frames show, against the brief" (Dec 21). (Proof: `docs/build-day-2026-12-20.md` line 61;
+  `docs/build-day-2026-12-21.md` line 101.)
+- Each build day ends with the owner's own steps (what to watch, which facts to confirm, which approvals to give, in their
+  words) and a list "What I am unsure about". (Proof: `docs/build-day-2026-12-19.md` lines 110-166;
+  `docs/build-day-2026-12-21.md` lines 136-173.)
+- Nothing real is approved by the agent: previews are `--review` renders with SIMULATED approvals; only the owner confirms
+  facts and gives approvals. (Proof: `docs/build-day-2026-12-19.md` lines 3-5; `docs/build-day-2026-12-21.md` lines 3-7.)
+- **Build-day notes: 6 files** for 5 build days (Dec 17, 18, 19, 20, 21; Dec 17 has a second file of research notes).
+  (Proof: `ls docs/build-day-*.md`.) Before them, the record is `docs/ENGINEERING_LOG.md` (1,434 lines, the PR-by-PR diary
+  to Dec 1) and day files such as `docs/review-day-2026-11-28.md` and `docs/night-2026-11-28.md`. (Proof: `wc -l`;
+  `ls docs`.)
+- Parallel work in git worktrees: four are checked out today beside the repo (`../gta-clipper-int`, `-one`, `-r3`,
+  `-stories`). (Proof: `git worktree list`.)
+- Claude Code commands for the owner: `.claude/commands/launch.md`, `new-short.md`, `batch-shorts.md`, `footage-short.md`.
+  (Proof: `ls .claude/commands`.)
+
+**Gemini's read-only reviews**
+
+- The method: every finding is looked up in the code first; a check is written that fails on the old code; then the
+  smallest fix. 21 commit subjects on `main` say "checks first" or that a check fails on the old code. (Proof:
+  `docs/fixes-2026-11-30.md` line 3; `docs/build-day-2026-12-17.md` lines 74-90; commits ef02813 then c0a373c;
+  `git log main --no-merges --format=%s | grep -ciE 'checks? first|failing checks first|fail on the code'`.)
+- **Merged PRs that a review named as Gemini's changed: 7.**
+
+  | PR | the review | proof |
+  |---|---|---|
+  | #45 | two read-only reviews of the PR: GR#1-#18 (the owner picked 12; 11 confirmed and fixed, GR#2 partly) and R2#1-#16 (14 picked, all confirmed) | `docs/fixes-2026-11-30.md`, `docs/fixes-2026-11-30b.md`; `docs/ENGINEERING_LOG.md` lines 1315-1340 |
+  | #53 | "a read-only Gemini review" (review #1-#12) | PR #53's body; commits 1ba5f57, fc9e12b |
+  | #60 | Gemini #1-#14 (locks by gameplay time, saved clips) | commits 652db0e, 9158144, fb04d42, ecc3c0a, 83c3f38, c4d51af |
+  | #64 | "the Dec 15 Gemini audit" (records and locks; 12 findings) | PR #64's body; `run_tests.py:121` |
+  | #68 | "A read-only review (Gemini) found gaps in the guard" | `docs/test-guard.md` line 197; PR #68's body |
+  | #69 | "The review of Dec 17 (Gemini, read-only)": findings #1-#13 and one more from its list, all confirmed | PR #69's body; `docs/build-day-2026-12-17.md` lines 72-101 |
+  | #79 | Gemini's six findings on #69 and its six (a-f) on #71 | PR #79's body; commits ac667c4, 63b61ef, 43d999c, 1739382 |
+
+- **Outside read-only reviews whose reviewer the repo doesn't name: 5 more merged PRs** (#30, #35, #37, #38, #43). #43's
+  findings are numbered G#1-G#5, and `docs/ENGINEERING_LOG.md` line 1285 credits G#6-G#8 to "Gemini's whole-repo review of
+  Nov 29", so #43 is likely Gemini's too; its own doc says only "A read-only review of origin/main (8547a92)". (Proof:
+  PR #30's body, "Step 0: the outside review's claims"; PR #35's title; PR #37's body ("G37"); PR #38's body ("G38");
+  `docs/fixes-2026-11-29.md` line 3.) PR #5 checked "an outside reviewer's eight claims" (Oct 23). (Proof: PR #5's body.)
+- Gemini also has a second job: it reads the scout's pages and writes the Short ideas (`candidates.md`); that is not a
+  review. (Proof: `docs/scout.md` lines 3-5, 52-60; PR #67.)
+- **"In a separate clone": partly found.** `../gta-clipper-review` is a clone of its own (its `.git` is a folder, not a
+  worktree link), on commit fab35c5 of Dec 18. That proves a separate clone exists, not that Gemini runs there: that part
+  is the owner's statement, not found in the repo. (Proof: `git -C ../gta-clipper-review rev-parse --git-dir` gives `.git`;
+  `git worktree list` doesn't list it.)
