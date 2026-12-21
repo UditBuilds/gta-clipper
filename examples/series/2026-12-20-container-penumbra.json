@@ -20,15 +20,18 @@
   "speed": 1.0,
   "sfx": true,
   "loop_ending": false,
+  "approved": [
+    {"file": "input/Grand Theft Auto VI_20261217175655.webm", "from_s": "0:04.0", "to_s": "0:08.5", "why": "My own map with my marker at the container yard by the race track. No story spoilers on it.", "map": true}
+  ],
   "lines": [
     {
-      "say": "This car was locked inside a shipping container in GTA 6, and I drove it right out.",
+      "say": "What's locked inside this shipping container in GTA 6?",
       "facts": [
         "own-container-car-penumbra"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "1:13.5", "focus": 0.5, "seconds": 3.0},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:50.0", "focus": 0.5}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:26.7", "focus": 0.5, "seconds": 2.4, "sound": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:21.6", "focus": 0.5}
       ],
       "green": ["SHIPPING CONTAINER"],
       "red": []
@@ -52,9 +55,7 @@
       ],
       "beats": [
         {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:17.7", "focus": 0.5},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:20.4", "focus": 0.5, "seconds": 1.1},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:26.7", "focus": 0.5, "seconds": 1.2},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:27.9", "focus": 0.5, "seconds": 2.0, "audio": "game"}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:24.4", "focus": 0.5, "seconds": 2.0}
       ],
       "green": ["ORANGE CONTAINER"],
       "red": []
@@ -78,9 +79,9 @@
         "own-container-car-penumbra"
       ],
       "beats": [
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:53.0", "focus": 0.5, "seconds": 1.4},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:57.0", "focus": 0.5, "seconds": 1.4},
-        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "1:01.8", "focus": 0.5}
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "0:53.0", "focus": 0.5, "seconds": 1.2},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "1:01.8", "focus": 0.5, "seconds": 1.2},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261217175655.webm", "at": "1:14.0", "focus": 0.5}
       ],
       "green": [],
       "red": []
