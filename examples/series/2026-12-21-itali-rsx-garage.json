@@ -48,18 +48,19 @@
       "red": []
     },
     {
-      "say": "Break open the side door, and there it is: a black Grotti Itali RSX with white slashes down the side.",
+      "say": "Break open the side door, and there it is: a black Grotti Itali RSX with white slashes.",
       "facts": [
         "own-garage-car-itali-rsx",
         "own-garage-car-itali-rsx-look"
       ],
       "beats": [
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:15.7", "focus": 0.5, "seconds": 2.7},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:15.9", "focus": 0.5, "seconds": 2.5},
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:48.2", "focus": 0.6, "seconds": 1.9, "payoff": true},
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:51.2", "focus": 0.7}
       ],
       "green": ["GROTTI ITALI RSX"],
-      "red": []
+      "red": [],
+      "pronounce": {"RSX": "R-S-X"}
     },
     {
       "say": "The game lets you break in or clone the key, then drive it out through the gate.",
@@ -68,7 +69,7 @@
       ],
       "beats": [
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:50.2", "focus": 0.5, "seconds": 0.8},
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:52.9", "focus": 0.5, "seconds": 1.2},
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:53.0", "focus": 0.5, "seconds": 1.1},
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "3:54.3", "focus": 0.5, "seconds": 1.0},
         {"beat": "full", "file": "marked/Grand Theft Auto VI_20261209224503.webm", "at": "4:08.3", "focus": 0.5}
       ],
