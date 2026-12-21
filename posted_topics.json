@@ -49,6 +49,7 @@
   {"name": "free McClane garage", "type": "discovery", "posted": "2026-12-15", "added": "2026-12-15T21:38:18", "rules": [{"all_words": ["mcclane", "garage"]}]},
   {"name": "4 Things I TESTED in GTA 6 Part 3", "type": "discovery", "posted": "2026-12-16", "added": "2026-12-18T20:09:52", "rules": [{"all_words": ["pump", "bomb"]}]},
   {"name": "This Car Called The COPS On Me In GTA 6", "type": "discovery", "posted": "2026-12-18", "added": "2026-12-18T22:16:40", "rules": [{"all_words": ["security", "system"]}]},
-  {"name": "I Drove A Car THROUGH The Glass In GTA 6", "type": "discovery", "posted": "2026-12-19", "added": "2026-12-19T19:30:04", "rules": [{"all_words": ["showroom", "glass"]}]}
+  {"name": "I Drove A Car THROUGH The Glass In GTA 6", "type": "discovery", "posted": "2026-12-19", "added": "2026-12-19T19:30:04", "rules": [{"all_words": ["showroom", "glass"]}]},
+  {"name": "This Car Was LOCKED In A Container In GTA 6", "type": "discovery", "posted": "2026-12-21", "added": "2026-12-21T15:23:56", "rules": [{"all_words": ["container", "penumbra"]}]}
  ]
 }
