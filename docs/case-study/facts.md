@@ -107,8 +107,8 @@ what the repo shows.
 
 | number (owner, YouTube Studio) | what the repo shows |
 |---|---|
-| First Short posted Nov 7, 2026 | Not found. The earliest posted day in `posted_topics.json` is 2026-11-11 (3 news topics); the "GTA 5 biker clip" has no posted day (`docs/fixes-2026-11-30.md` line 176). |
-| 30 Shorts posted by Dec 21 | `posted_topics.json` has 31 topics with a posted day (part 3) plus the undated biker clip. Why they differ: not found. |
+| First Short posted Nov 7, 2026 | Not found. The earliest posted day in `posted_topics.json` is 2026-11-11 (3 news topics; three demo Shorts were made that day, commit 089a63e). The earliest in the lock record `../gta/shorts/_used_footage.json` is 2026-11-18. The "GTA 5 biker clip" topic has no posted day (`docs/fixes-2026-11-30.md` line 176). |
+| 30 Shorts posted by Dec 21 | The two records together show more. Topics: 31 with a posted day. Locks: 26 posted. In the topics only: 6 (download on Tuesday, unlock time, regions, wanted stars, NZ Xbox trick, launch checklist), none with a lock entry. In the locks only: 1 ("highway drift into a wall", posted 2026-11-19), which no topic names. Together: 32 with a posted day, plus the undated GTA 5 biker clip. Why this differs from 30: not found. (Proof: `posted_topics.json` and `../gta/shorts/_used_footage.json`, each posted entry's name and day.) |
 | 27 subscribers | Not found. |
 | 77.1K views in the 28 days to Dec 16 | Not found. |
 | Biggest Shorts: 20.7K, 12K, 9.9K and 9.4K views | The first three match the README's counts as of Nov 29: the overpass jump 20,720, the black SUV crash 12,016, the cops info Short 9,866 (`README.md` lines 86-87; `docs/meme-shorts.md` line 8 has the SUV at 11.9K). 9.4K: not found. |
@@ -132,7 +132,7 @@ A gate that says NOT READY stops a Short; a WARNING only prints. One line each: 
 | NOT READY flags | Posting a Short whose checks failed: the folder gets `NOT READY.txt` and `"ready": false`, and `bank.py posted` refuses it unless `--posted-anyway` (for one already on YouTube). | `make_short.py:2010` (`NOT_READY_FILE`); `bank.py:1726`, `:2098`; PR #64 |
 | The safety question | Footage the vision model's notes say may never be shown (a child with guns, shooting, a body or blood; a body with blood); blood in the first 7 s; unchecked footage (no Ollama or a broken answer means NOT READY). | `safety.py:337` (`never_shown`), `:452` (`check_moment`); `prompts/safety_v3.txt`; `make_short.py:1381` |
 | The Whisper swearing check | In an info Short, a swear word heard in the first 7 s fails it; a meme Short keeps the game's own swearing and flags it. Every game-audio shot is flagged "listen to it". | `speech.py:23` (`FIRST_S = 7.0`), `:115` (`swearing`); `make_short.py:1390-1391`; `README.md` lines 53-55 |
-| The pacing check | A Short with more than 6 picture changes every 10 s, fewer than 4, or a picture held over 3 s: make_short's READY needs no pacing warning. (Dec 21: a render at 6.4 changes was NOT READY, so a shot was dropped.) | `explainer.py:276-282` (`MAX_CHANGES_PER_10_S = 6.0`, `MAX_GAP_S = 3.0`), `:4333`; `make_short.py:38`; `docs/build-day-2026-12-21.md` lines 51-52 |
+| The pacing check | A Short with more than 6 picture changes every 10 s, fewer than 4, or nothing changing on screen for over 3 s: every pacing warning is a NOT READY reason in make_short. (Dec 21: a render at 6.4 changes was NOT READY, so a shot was dropped.) A shot that stays up 2.5-3.0 s only warns. | `explainer.py:282` (`MAX_CHANGES_PER_10_S = 6.0`, `MAX_GAP_S = 3.0`), `:4322-4337` (`pacing_report`); `make_short.py:2237` (`not_ready += pacing["warnings"]`); `docs/build-day-2026-12-21.md` lines 51-52 |
 | True peak | A render whose sound peaks over -1 dBTP: it is limited and measured again. | `safety.py:567` (`guard_true_peak`); `explainer.py:3956`; `meme_short.py:1473` |
 | Damaged records | Any program going on with a damaged record file: it stops with an ERROR instead of reading it as empty. | `index.py:714` (`read_record`); `CLAUDE.md`, "Owner state"; PR #35 (item B1) |
 | The opening warning (warn only) | Nothing: it prints a WARNING when the first picture cuts before 3.0 s. | `make_short.py:596` (`opening_cut_s`); `docs/series.md` section 8 |
@@ -186,7 +186,7 @@ A gate that says NOT READY stops a Short; a WARNING only prints. One line each: 
   | #45 | two read-only reviews of the PR: GR#1-#18 (the owner picked 12; 11 confirmed and fixed, GR#2 partly) and R2#1-#16 (14 picked, all confirmed) | `docs/fixes-2026-11-30.md`, `docs/fixes-2026-11-30b.md`; `docs/ENGINEERING_LOG.md` lines 1315-1340 |
   | #53 | "a read-only Gemini review" (review #1-#12) | PR #53's body; commits 1ba5f57, fc9e12b |
   | #60 | Gemini #1-#14 (locks by gameplay time, saved clips) | commits 652db0e, 9158144, fb04d42, ecc3c0a, 83c3f38, c4d51af |
-  | #64 | "the Dec 15 Gemini audit" (records and locks; 12 findings) | PR #64's body; `run_tests.py:121` |
+  | #64 | it fixes "the records-and-locks group of the Dec 15 Gemini audit"; then "The review of this PR (Gemini, read-only): 12 findings, one commit each" | PR #64's body; `run_tests.py:121` |
   | #68 | "A read-only review (Gemini) found gaps in the guard" | `docs/test-guard.md` line 197; PR #68's body |
   | #69 | "The review of Dec 17 (Gemini, read-only)": findings #1-#13 and one more from its list, all confirmed | PR #69's body; `docs/build-day-2026-12-17.md` lines 72-101 |
   | #79 | Gemini's six findings on #69 and its six (a-f) on #71 | PR #79's body; commits ac667c4, 63b61ef, 43d999c, 1739382 |
@@ -214,7 +214,7 @@ Dates are merge dates from `gh pr list --state merged` unless a commit is named.
 | 2026-11-04 | GTA V clipper versions end at v10 (HUD profiles, `calibrate.py`) | PRs #10, #11 |
 | 2026-11-07 | First narrated "explainer" Short renderer (`explainer.py`) | PR #14 |
 | 2026-11-13 to 11-17 | Topic to Short with a facts file (`make_short.py`, #19); the footage indexer (#21); `/launch`, fully automatic Shorts from launch-night gameplay (#25) | PRs #19, #21, #25 |
-| 2026-11-19 / 11-20 | **The GTA 6 switch:** launch night. `/launch` made 1 Short instead of 3, and it was raw gameplay; the GTA 6 HUD got its own profile, calibrated on the owner's footage | `docs/ENGINEERING_LOG.md` lines 872-876; PR #27 (Nov 20); `posted_topics.json` (first GTA 6 topic posted 2026-11-19) |
+| 2026-11-19 / 11-20 | **The GTA 6 switch:** launch night. `/launch` made 1 Short instead of 3, and it was raw gameplay; the GTA 6 HUD got its own profile, calibrated on the owner's footage | `docs/ENGINEERING_LOG.md` lines 872-876; PR #27 (Nov 20). The first posted Shorts made from the owner's own GTA 6 gameplay are dated 2026-11-19 in `../gta/shorts/_used_footage.json` (the earlier GTA 6 topics, Nov 11-17, are news Shorts with no lock entry) |
 | 2026-11-28 / 11-29 | **Human in the loop:** the owner marks moments while playing (meme Shorts, #39) and confirms facts; the automatic finders only suggest (`day_scan.py`, #40). Dead code archived, README made a case study (#44) | PRs #39, #40, #44; `README.md` lines 106-109 |
 | 2026-12-01 to 12-08 | **Build freeze**: a clean-up PR before it (#47: approvals, shorter info Shorts, nightly backup); the owner ended it on Dec 8 (#53). `/launch` stays frozen | PRs #47, #53; `CLAUDE.md`, "Build freeze" |
 | 2026-12-10 | GTA 6's HUD changed (a bigger minimap from Dec 5): a second layout, `gta6_bigmap` | PR #55; `CLAUDE.md`, "Rules" |
@@ -260,9 +260,9 @@ Dates are merge dates from `gh pr list --state merged` unless a commit is named.
 - Proof: `docs/test-guard.md` lines 3-5 and 197; PR #68's body; `CLAUDE.md`, "Tests" ("Known gaps").
 
 **5. Openings: payoff first, then an unbroken drive, then the step before the reveal (Nov 30 to Dec 21).**
-- Nov 30: Gemini's whole-repo review said every Short wastes its first 2-4 s. Checked on the posted files: the info Shorts
-  showed their result 23.8-30.4 s in. Change: open on 2 s of the payoff, the hook spoken over it. (Proof:
-  `docs/payoff-first.md` lines 7-12; PR #45.)
+- Nov 29-30: Gemini's whole-repo review of Nov 29 said every Short wastes its first 2-4 s. Checked on the posted files: the
+  info Shorts showed their result 23.8-30.4 s in. Change (Nov 30, PR #45, merged Dec 1): open on 2 s of the payoff, the hook
+  spoken over it. (Proof: `docs/payoff-first.md` lines 1 and 7-12; PR #45.)
 - Dec 19: the owner's "stayed to watch" numbers for 10 Shorts: with the payoff flash 51.0-59.8 %; the three best (83.1 %,
   73.6 %, 71.5 %) open on one unbroken 3 s shot from behind a moving car in daylight, before the result. "A strong hint, not
   proof." Change: the flash only on request (`"open_on": "payoff"`) and a 3 s opening warning. (Proof:
@@ -340,9 +340,11 @@ Dates are merge dates from `gh pr list --state merged` unless a commit is named.
 - The test guard stops accidents, not everything; its known gaps are listed. (Proof: `CLAUDE.md`, "Tests";
   `docs/test-guard.md` section 6.)
 - Who confirms a fact: the code checks a fact's status, not who set it. 4 facts say `"status": "confirmed"` with
-  `"checked_by": "claude"` (public news facts, checked Nov 13-17), while `facts.json`'s own rule says only the owner gives a
-  fact as confirmed. Who set those 4 to confirmed: not found. (Proof: `facts.py:183-194`; `facts.json`, its `about` list
-  and those 4 facts.)
+  `"checked_by": "claude"` (public news facts), while `facts.json`'s own rule says only the owner gives a fact as confirmed.
+  Two (`wanted-six-stars`, `wanted-witness-or-alarm`) were set to confirmed by Claude "under the owner's brief of 2026-11-13";
+  its commit says "The owner can accept or downgrade each one." The other two (`storage-212-gb`, `preload-no-early-play`)
+  were the owner's confirmed facts on Nov 12 and were re-checked by Claude on Nov 17. (Proof: `facts.py:183-194`;
+  `facts.json`, its `about` list; commits 79e2972 and 201d4f1; `git show 7c0204c:facts.json`.)
 - The README's test counts (947 / 940 / 866) are older than the last runs (942 quick on Dec 21, 1012 full on Dec 19, 929 on
   GitHub). (Proof: `README.md` lines 7-8 and 90-92; part 3.)
 
@@ -350,6 +352,7 @@ Dates are merge dates from `gh pr list --state merged` unless a commit is named.
 
 - Built for one Windows laptop: Windows paths, Ollama for the index and the safety question, an NVIDIA GPU used when there
   is one; the recordings are not in the repo. (Proof: `README.md` lines 146-147.)
-- The program is 39 Python files at the repo's root (32,137 lines) and `launch.py` alone is 3,348 lines. (Proof: part 3.)
+- The program is 38 Python files at the repo's root plus `testguard_site/sitecustomize.py` (32,137 lines in all), and
+  `launch.py` alone is 3,348 lines. (Proof: part 3.)
 - The channel earns nothing yet: owner's statement; not found in the repo.
 - 27 subscribers: owner, YouTube Studio; not found in the repo.
