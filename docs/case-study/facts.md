@@ -100,6 +100,24 @@ Read with small `json.load` scripts under `.venv`. `bank.py` was not run.
 | 26 posted Shorts with locked footage | Shorts that used the owner's own footage; 11 more are "rendered" (no lock) | `../gta/shorts/_used_footage.json`: `shorts` by `status` |
 | **98** facts in `facts.json` | 50 confirmed (46 by the owner, 4 marked `checked_by: claude`), 19 reported, 29 unverified; 58 are about the owner's own footage | `facts.json`: count by `status`, `checked_by`, `kind` |
 
+### The channel (owner, YouTube Studio)
+
+Each number below is **owner, YouTube Studio**: given by the owner, not in the repo, not checked here. The last column says
+what the repo shows.
+
+| number (owner, YouTube Studio) | what the repo shows |
+|---|---|
+| First Short posted Nov 7, 2026 | Not found. The earliest posted day in `posted_topics.json` is 2026-11-11 (3 news topics); the "GTA 5 biker clip" has no posted day (`docs/fixes-2026-11-30.md` line 176). |
+| 30 Shorts posted by Dec 21 | `posted_topics.json` has 31 topics with a posted day (part 3) plus the undated biker clip. Why they differ: not found. |
+| 27 subscribers | Not found. |
+| 77.1K views in the 28 days to Dec 16 | Not found. |
+| Biggest Shorts: 20.7K, 12K, 9.9K and 9.4K views | The first three match the README's counts as of Nov 29: the overpass jump 20,720, the black SUV crash 12,016, the cops info Short 9,866 (`README.md` lines 86-87; `docs/meme-shorts.md` line 8 has the SUV at 11.9K). 9.4K: not found. |
+| "Stayed to watch" 42.3 % to 83.1 %, average 63.4 % | 83.1 % (Part 1) and the 63.4 % channel average are in the repo (`docs/build-day-2026-12-19.md` line 8; `docs/build-day-2026-12-21.md` line 18). The repo's lowest is lower: "my flops 41 % and 48 %" (PR #30's body, Nov 22); 42.3 %: not found. |
+| Viewers who stay watch 70-115 % of a Short | Not found. |
+| Payoff-first openings 51-60 % | Matches: 51.0-59.8 % (phone 57.7 %, Part 3 51.0 %, security car 59.8 %) (`docs/build-day-2026-12-19.md` lines 8-10). |
+| The showroom driving opening 64.6 % | The repo says **64.3 %** (`docs/build-day-2026-12-21.md` line 18). That Short opens on its payoff flash (the car driving out through the glass) joined to line 1's shot (`examples/series/2026-12-18-showroom-through-glass.json`). |
+| The grinder + question opening, posted Dec 21, result pending | Matches: posted Dec 21 (`posted_topics.json`; commit fb4907c); its opening is in `docs/build-day-2026-12-21.md` lines 38-50. |
+
 ## 4. Safety and quality gates
 
 A gate that says NOT READY stops a Short; a WARNING only prints. One line each: what it stops, and where.
