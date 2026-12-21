@@ -184,3 +184,23 @@ A gate that says NOT READY stops a Short; a WARNING only prints. One line each: 
   worktree link), on commit fab35c5 of Dec 18. That proves a separate clone exists, not that Gemini runs there: that part
   is the owner's statement, not found in the repo. (Proof: `git -C ../gta-clipper-review rev-parse --git-dir` gives `.git`;
   `git worktree list` doesn't list it.)
+
+## 6. Timeline
+
+Dates are merge dates from `gh pr list --state merged` unless a commit is named.
+
+| date | milestone | proof |
+|---|---|---|
+| 2026-10-20 | First commit: an automatic clipper for **GTA V** gameplay, with a synthetic self-test | commit 469363e |
+| 2026-10-22 to 10-24 | GTA V clipper measured: answer keys and the owner's ratings (#1, #3), then a one-time held-out test, planned before the held-out videos were opened (#8): the vision-model veto changed nothing on held-out, so it stays off | PRs #1, #3, #8; `eval/HELDOUT_PLAN.md`; `README.md` lines 61-73 |
+| 2026-11-04 | GTA V clipper versions end at v10 (HUD profiles, `calibrate.py`) | PRs #10, #11 |
+| 2026-11-07 | First narrated "explainer" Short renderer (`explainer.py`) | PR #14 |
+| 2026-11-13 to 11-17 | Topic to Short with a facts file (`make_short.py`, #19); the footage indexer (#21); `/launch`, fully automatic Shorts from launch-night gameplay (#25) | PRs #19, #21, #25 |
+| 2026-11-19 / 11-20 | **The GTA 6 switch:** launch night. `/launch` made 1 Short instead of 3, and it was raw gameplay; the GTA 6 HUD got its own profile, calibrated on the owner's footage | `docs/ENGINEERING_LOG.md` lines 872-876; PR #27 (Nov 20); `posted_topics.json` (first GTA 6 topic posted 2026-11-19) |
+| 2026-11-28 / 11-29 | **Human in the loop:** the owner marks moments while playing (meme Shorts, #39) and confirms facts; the automatic finders only suggest (`day_scan.py`, #40). Dead code archived, README made a case study (#44) | PRs #39, #40, #44; `README.md` lines 106-109 |
+| 2026-12-01 to 12-08 | **Build freeze**: a clean-up PR before it (#47: approvals, shorter info Shorts, nightly backup); the owner ended it on Dec 8 (#53). `/launch` stays frozen | PRs #47, #53; `CLAUDE.md`, "Build freeze" |
+| 2026-12-10 | GTA 6's HUD changed (a bigger minimap from Dec 5): a second layout, `gta6_bigmap` | PR #55; `CLAUDE.md`, "Rules" |
+| 2026-12-15 / 12-16 | **The accident:** a deliberately broken check ran `bank.py build` with its default folders and re-indexed the owner's real library (5 files, review pages, 180 frame pictures). Next day: the test guard | `docs/test-guard.md` lines 3-5; PR #68 (merged Dec 16, ba363f8) |
+| 2026-12-16 to 12-18 | Series templates, game-audio shots, map approvals and an opening report (#69); Gemini's reviews of #69 and #71 fixed; Dec 17-18 work merged in one (#79) | PRs #69, #79; `docs/build-day-2026-12-17.md`, `docs/build-day-2026-12-18.md` |
+| 2026-12-19 | **Retention-driven:** the payoff flash at 0:00 becomes opt-in (`"open_on": "payoff"`), and a WARNING when the first picture cuts before 3 s, after the owner's "stayed to watch" numbers | PR #80; `docs/build-day-2026-12-19.md` lines 8-10, 47-62 |
+| 2026-12-20 / 12-21 | Two container-car Shorts opening on a 3 s drive (#81); then the owner's opening rule (frame 1 shows what line 1 talks about, just before the outcome, line 1 a question, no top banner): the Penumbra Short re-cut to open on the grinder and posted Dec 21 | PR #81; `docs/build-day-2026-12-20.md`; `docs/build-day-2026-12-21.md` lines 9-24; commit fb4907c |
