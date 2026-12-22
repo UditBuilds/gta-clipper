@@ -65,6 +65,8 @@ from pathlib import Path
 import facts as facts_file
 import fastff
 import picker
+import preview
+import stops
 import series
 import tag_media
 
@@ -87,7 +89,8 @@ OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
             "series", "part", "length_s", "closing_line",             # ...and the series's (series.py, Dec 16)
             "line_payoff_full",                                        # (Dec 17 b)
             "one_story",                                               # (Dec 18)
-            "open_on")                                                 # (Dec 19)
+            "open_on",                                                 # (Dec 19)
+            "stop_override")                                           # stops.py's (Dec 22)
 MIN_TOPIC_SCORE = 3
 # Payoff first (Nov 30; the owner's rule after Gemini's review of Nov 29: open on the action). A beat marked "payoff": true
 # is the shot that shows the result the Short promises (the "+11%" notice, the stars gone); "payoff_at" is when in the
@@ -688,6 +691,7 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
                     for key in BEAT_OWN_KEYS:
                         beat.pop(key, None)
     approved, approval_problems = approvals_of(script, root)       # the owner's approved seconds (Dec 1)
+    override, override_problems = stops.override_of(script)        # one stop on the picture, let through with a reason (Dec 22)
     payoff = payoff_plan(script, root)
     if payoff["used"]:                   # the payoff flash first in line 1, and no loop ending
         lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
@@ -723,8 +727,9 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
                                       "1's shots, so give line 1 its \"beats\"")
     elif not payoff["problems"] and not payoff.get("marked"):
         warnings.append(NO_PAYOFF)
-    return {"problems": problems + fact_problems + pick_problems + payoff["problems"] + approval_problems,
-            "warnings": warnings + fact_warnings + pick_warnings, "claims": claims, "picks": picks, "resolved": resolved,
+    return {"problems": problems + fact_problems + pick_problems + payoff["problems"] + approval_problems
+            + override_problems,
+            "override": override, "warnings": warnings + fact_warnings + pick_warnings, "claims": claims, "picks": picks, "resolved": resolved,
             "words": words, "stale": stale, "payoff": payoff, "approved": approved, "script": script, "settings": settings}
 
 
@@ -1123,6 +1128,8 @@ def approvals_of(script, root=None):
             bad.append(f"from_s ({a['from_s']}) must come before to_s ({a['to_s']})")
         if not isinstance(why, str) or not why.strip():
             bad.append("why says what you saw in those seconds")
+        elif preview.SAID_PRETENDED.match(why):          # Dec 22: a pretended approval (--preview) is never one in a script
+            bad.append(f"why says it is only pretended ({why.strip()[:60]!r}): an approval is the owner's, for seconds they watched")
         if bad:
             problems += [f"{where}: {b}" for b in bad]
             continue
@@ -1218,8 +1225,41 @@ def without(spans, holes):
     return out
 
 
+ONLY_HERE = "let through in this preview only"
+
+
+def let_through(by):
+    """How a flag about seconds an approval let through starts: the owner's approval, or a preview's pretended one (Dec 22)."""
+    return "NEEDS YOUR APPROVAL" if by and all(x.get("pretended") for x in by) else "APPROVED"
+
+
+def pretend_labels(idx, spans, shift, pad, approvals, pretend):
+    """For a preview: pretend(...) an approval of every shot the index's labels would stop and an approval could let through (its
+    cutscene and phone labels, or its map with "map": true). approvals(): those there are so far, in the recording's seconds."""
+    import footage_short
+    import library
+    room = footage_short.GUARD_S + pad
+
+    def clean(a, b, extra=None):
+        by = [(lo, hi, x) for lo, hi, x in approvals()] + ([extra] if extra else [])
+        return footage_short.clean(approved_index(idx, [(lo, hi) for lo, hi, _ in by], [(lo, hi) for lo, hi, x in by if x.get("map")]),
+                                   a - pad, b + pad)
+    for s in spans:
+        a, b = float(s["start_s"]) + shift, float(s["end_s"]) + shift
+        if clean(a, b):
+            continue
+        for as_map in (False, True):
+            x = preview.span(s["video"], float(s["start_s"]), float(s["end_s"]), room, as_map)
+            if clean(a, b, (x["from_s"] + shift, x["to_s"] + shift, x)):
+                there = [y for y in idx.get("segments") or [] if y.get("never_use") and y["start_s"] < b + room and a - room < y["end_s"]]
+                pretend(s, room, "the index calls " + " and ".join(
+                    f"{library.hms(y['start_s'])}-{library.hms(y['end_s'])} {'a map' if y.get('activity') == MAP_LABEL else y.get('activity')}"
+                    for y in there), as_map)
+                break
+
+
 def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR, name=None, checker=None, hear=None,
-                    library_dir=None, bank_file=None, log=print, approved=(), light=False):
+                    library_dir=None, bank_file=None, log=print, approved=(), light=False, pretended=None):
     """What the owner's gameplay in a rendered Short may not have: (not_ready, flags, spans). spans: what of it got on
     screen, [[recording stem, from_s, to_s]], to record when the Short is READY. checker(game): the safety question
     (default safety.Checker over the library's cache, so the bank's saved answers are used again); hear(short): what
@@ -1229,7 +1269,9 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     seconds of their file only, the index's "cutscene" and "phone" labels are let through (approved_index), and flagged;
     so are the safety question's "phone on screen" and "cutscene" answers on a sheet wholly inside one (Dec 1 b).
     light (Dec 15, --check): the index, the locks and the never-shown list alone, on an estimated log (planned_log); the
-    safety question and Whisper, which need the render or a model, are not asked, and no spans are returned."""
+    safety question and Whisper, which need the render or a model, are not asked, and no spans are returned.
+    pretended (Dec 22, --preview): a list. What only an approval of the owner's could let through is let through as a flag
+    (NEEDS YOUR APPROVAL), and the seconds that would need it are added to the list (preview.py); nothing else changes."""
     import footage_short
     import index
     import library
@@ -1262,6 +1304,15 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     taken = ([tuple(s) for e in used["shorts"] if footage_short.locked(e) and e.get("name") != name
               for s in e.get("spans", [])] + footage_short.rejected_spans(used))
     safety_what = {"phone_screen": "phone on screen", "cutscene": "cutscene"}   # safety.WHAT's, for the never-shown list
+    approved = list(approved)
+
+    def pretend(s, room, reason, as_map=False):
+        """Approve one shot's seconds, with `room` more on each side, for this preview only, and write down that it is needed."""
+        x = preview.span(s["video"], float(s["start_s"]), float(s["end_s"]), room, as_map)
+        pretended.append({**x, "line": s["line"], "reason": reason})
+        x = {**x, "why": preview.PRETEND_WHY, "path": footage_path(s["video"], root), "pretended": True}
+        approved.append(x)
+        return x
     never = saved_clips.never_view((index.read_record(bank_file or BANK_FILE, "moments") or {}).get("never_used", []),
                                    root, files=known)
     first = first_stretches(run_log, files, root=root)
@@ -1293,7 +1344,10 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
         rec = {"sheets": [dict(s, t=round(float(s["t"]) - (shift or 0.0), 3)) for s in (idx or {}).get("sheets") or []],
                "every": float((idx or {}).get("every") or ((idx or {}).get("settings") or {}).get("every_s") or 6.0)}
         # The owner's approvals of this file, in the recording's seconds (a cut's shifted like its spans)
-        mine = [(x["from_s"] + shift, x["to_s"] + shift, x) for x in approved if x["path"] == footage_path(f, root)]
+        of_file = lambda by: [(x["from_s"] + by, x["to_s"] + by, x) for x in approved if x["path"] == footage_path(f, root)]
+        if pretended is not None and idx is not None:
+            pretend_labels(idx, spans, shift, pad, lambda: of_file(shift), pretend)
+        mine = of_file(shift) if stem else []
         maps = [(lo, hi) for lo, hi, x in mine if x.get("map")]
         view = approved_index(idx, [(lo, hi) for lo, hi, _ in mine], maps) if idx is not None and mine else idx
         labels = "cutscene, phone and map" if maps else "cutscene and phone"
@@ -1309,14 +1363,16 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                 not_ready.append(f"{where} is not clean footage in the index: a cutscene, menu, phone call or loading "
                                  f"screen is in it or within {footage_short.GUARD_S:g} s"
                                  + (f"; your approval lets only the {labels} labels through, inside its seconds "
-                                    "only (" + "; ".join(approval_line(x) for _, _, x in mine) + ")" if mine else "")
+                                    "only (" + "; ".join(approval_line(x) for _, _, x in mine if not x.get("pretended")) + ")"
+                                    if any(not x.get("pretended") for _, _, x in mine) else "")
                                  + told(a - pad, b + pad))
             elif view is not idx and not footage_short.clean(idx, a - pad, b + pad):
                 # the same pad as the clean check (Gemini #11, Dec 14): a label let through inside the pad is flagged too
                 g = footage_short.GUARD_S + pad
-                flags.append(f"APPROVED: {where} has the index's {labels.replace(' and ', ' or ')} label in it or within {g:g} s, let "
-                             "through by your approval: "
-                             + "; ".join(approval_line(x) for lo, hi, x in mine if lo < b + g and a - g < hi))
+                by = [x for lo, hi, x in mine if lo < b + g and a - g < hi]
+                flags.append(f"{let_through(by)}: {where} has the index's {labels.replace(' and ', ' or ')} label in it or within {g:g} s, "
+                             + ("let through in this preview only: " if let_through(by) != "APPROVED" else "let through by your approval: ")
+                             + "; ".join(approval_line(x) for x in by))
             # ...and a cut's own name at its own seconds too: a lock written under a saved clip's name before Dec 13
             hit = [(x, y) for v, x, y in taken if (v == stem and a - pad < y and x < b + pad)
                    or (v == path.stem != stem and float(s["start_s"]) < y and x < float(s["end_s"]))]
@@ -1331,9 +1387,14 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                     # Dec 17: its reasons are the bank's saved safety answers; only cutscene and phone, with the whole shot
                     # inside seconds the owner approved, are a flag there, as the safety question's own answer is (Dec 1 b)
                     why, by = n.get("why") or [], [x for lo, hi, x in mine if lo - 1e-6 <= a and b <= hi + 1e-6]
-                    if why and by and set(why) <= {safety_what[k] for k in APPROVED_SAFETY}:
-                        flags.append(f"APPROVED: {where}: the bank never shows {n.get('id')} ({'; '.join(why)}: the safety "
-                                     "question's answer), inside seconds you approved, so a flag, not a block: "
+                    may = bool(why) and set(why) <= {safety_what[k] for k in APPROVED_SAFETY}
+                    if may and pretended is not None and not any(not x.get("pretended") for x in by):
+                        by = [*by, pretend(s, footage_short.GUARD_S + pad, f"the bank never shows {n.get('id')}: the safety question "
+                                                                           f"saw {' and '.join(why)} there")]
+                    if may and by:
+                        flags.append(f"{let_through(by)}: {where}: the bank never shows {n.get('id')} ({'; '.join(why)}: the safety "
+                                     f"question's answer), {'inside seconds you approved' if let_through(by) == 'APPROVED' else ONLY_HERE}"
+                                     ", so a flag, not a block: "
                                      + "; ".join(approval_line(x) for x in by) + ". Look at it")
                         continue
                     not_ready.append(f"{where}: the bank never shows {n.get('id')}: {'; '.join(n.get('why', []))}")
@@ -1348,11 +1409,20 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                 checkers[game] = (checker or (lambda g: safety.Checker(g, library_dir / "_cache", log=log)))(game)
             ck = checkers[game]
             # The owner's approvals of this file in its own seconds, as the safety sheets are (Dec 1 b)
-            here = [(x["from_s"], x["to_s"], x) for x in approved if x["path"] == footage_path(f, root)]
             for s in spans:
                 a, b = float(s["start_s"]), float(s["end_s"])
                 where = f"line {s['line']}: {path.name} {library.hms(a)}-{library.hms(b)}"
                 sheets = ck.look(str(path), a, b, safety.EVERY_S, work)
+                for x in sheets if pretended is not None else []:       # what a yes of the safety question would need (Dec 22)
+                    said = x.get("answer") or {}
+                    saw = [k for k in APPROVED_SAFETY if said.get(k)]
+                    a_map = bool(said.get(MAP_ANSWER)) and reads_as_map(said.get("note"))
+                    given = [y for lo, hi, y in of_file(0.0) if lo - 1e-6 <= x["from_s"] and x["to_s"] <= hi + 1e-6
+                             and not y.get("pretended")]
+                    if (saw and not given) or (a_map and not any(y.get("map") for y in given)):
+                        pretend(s, footage_short.GUARD_S + pad, "the safety question saw " + " and ".join(
+                            [safety.WHAT[k] for k in saw] + (["the game's map"] if a_map else [])), a_map)
+                here = of_file(0.0)
                 # A sheet with an answer, wholly inside an approval: its phone and cutscene answers are flags; a sheet
                 # reaching outside, or with no usable answer, blocks as before
                 ok = [(x, [y for lo, hi, y in here if lo - 1e-6 <= x["from_s"] and x["to_s"] <= hi + 1e-6])
@@ -1370,8 +1440,9 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                     tuple(k for k in safety.BLOCKING if k not in APPROVED_SAFETY)))]
                 not_ready += [f"{where}: {w}" for w in safety.fmt(safety.found(
                     shows_map, tuple(k for k in safety.BLOCKING if k not in (*APPROVED_SAFETY, MAP_ANSWER))))]
-                flags += [f"APPROVED: {where}: the safety question saw {what} at {library.hms(x['from_s'])}-"
-                          f"{library.hms(x['to_s'])}, inside seconds you approved, so a flag, not a block: "
+                flags += [f"{let_through(by)}: {where}: the safety question saw {what} at {library.hms(x['from_s'])}-"
+                          f"{library.hms(x['to_s'])}, {'inside seconds you approved' if let_through(by) == 'APPROVED' else ONLY_HERE}, "
+                          "so a flag, not a block: "
                           + "; ".join(approval_line(y) for y in by) + ". Look at it"
                           for x, by in ok for _, _, what in safety.found([x], (*APPROVED_SAFETY, *(
                               [MAP_ANSWER] if any(x is y for y in shows_map) else [])))]
@@ -1503,6 +1574,7 @@ def planned_log(resolved, root, rate):
                          "card_aspect": s["visual"].get("card_aspect") if s["visual"].get("layout") == "framed" else None,
                          **shown_crop(s["visual"]),
                          **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {}),
+                         **({"tighter": s["visual"]["tighter"]} if s["visual"].get("tighter") else {}),          # Dec 22: as a finished log says it
                          **({"min_seconds": True} if s["visual"].get("min_seconds") else {}),       # Dec 18 (#5)
                          **explainer.game_shot_keys(s)} for s in slots],
             "faults": faults, "locks": [r for line in script["lines"] for v in line["visuals"] for r in [explainer.lock_report(v)] if r]}
@@ -1907,10 +1979,10 @@ def leading_game_shots(resolved):
     return out
 
 
-def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=None, log=print, opening=False):
+def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=None, log=print, opening=False, pretended=None):
     """The NOT READY reasons that need no video, for --check: the length by the word count (length_check), and the owner's
     footage by gameplay_checks itself, light, on planned_log's shots. Nothing heavy runs and nothing is written.
-    opening (Dec 16): print opening_report too."""
+    opening (Dec 16): print opening_report too. pretended (Dec 22): a preview's list, as gameplay_checks fills it."""
     try:
         import explainer
     except ImportError as e:                        # the plan is explainer.py's; what can't be checked is never a pass
@@ -1932,6 +2004,8 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     cut_warning = opening_cut_warning(run_log["visuals"], root)          # Dec 19: a warning, never NOT READY
     if cut_warning:
         log(f"  WARNING: {cut_warning} (estimated: a shot with no \"seconds\" may stop a little sooner or later)")
+    for warning in stops.warnings(run_log):              # a blurred band the finished picture may show (Dec 22)
+        log(f"  WARNING: {warning}")
     for line in opening_report(run_log, resolved, root, library_dir) if opening else []:
         log(line)
     for line in run_log["locks"]:                         # Dec 17 b: how sharp a deep lock-on can be
@@ -1958,7 +2032,7 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
         """gameplay_checks with every estimated shot `off` seconds longer (or shorter)."""
         shown = [dict(v, seconds=round(max(0.1, v["seconds"] + off), 3)) if v["estimated"] else v for v in run_log["visuals"]]
         return gameplay_checks({"visuals": shown}, files, None, root, shorts_dir, name, library_dir=library_dir,
-                               bank_file=bank_file, log=log, approved=result["approved"], light=True)[:2]
+                               bank_file=bank_file, log=log, approved=result["approved"], light=True, pretended=pretended)[:2]
     # A reason is what the seconds sure to be shown run into, so a render of it can't be READY; what only a longer shot
     # would run into is a warning
     sooner, later = ESTIMATE_OFF_S
@@ -2064,7 +2138,16 @@ def review_folder(path, review_root=REVIEW_ROOT):
     never write a Short where real ones go. ShortError otherwise."""
     folder, top = Path(path).resolve(), Path(review_root).resolve()
     if folder == top or top not in folder.parents:
-        raise ShortError(f"--review writes only inside {top}: {folder} is not")
+        raise ShortError(f"--review and --preview write only inside {top}: {folder} is not")
+    return folder
+
+
+def preview_folder(path, review_root=REVIEW_ROOT):
+    """The folder a preview goes to (Dec 22): review_folder's, and never one that holds something else."""
+    folder = review_folder(path, review_root)
+    why = preview.may_use(folder)
+    if why:
+        raise ShortError(f"--preview: {why}")
     return folder
 
 
@@ -2106,7 +2189,7 @@ def opening_numbers(short, run_log, payoff_file=None, payoff_at_s=None, root=Non
 def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORTS_DIR, root=GTA_ROOT, today=None,
                facts=None, tags=None, render=None, log=print, allow_stale=False, folder_date=None, checker=None,
                hear=None, library_dir=None, bank_file=None, review_dir=None, review_root=REVIEW_ROOT, measure=True,
-               opening=False):
+               opening=False, preview_dir=None, look=None, repeats_from=None, pack=None):
     """Check a script and make its Short. Returns (folder or None, ready). ShortError lists what stops it.
     today is the day facts are judged stale against, and the date in the folder's name unless folder_date gives
     another (to render an existing Short's folder again). facts, tags and render are swapped for stand-ins by the
@@ -2114,15 +2197,28 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     review_dir (Nov 30): a review render into that folder, which must be inside review_root (C:\\AI\\gta\\review): every
     check runs as for a real one, NOT-POSTABLE.txt and opening.json are written, and nothing is ever recorded (no
     footage lock, no _used_footage.json, no _used_media.json). measure: opening.json measures the finished file.
-    opening (Dec 16): --check prints opening_report for a script that uses nothing of Dec 16 too."""
+    opening (Dec 16): --check prints opening_report for a script that uses nothing of Dec 16 too.
+    preview_dir (Dec 22): a review render that may state unconfirmed facts and show seconds the owner hasn't approved, both
+    only pretended, in memory (preview.py), and listed in needs.json there; every other check stops it as it stops a real
+    one. ready is then whether nothing else stops it; its log.json always says "ready": false.
+    look (Dec 22): what looks at the finished picture (stops.look; a stand-in render's is only looked at when one is given).
+    repeats_from (Dec 22): {"examples", "posted"}, the scripts and the posted topics repeats.py compares with (the repo's own; with
+    a stand-in render only when given). pack (Dec 22): what makes a preview's check pack (checkpack.build, the same way)."""
     script = read_script(script_path)
-    review = review_folder(review_dir, review_root) if review_dir else None
+    if review_dir and preview_dir:
+        raise ShortError("give --review or --preview, not both")
+    pre = preview_dir is not None
+    review = preview_folder(preview_dir, review_root) if pre else review_folder(review_dir, review_root) if review_dir else None
+    pretended, facts_needed = [] if pre else None, []        # the seconds and the facts a preview pretends (Dec 22)
     try:
         facts = facts if facts is not None else facts_file.load_facts()
         tags = tags if tags is not None else tag_media.load_tags()
         used_log = Path(shorts_dir) / picker.USED_LOG.name
         today = today or date.today().isoformat()
         name = f"{folder_date or today}-{slug_of(str(script.get('title', '')))}"
+        real_facts = facts
+        if pre:                                    # a copy: facts.json and the facts given stay as they are
+            facts, facts_needed = preview.pretend_facts(script, facts, today)
         result = check_script(script, facts, tags, picker.recent_files(picker.load_used(used_log), name), allow_weak,
                               today, allow_stale, root)
     except (facts_file.FactsError, tag_media.TagError, picker.PickError) as e:
@@ -2150,6 +2246,12 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     for x in result["approved"]:          # the owner's approved seconds, before anything renders (Dec 1)
         means = approval_means(x)
         log(f"  APPROVED by you: {approval_line(x)}. {means[0].upper()}{means[1:]}")
+    repeated = []                         # the same seconds or idea as another Short's (Dec 22): only ever a warning
+    if render is None or repeats_from is not None:
+        import repeats
+        repeated = repeats.find(given, script_path, root, shorts_dir, name, library_dir=library_dir, **(repeats_from or {}))
+    for warning in repeated:
+        log(f"  WARNING: {warning}")
     payoff = result["payoff"]
     log(f"  Opening: payoff first, {payoff['flash_s']:g} s of {Path(payoff['file']).name} at {payoff['at']} at 0:00, "
         "no loop ending" if payoff["used"] else f"  Opening: line 1's own shot: {payoff['why']}" if payoff.get("marked")
@@ -2157,7 +2259,9 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     if check_only:
         # With a stand-in for the render (the tests) there is no explainer.py run to plan, as for explainer_problems
         why = light_checks(result, root, shorts_dir, name, library_dir, bank_file, log,
-                           opening=opening or settings is not None) if render is None else []
+                           opening=opening or settings is not None, pretended=pretended) if render is None else []
+        for line in preview.lines(preview.needs(given, facts_needed, pretended, repeats=repeated)) if pre else []:
+            log(line)
         log("NOT READY (--check, nothing rendered): " + "; ".join(why) if why else
             "CHECK OK: nothing found that stops it. Rendering it still checks the pacing, the frames and the sound")
         return None, not why
@@ -2176,14 +2280,20 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     out = review if review else Path(shorts_dir) / name
     out.mkdir(parents=True, exist_ok=True)
     if review:
-        (out / "NOT-POSTABLE.txt").write_text(NOT_POSTABLE, encoding="utf-8")
+        (out / "NOT-POSTABLE.txt").write_text(preview.NOT_POSTABLE if pre else NOT_POSTABLE, encoding="utf-8")
+        if pre:                           # the list of an earlier preview here is gone before anything else is written
+            preview.write(out, preview.needs(given, facts_needed, [], finished=False))
+            start_render(out)
+            if render is None:
+                import checkpack
+                checkpack.unfinished(out / "check")          # an earlier preview's pack isn't about this one
     else:
         start_render(out)
     (out / "script.json").write_text(json.dumps(given, indent=2, ensure_ascii=False), encoding="utf-8")
     resolved_path = out / "script_resolved.json"
     resolved_path.write_text(json.dumps(result["resolved"], indent=2, ensure_ascii=False), encoding="utf-8")
     write_upload(out, script)
-    (out / "claims.txt").write_text(facts_file.claims_text(script, result["claims"], facts)
+    (out / "claims.txt").write_text(facts_file.claims_text(script, preview.real_claims(result["claims"], real_facts), real_facts)
                                     + approvals_text(result["approved"]), encoding="utf-8")
     build_picks_sheet(result["picks"], tags, out / "picks.jpg", root)
 
@@ -2202,6 +2312,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             run_log["approved"] = [{**{k: x[k] for k in APPROVED_KEYS}, "labels": [*APPROVED_LABELS, *([MAP_LABEL] if x.get("map")
                                                                                                      else [])]}
                                    for x in result["approved"]]
+        if repeated:
+            run_log["repeats"] = repeated
         if settings:                          # the series and every setting's value and origin (Dec 16)
             run_log["series"] = {"name": settings["series"], "settings": settings["settings"]}
         # How long the first picture is up before it cuts (Dec 19): in the one log.json written before short.mp4 is swapped in
@@ -2209,6 +2321,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         # Not ready until every check below has passed (Dec 15): a run that stops in between leaves no Short that looks
         # ready (write_verdict writes what the checks said)
         run_log["ready"], run_log["not_ready"] = False, [UNFINISHED]
+        if pre:                               # bank.py posted refuses a log.json with this in it, whatever its folder (Dec 22)
+            run_log["preview"] = {"needs": preview.NEEDS_FILE, "ok": False}
         return run_log
 
     import index                          # whole or not at all: bank.py posted reads log.json to lock the footage (GR#10)
@@ -2284,7 +2398,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             return safety.Checker(game, out / "_safety_cache", log=log)
     if files:                            # the owner's own recordings: checked, then recorded (never locked) when READY
         bad, flags, game_spans = gameplay_checks(run_log, files, out / "short.mp4", root, shorts_dir, name, checker,
-                                                 hear, library_dir, bank_file, log, approved=result["approved"])
+                                                 hear, library_dir, bank_file, log, approved=result["approved"],
+                                                 pretended=pretended)
         game_flags += flags
         not_ready += bad
     elif listen_spans(run_log):           # game sound of footage that isn't the owner's: Whisper didn't run on it here
@@ -2296,6 +2411,19 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
                                         encoding="utf-8")
         for f in game_flags:
             log(f"FLAG: {f}")
+    if render is None or look is not None:             # the four stops on the finished picture (Dec 22)
+        try:
+            found = (look or stops.look)(out / "short.mp4", run_log.get("visuals"))
+            seen, picture_flags = stops.verdict(found, result["override"])
+        except (stops.StopsError, OSError) as e:
+            found, seen, picture_flags = None, [f"PICTURE: the finished video could not be looked at: {e}"], []
+        if found != [] or result["override"]:          # other logs stay as before
+            run_log["stops"] = {"found": found, "override": result["override"]}
+        not_ready += seen
+        for flag in picture_flags:
+            log(f"FLAG: {flag}")
+        with open(out / "safety.txt", "a", encoding="utf-8") as f:
+            f.write("".join(f"NOT READY: {b}\n" for b in seen) + "".join(f"FLAG: {x}\n" for x in picture_flags))
     if game_notes or any(v.get("audio") == "game" for v in run_log.get("visuals") or []):    # Dec 17 (#1); other logs as before
         run_log["game_audio_flags"] = [f for f in game_flags if f.startswith(("LISTEN", "GAME AUDIO"))]
     ready = not not_ready
@@ -2311,7 +2439,11 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         except heavy.Busy as e:
             ready = False
             not_ready.append(f"the pictures and the footage it used could not be written down: {e}")
-    if not write_verdict(out, run_log, not_ready):
+    if pre:
+        run_log["preview"]["ok"] = ready
+        got = preview.needs(given, facts_needed, pretended, not_ready, repeats=repeated)
+        preview.write(out, got)
+    if not write_verdict(out, run_log, [preview.ONLY_A_PREVIEW, *not_ready] if pre else not_ready):
         log(f"WARNING: {out / NOT_READY_FILE} is out of date and couldn't be deleted (is it open?): delete it yourself, or "
             "bank.py posted refuses this Short")
     if review:
@@ -2334,6 +2466,19 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         log(f"WARNING: {cut_warning}")
     for warning in squeezed:
         log(f"WARNING: {warning}")
+    if pre:
+        if render is None or pack is not None:               # what a fresh checker gets (Dec 22); it never changes the verdict
+            import checkpack
+            try:
+                log(f"  Check pack, for someone who hasn't seen how it was made: {(pack or checkpack.build)(out, out / 'check', root=root)}")
+            except checkpack.PackError as e:
+                log(f"WARNING: no check pack: {e}")
+        for line in preview.lines(got):
+            log(line)
+        log(f"PREVIEW ONLY ({preview.MARK}): nothing recorded. " + (
+            f"Nothing else stops it: watch short.mp4, then confirm and approve what {preview.NEEDS_FILE} lists and make it for real"
+            if ready else "NOT READY, whatever you confirm or approve: " + "; ".join(not_ready)))
+        return out, ready
     log(("REVIEW ONLY (NOT-POSTABLE.txt): nothing recorded. " if review else "")
         + ("READY: look at picks.jpg and claims.txt, then upload short.mp4 yourself. Title: title.txt word for word, "
            "no hashtags added; the description and hashtags: upload.txt." if ready else
@@ -2406,6 +2551,10 @@ def main():
                         help="a review render into FOLDER, inside C:\\AI\\gta\\review: every check runs, nothing is "
                              "recorded (no footage lock, no _used_footage.json), NOT-POSTABLE.txt and opening.json are "
                              "written")
+    parser.add_argument("--preview", metavar="FOLDER",
+                        help="a preview into FOLDER, inside C:\\AI\\gta\\review, before you confirmed its facts or approved its "
+                             "seconds: both are only pretended, needs.json lists them, and it can never be posted; with --check "
+                             "it renders and writes nothing and prints the list")
     parser.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"),
                         help="compare two review renders' openings (the script argument is not read); writes "
                              "opening-compare.txt next to them")
@@ -2420,6 +2569,8 @@ def main():
         sys.exit(0)
     if args.script is None:
         parser.error("give the script (or --compare BEFORE AFTER)")
+    if args.preview and args.review:
+        parser.error("give --review or --preview, not both")
     if args.folder_date and facts_file.day_of(args.folder_date) is None:
         parser.error("--folder-date must be a day written as YYYY-MM-DD")
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
@@ -2428,7 +2579,7 @@ def main():
     import index
     try:
         _, ready = make_short(args.script, args.check, args.allow_weak, allow_stale=args.allow_stale,
-                              folder_date=args.folder_date, review_dir=args.review, opening=args.opening)
+                              folder_date=args.folder_date, review_dir=args.review, opening=args.opening, preview_dir=args.preview)
     except (ShortError, index.StateError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(2)
