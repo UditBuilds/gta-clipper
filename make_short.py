@@ -88,7 +88,8 @@ OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
             "series", "part", "length_s", "closing_line",             # ...and the series's (series.py, Dec 16)
             "line_payoff_full",                                        # (Dec 17 b)
             "one_story",                                               # (Dec 18)
-            "open_on")                                                 # (Dec 19)
+            "open_on",                                                 # (Dec 19)
+            "stop_override")                                           # stops.py's (Dec 22)
 MIN_TOPIC_SCORE = 3
 # Payoff first (Nov 30; the owner's rule after Gemini's review of Nov 29: open on the action). A beat marked "payoff": true
 # is the shot that shows the result the Short promises (the "+11%" notice, the stars gone); "payoff_at" is when in the
@@ -689,6 +690,7 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
                     for key in BEAT_OWN_KEYS:
                         beat.pop(key, None)
     approved, approval_problems = approvals_of(script, root)       # the owner's approved seconds (Dec 1)
+    override, override_problems = stop_override(script)            # one stop on the picture, let through with a reason (Dec 22)
     payoff = payoff_plan(script, root)
     if payoff["used"]:                   # the payoff flash first in line 1, and no loop ending
         lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
@@ -724,9 +726,22 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
                                       "1's shots, so give line 1 its \"beats\"")
     elif not payoff["problems"] and not payoff.get("marked"):
         warnings.append(NO_PAYOFF)
-    return {"problems": problems + fact_problems + pick_problems + payoff["problems"] + approval_problems,
-            "warnings": warnings + fact_warnings + pick_warnings, "claims": claims, "picks": picks, "resolved": resolved,
+    return {"problems": problems + fact_problems + pick_problems + payoff["problems"] + approval_problems
+            + override_problems,
+            "override": override, "warnings": warnings + fact_warnings + pick_warnings, "claims": claims, "picks": picks, "resolved": resolved,
             "words": words, "stale": stale, "payoff": payoff, "approved": approved, "script": script, "settings": settings}
+
+
+def stop_override(script):
+    """(the script's one "stop_override" or None, what is wrong with it): stops.override_of. Without numpy (.venv) a script that has
+    the key can't be checked, so it is a problem."""
+    if "stop_override" not in script:
+        return None, []
+    try:
+        import stops
+    except ImportError as e:
+        return None, [f"stop_override could not be checked ({e}): run it with .venv-tts\\Scripts\\python.exe"]
+    return stops.override_of(script)
 
 
 def upload_text(script):
@@ -1974,6 +1989,15 @@ def leading_game_shots(resolved):
     return out
 
 
+def picture_warnings(run_log):
+    """What the estimated log says the finished picture's stops may find (stops.warnings, Dec 22), or [] without numpy."""
+    try:
+        import stops
+    except ImportError:
+        return []
+    return stops.warnings(run_log)
+
+
 def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=None, log=print, opening=False, pretended=None):
     """The NOT READY reasons that need no video, for --check: the length by the word count (length_check), and the owner's
     footage by gameplay_checks itself, light, on planned_log's shots. Nothing heavy runs and nothing is written.
@@ -1999,6 +2023,8 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     cut_warning = opening_cut_warning(run_log["visuals"], root)          # Dec 19: a warning, never NOT READY
     if cut_warning:
         log(f"  WARNING: {cut_warning} (estimated: a shot with no \"seconds\" may stop a little sooner or later)")
+    for warning in picture_warnings(run_log):
+        log(f"  WARNING: {warning}")
     for line in opening_report(run_log, resolved, root, library_dir) if opening else []:
         log(line)
     for line in run_log["locks"]:                         # Dec 17 b: how sharp a deep lock-on can be
@@ -2182,7 +2208,7 @@ def opening_numbers(short, run_log, payoff_file=None, payoff_at_s=None, root=Non
 def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORTS_DIR, root=GTA_ROOT, today=None,
                facts=None, tags=None, render=None, log=print, allow_stale=False, folder_date=None, checker=None,
                hear=None, library_dir=None, bank_file=None, review_dir=None, review_root=REVIEW_ROOT, measure=True,
-               opening=False, preview_dir=None):
+               opening=False, preview_dir=None, look=None):
     """Check a script and make its Short. Returns (folder or None, ready). ShortError lists what stops it.
     today is the day facts are judged stale against, and the date in the folder's name unless folder_date gives
     another (to render an existing Short's folder again). facts, tags and render are swapped for stand-ins by the
@@ -2193,7 +2219,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     opening (Dec 16): --check prints opening_report for a script that uses nothing of Dec 16 too.
     preview_dir (Dec 22): a review render that may state unconfirmed facts and show seconds the owner hasn't approved, both
     only pretended, in memory (preview.py), and listed in needs.json there; every other check stops it as it stops a real
-    one. ready is then whether nothing else stops it; its log.json always says "ready": false."""
+    one. ready is then whether nothing else stops it; its log.json always says "ready": false.
+    look (Dec 22): what looks at the finished picture (stops.look; a stand-in render's is only looked at when one is given)."""
     script = read_script(script_path)
     if review_dir and preview_dir:
         raise ShortError("give --review or --preview, not both")
@@ -2390,6 +2417,19 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
                                         encoding="utf-8")
         for f in game_flags:
             log(f"FLAG: {f}")
+    if render is None or look is not None:             # the four stops on the finished picture (Dec 22)
+        import stops
+        try:
+            found = (look or stops.look)(out / "short.mp4", run_log.get("visuals"))
+            seen, picture_flags = stops.verdict(found, result["override"])
+        except (stops.StopsError, OSError) as e:
+            found, seen, picture_flags = None, [f"PICTURE: the finished video could not be looked at: {e}"], []
+        run_log["stops"] = {"found": found, "override": result["override"]}
+        not_ready += seen
+        for flag in picture_flags:
+            log(f"FLAG: {flag}")
+        with open(out / "safety.txt", "a", encoding="utf-8") as f:
+            f.write("".join(f"NOT READY: {b}\n" for b in seen) + "".join(f"FLAG: {x}\n" for x in picture_flags))
     if game_notes or any(v.get("audio") == "game" for v in run_log.get("visuals") or []):    # Dec 17 (#1); other logs as before
         run_log["game_audio_flags"] = [f for f in game_flags if f.startswith(("LISTEN", "GAME AUDIO"))]
     ready = not not_ready
