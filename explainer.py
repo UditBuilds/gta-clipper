@@ -226,7 +226,7 @@ MARK_SIZE, MARK_EARLIEST_S = 92, 0.3
 # text card). "count": a text card whose number counts up. The four below have their own settings.
 BEATS = ("full", "lockon", "card", "compare", "snippet", "count", "banner")
 BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds", "follows",
-                      "min_seconds", "audio", "game_music", "caption", "hide_subtitles"},
+                      "min_seconds", "audio", "game_music", "caption", "hide_subtitles", "tighter"},
              "lockon": {"file", "at", "weight", "box", "label", "zoom_max", "hide_subtitles"},
              "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound",
                       "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles"},
@@ -304,11 +304,15 @@ FOCUS_NAMES = {"left": 1 / 6, "center": 0.5, "centre": 0.5, "right": 5 / 6}
 FOCUS_Y_NAMES = {"top": 1 / 6, "middle": 0.5, "center": 0.5, "centre": 0.5, "bottom": 5 / 6}
 PAN_DIRECTIONS = {"right": (0.0, 1.0), "left": (1.0, 0.0)}   # right: from the left edge to the right edge
 SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_aspect", "label", "marks", "bg", "beat",
-             "sound", "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles"}
+             "sound", "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles", "tighter"}
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
                "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner", "game_music",
                "game_shot_volume"}
+# "tighter" (Dec 22, opt-in): a full-screen video shot framed tighter, its 9:16 part this many times smaller around its focus
+# ([x, y]). With "hide_subtitles" that part must end above SUBTITLE_TOP, the first row the game writes its subtitles in (one or
+# two lines, seen from 0.83 down; a third line would start at 0.79): they are outside the picture, so nothing is blurred.
+TIGHTER_MAX, SUBTITLE_TOP = 2.0, 0.79
 OFF_CENTRE = 0.1                     # a subject further than this from the crop's middle gets zooms only, never a drift
 PAN_BLUR = 0.14                      # a pan's motion blur, as a share of its step per frame: a camera's half-open shutter
 
@@ -885,6 +889,14 @@ def parse_shot_object(raw, root):
                               "and only on a video")
         if raw["hide_subtitles"]:
             extra["hide_subtitles"] = True
+    if "tighter" in raw:
+        most = raw["tighter"]
+        if isinstance(most, bool) or not isinstance(most, (int, float)) or not 1 < most <= TIGHTER_MAX:
+            raise ScriptError(f"{name}: tighter is how many times closer a full shot is framed, a number over 1 and up to "
+                              f"{TIGHTER_MAX:g}")
+        if raw.get("layout") != "full" or Path(name).suffix.lower() not in VIDEO_EXTS:
+            raise ScriptError(f"{name}: tighter frames a full-screen video shot closer; a card or a picture takes none")
+        extra["tighter"] = float(most)
     if "follows" in raw:
         # A video that runs on from where the shot before it (the same file) stops, and not before its own "at" (Nov 30,
         # D2: make_short.py's closing shot after a payoff, whose start is only known once the voice is timed)
@@ -909,6 +921,11 @@ def parse_shot_object(raw, root):
         shown = raw["focus"] if not isinstance(raw["focus"], list) else ",".join(map(str, raw["focus"]))
         source = f"{source}, focus {shown}" if at is not None else f"{name}@{shown}"
     visual = parse_file(name, at, focus, pan, weight, root, source, extra)
+    if visual.get("tighter") and visual.get("hide_subtitles"):
+        y, ch = crop_box(visual)[1:4:2]
+        if y + ch > SUBTITLE_TOP * visual["size"][1]:
+            raise ScriptError(f"{source}: this shot shows the picture down to {(y + ch) / visual['size'][1]:.0%}, and the game's "
+                              f"subtitles start at {SUBTITLE_TOP:.0%}; make it tighter, or give a focus [x, y] higher up")
     if is_game_audio(visual):
         if stream_of(probe(visual["path"]), "audio") is None:
             raise ScriptError(f"{source}: a game-audio shot plays the video's own sound, and this file has none")
@@ -3277,6 +3294,8 @@ def crop_box(visual):
         cw, ch = round(ih * aw / ah), ih
     else:
         cw, ch = iw, round(iw * ah / aw)
+    if visual.get("tighter"):                    # Dec 22: a shot framed tighter; whole even pixels, as the video's colour needs
+        cw, ch = round(cw / visual["tighter"] / 2) * 2, round(ch / visual["tighter"] / 2) * 2
     x = min(max(round(fx * iw - cw / 2), 0), iw - cw)
     y = min(max(round(fy * ih - ch / 2), 0), ih - ch)
     return x, y, cw, ch, (fx * iw - x) / cw, (fy * ih - y) / ch
@@ -3493,7 +3512,7 @@ def source_graph(slot, source="[0:v]"):
     named [src]. A shot with "hide_subtitles" (Dec 18) then has HIDE_BAND blurred, named [hid]. Returns the graph's
     text and the name to read from."""
     graph, name = bounce_graph(slot, source)
-    if not slot.get("visual", {}).get("hide_subtitles"):
+    if not slot.get("visual", {}).get("hide_subtitles") or slot["visual"].get("tighter"):    # Dec 22: a tighter shot leaves them out
         return graph, name
     (x0, x1), (y0, y1) = HIDE_BAND
     return (graph + f"{name}split=2[hkeep][hband];[hband]crop=trunc(iw*{x1 - x0:.3f}/2)*2:trunc(ih*{y1 - y0:.3f}/2)*2:"
@@ -3634,6 +3653,13 @@ def video_filter(focus=0.5, focus_y=0.5, grade=False):
     """Fill the frame, cropping around the focus. tpad holds the last frame if the file runs out."""
     return (f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:{COLOUR_OUT},"
             f"crop={W}:{H}:x='clip({focus:.4f}*iw-{W // 2},0,iw-{W})':y='clip({focus_y:.4f}*ih-{H // 2},0,ih-{H})',"
+            f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
+
+
+def tighter_video_filter(visual, grade=False):
+    """A video shot with its own "tighter" (Dec 22): video_filter, on the smaller part of the picture crop_box gives."""
+    x, y, crop_w, crop_h = crop_box(visual)[:4]
+    return (f"fps={FPS},crop={crop_w}:{crop_h}:{x}:{y},scale={W}:{H}:flags=lanczos:{COLOUR_OUT},"
             f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
 
 
@@ -3923,6 +3949,7 @@ def render_segment(slot, out, encode):
     else:
         inputs = picture_input(visual, slot, slot["start_s"])
         picture = (lock_video_filter(visual, slot["motion"], grade) if visual.get("lock")
+                   else tighter_video_filter(visual, grade) if visual.get("tighter")
                    else video_filter(visual.get("focus", 0.5), visual.get("focus_y", 0.5), grade))
         before, name = source_graph(slot)
         how = ["-filter_complex", f"{before}{name}{picture}"] if before else ["-vf", picture]
@@ -4154,7 +4181,8 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
                                          "lines": len(s["visual"]["snippet"]["lines"])}
                                         if s["visual"]["kind"] == "snippet" else None),
                             "banner": s["visual"]["banner"]["text"] if s["visual"].get("banner") else None,
-                            **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {})}
+                            **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {}),
+                            **({"tighter": s["visual"]["tighter"]} if s["visual"].get("tighter") else {})}
                            for s in slots],
                "pacing": pacing,
                "end_pill": {"text": pill["text"], "pos": pill["pos"], "y": pill["y"], "from_s": round(pill_frames(total_frames)[0] / FPS, 3),

@@ -1,0 +1,203 @@
+{
+  "topic": "DRAFT (Dec 22 factory test, helper A): a mansion in GTA 6 with sports cars parked outside; behind its garage doors, a white tiger, and behind one more, another tiger (the owner's saved clip _20261214233557, 6:06-7:23.5). Opens on Lucia walking up to the closed garage door in daylight (6:43.65), one unbroken shot, before the door opens; the payoff is one unbroken shot of the door going up on the tiger (6:47.6-6:50.3); the last shot is the second tiger, facing the camera (7:22.35-7:23.45). What happens to the first tiger is neither shown nor said. Facts unconfirmed; approvals not in the script (see the draft's notes)",
+  "topic_score": {
+    "score": 4,
+    "why": "a surprise any player can go and look for, with a question, a clue and a clear reveal in the owner's own footage, and a second one to end on"
+  },
+  "title": "DON'T Open This Mansion's Garage In GTA 6",
+  "description": "The sports cars were parked outside this mansion in GTA 6, so I opened the garages to see what was in there. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "mystery",
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "length_s": [
+    18,
+    45
+  ],
+  "lines": [
+    {
+      "say": "What's in this mansion's garage in GTA 6?",
+      "facts": [
+        "own-mansion-garage-tiger"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "6:43.65",
+          "focus": 0.45
+        }
+      ],
+      "green": [
+        "GARAGE"
+      ],
+      "red": []
+    },
+    {
+      "say": "I drove through the gate, and some sports cars were just sitting outside.",
+      "facts": [
+        "own-mansion-garage-tiger"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "6:06.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "6:21.9",
+          "focus": 0.62,
+          "seconds": 1.4
+        }
+      ],
+      "green": [
+        "SPORTS CARS"
+      ],
+      "red": []
+    },
+    {
+      "say": "So if the cars are out here, what do they keep in the garages?",
+      "facts": [
+        "own-mansion-garage-tiger"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "6:10.4",
+          "focus": 0.55
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "6:17.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "6:33.35",
+          "focus": 0.45,
+          "seconds": 1.4
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "I walked up to one door, pulled it open, and there stood a white tiger.",
+      "facts": [
+        "own-mansion-garage-tiger"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "6:23.95",
+          "focus": 0.4,
+          "seconds": 1.1
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "6:47.6",
+          "focus": 0.395,
+          "seconds": 1.4,
+          "sound": true
+        },
+        {
+          "beat": "lockon",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "6:49.0",
+          "box": [
+            485,
+            340,
+            375,
+            260
+          ],
+          "payoff": true
+        }
+      ],
+      "green": [],
+      "red": [
+        "WHITE TIGER"
+      ]
+    },
+    {
+      "say": "So I tried one more, across the yard.",
+      "facts": [
+        "own-mansion-garage-tiger"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "7:12.1",
+          "focus": 0.42
+        }
+      ],
+      "green": [
+        "ONE MORE"
+      ],
+      "red": []
+    },
+    {
+      "say": "There was straw all over the floor.",
+      "facts": [
+        "own-mansion-garage-tiger"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "7:17.9",
+          "focus": 0.45
+        }
+      ],
+      "green": [
+        "STRAW"
+      ],
+      "red": []
+    },
+    {
+      "say": "So the cars stay outside, and the tigers get the garage.",
+      "facts": [
+        "own-mansion-garage-tiger"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "7:23.55",
+          "focus": 0.48
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261214233557.webm",
+          "at": "7:22.35",
+          "focus": 0.49,
+          "seconds": 1.1
+        }
+      ],
+      "green": [
+        "CARS"
+      ],
+      "red": [
+        "TIGERS"
+      ]
+    }
+  ]
+}

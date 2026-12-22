@@ -70,6 +70,9 @@ They are a starting point, not a finding. Tune them in `series.json`; no code ch
   `cut` stops it.
 - **Captions** pause. `"caption"` shows your own words for the shot instead: one or two lines (`|`), `*cyan*`, checked against the
   facts like any words on screen.
+- **Those captioned words count** towards the 55-200 spoken words, with the voice's own (Dec 22, the owner), so the game's dialogue can
+  tell most of a Short. A speaker's name in capitals (`COP:`) doesn't count. The length is still estimated from the voice's words plus the
+  shots' `"seconds"`.
 - **Longer than 3 s** needs two shots, as the pacing check allows 3 s without a change: give the second `"follows": true` and
   another framing. Their sound is one piece, with no gap at the cut. A game-audio shot may only follow a shot whose length is
   fixed (another game-audio shot, or one with its `"seconds"` that gets them): after a shot whose length is only estimated, where
@@ -210,6 +213,17 @@ On a video shot (`full`, `card` or `lockon`), `"hide_subtitles": true` blurs the
 (`explainer.HIDE_BAND`: 15-85 % across, 72-99 % down, a 16 px blur) before the shot is cropped, so a line that swears can't be
 read. Off by default: a shot without it goes through exactly the filters it had before (seriestest compares `source_graph` with
 a copy of the Dec 17 one).
+
+**Better than the blur: a tighter shot (Dec 22).** `"tighter": 1.4` on a `full` video shot frames it that many times closer (over 1, up
+to 2) around its `focus`, so give the focus as `[x, y]`. The game's subtitles start at 79 % of the height; a shot that ends above
+that leaves them out of the picture. Add `"hide_subtitles": true` as well: on a tighter shot it blurs nothing, it only says that the
+subtitles are not on screen, and a shot that still reaches them is refused. For `"tighter": z`, a focus of `y = 0.785 - 0.5 / z` ends
+the picture just above them. Not carried yet: the payoff flash of `"open_on": "payoff"` and the closing shot added with it
+(make_short.py) copy `hide_subtitles` alone, so those two would still be blurred.
+
+```json
+{"beat": "full", "file": "input/....webm", "at": "0:28.5", "focus": [0.34, 0.41], "tighter": 1.35, "hide_subtitles": true}
+```
 
 - The safety's subtitle reading skips that shot's seconds (the first 7 s rule and the later PROFANITY flags), because they are not
   on screen; blood there is still looked for.

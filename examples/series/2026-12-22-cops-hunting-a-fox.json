@@ -1,0 +1,227 @@
+{
+  "topic": "DRAFT (Dec 22 factory test), one story: the police have a guy in a fox costume surrounded in a searchlight; Jason gives him a ride, meets his costumed friends in a parking garage, drives them out in their van, and gets a gun for it (the owner's recording _20261207145438). Opens on the fox in the searchlight; line 1 is a question; payoff = the two of them in the back of the van (5:13.2). Facts unconfirmed, approvals needed",
+  "topic_score": {
+    "score": 4,
+    "why": "a very strange street event with a clear answer to its question, told start to end in the owner's own footage, and the jokes are in the game's own voices"
+  },
+  "title": "Why Are GTA 6 Cops HUNTING This Fox?",
+  "description": "The cops in GTA 6 had a guy in a fox costume surrounded, so I gave him a ride, and then I met his friends. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "Why are cops in GTA 6 hunting a fox?",
+      "facts": [
+        "own-cops-hunting-a-fox"
+      ],
+      "beats": [
+        {
+          "beat": "lockon",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "0:25.7",
+          "box": [
+            885,
+            415,
+            122,
+            172
+          ],
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "It's a guy in a fox costume. So I gave him a ride.",
+      "facts": [
+        "own-cops-hunting-a-fox"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "hide_subtitles": true,
+          "audio": "game",
+          "at": "0:08.3",
+          "focus": 0.5,
+          "seconds": 2.4,
+          "caption": "*Paws in the air!*|*You're under arrest!*"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "0:36.65",
+          "focus": 0.8,
+          "seconds": 1.5,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "0:38.8",
+          "focus": 0.55,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "He blamed it on a new law.",
+      "facts": [
+        "own-cops-hunting-a-fox"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "1:04.9",
+          "focus": 0.47,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "1:13.3",
+          "focus": 0.44,
+          "seconds": 1.65,
+          "audio": "game",
+          "hide_subtitles": true,
+          "caption": "*Y'know the*|*\"No Paws\" Clause?*"
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "His friends were waiting in a parking garage. Then the cops found us.",
+      "facts": [
+        "own-cops-hunting-a-fox"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "2:17.0",
+          "focus": 0.64,
+          "seconds": 1.3,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "2:30.6",
+          "focus": 0.55,
+          "hide_subtitles": true,
+          "seconds": 1.4
+        },
+        {
+          "beat": "lockon",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "3:30.6",
+          "box": [
+            725,
+            350,
+            325,
+            110
+          ],
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "3:07.2",
+          "focus": 0.46,
+          "seconds": 1.9,
+          "audio": "game",
+          "hide_subtitles": true,
+          "caption": "*Come out with*|*your paws up!*"
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "So I drove them out in a van. Then I checked on them in the back.",
+      "facts": [
+        "own-cops-hunting-a-fox"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "4:59.9",
+          "focus": 0.48,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "5:13.5",
+          "focus": 0.48,
+          "seconds": 2.3,
+          "payoff": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "They offered me twenty thousand dollars or a gun. I took the gun.",
+      "facts": [
+        "own-cops-hunting-a-fox-gun"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "6:53.5",
+          "focus": 0.51,
+          "seconds": 2.1
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "6:57.3",
+          "focus": 0.42,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "hide_subtitles": true,
+          "audio": "game",
+          "at": "7:04.5",
+          "focus": 0.65,
+          "seconds": 1.45,
+          "caption": "\"You *sure* they're|not one of us?\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "hide_subtitles": true,
+          "audio": "game",
+          "at": "7:05.95",
+          "focus": 0.65,
+          "seconds": 1.0,
+          "follows": true,
+          "caption": "*\"Not yet,*|*at least.\"*"
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}

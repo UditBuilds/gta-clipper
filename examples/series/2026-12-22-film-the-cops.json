@@ -1,0 +1,269 @@
+{
+  "topic": "What happens if you film the cops in GTA 6 (Dec 22, the owner's rebuild, his recording _20261208123518, 0:17.5-1:01.6). Told with the game's own dialogue: six game-audio shots with our captions, the speakers as the game's subtitles name them. Every shot is framed tighter (\"tighter\") so the game's subtitles are outside the picture; nothing is blurred. The approval is the owner's own words. Never say that filming is why they let him go",
+  "topic_score": {
+    "score": 4,
+    "why": "a thing any player can try, with the cops' answer in the game's own voice and a clear ending, told start to end in the owner's own footage"
+  },
+  "title": "What Happens If You FILM Cops In GTA 6?",
+  "description": "I pulled out my phone and filmed a police stop in GTA 6. This is what the cops said to the camera. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "tests",
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "length_s": [
+    20,
+    30
+  ],
+  "lines": [
+    {
+      "say": "What happens if you film the cops in GTA 6?",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:29.0",
+          "focus": [
+            0.339,
+            0.415
+          ],
+          "tighter": 1.35,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [
+        "FILM"
+      ],
+      "red": []
+    },
+    {
+      "say": "This guy yelled at me to film it, so I took out my phone.",
+      "facts": [
+        "own-film-the-cops"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:17.0",
+          "focus": [
+            0.48,
+            0.394
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.75,
+          "marks": [
+            {
+              "icon": "circle",
+              "x": 0.576,
+              "y": 0.255,
+              "at": 0.3
+            }
+          ]
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:19.1",
+          "focus": [
+            0.596,
+            0.394
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:21.6",
+          "focus": [
+            0.482,
+            0.428
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true,
+          "seconds": 2.333,
+          "audio": "game",
+          "caption": "COP: \"Oh... look|what we *have here!*\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:24.567",
+          "focus": [
+            0.376,
+            0.452
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true,
+          "seconds": 1.333,
+          "audio": "game",
+          "caption": "LUCIA: \"Hey, officer,|you want me"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:25.9",
+          "focus": [
+            0.413,
+            0.415
+          ],
+          "tighter": 1.35,
+          "hide_subtitles": true,
+          "seconds": 1.3,
+          "audio": "game",
+          "caption": "to *tag you* when|I *post this?*\"",
+          "follows": true
+        }
+      ],
+      "green": [
+        "PHONE"
+      ],
+      "red": []
+    },
+    {
+      "say": "I kept filming.",
+      "facts": [
+        "own-film-the-cops"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:31.95",
+          "focus": [
+            0.444,
+            0.452
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true,
+          "seconds": 1.833,
+          "audio": "game",
+          "caption": "COP: \"Hey! This is|*police business!*"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:33.783",
+          "focus": [
+            0.518,
+            0.491
+          ],
+          "tighter": 1.7,
+          "hide_subtitles": true,
+          "seconds": 2.1,
+          "audio": "game",
+          "caption": "You need *written*|*permission* to film us!\"",
+          "follows": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:36.567",
+          "focus": [
+            0.555,
+            0.44
+          ],
+          "tighter": 1.45,
+          "hide_subtitles": true,
+          "seconds": 2.0,
+          "audio": "game",
+          "caption": "COP: \"'Ey, yo...|*camera* over here...\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:38.8",
+          "focus": [
+            0.337,
+            0.428
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:41.0",
+          "focus": [
+            0.408,
+            0.394
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.267,
+          "audio": "game",
+          "caption": "COP: \"Well, I guess|these *weren't your drugs.*"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:42.267",
+          "focus": [
+            0.423,
+            0.44
+          ],
+          "tighter": 1.45,
+          "hide_subtitles": true,
+          "seconds": 1.033,
+          "audio": "game",
+          "caption": "*This time.*\"",
+          "follows": true
+        }
+      ],
+      "green": [
+        "FILMING"
+      ],
+      "red": []
+    },
+    {
+      "say": "And just like that they let him go.",
+      "facts": [
+        "own-film-the-cops"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261208123518.webm",
+          "at": "0:58.95",
+          "focus": [
+            0.66,
+            0.415
+          ],
+          "tighter": 1.35,
+          "hide_subtitles": true,
+          "payoff": true
+        }
+      ],
+      "green": [
+        "LET HIM GO"
+      ],
+      "red": []
+    }
+  ],
+  "approved": [
+    {
+      "file": "input/Grand Theft Auto VI_20261208123518.webm",
+      "from_s": "0:17.0",
+      "to_s": "0:17.5",
+      "why": "Lucia standing by her car in free roam. No story spoilers."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261208123518.webm",
+      "from_s": "0:17.5",
+      "to_s": "1:01.6",
+      "why": "My own phone camera filming the cops in free roam. No menu, no story spoilers."
+    }
+  ]
+}

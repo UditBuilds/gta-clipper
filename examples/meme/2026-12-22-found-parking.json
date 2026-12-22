@@ -1,0 +1,12 @@
+{
+ "recording": "Grand Theft Auto VI_20261206130106", "from_s": 17.3, "to_s": 24.4, "kind": "gag",
+ "motion_s": 17.4, "punchline_s": 22.9, "reaction_end_s": 23.0,
+ "heard": [{"from_s": 21.42, "to_s": 23.0, "text": "And now we're stuck."}],
+ "layout": "full", "focus": [0.5, 0.5],
+ "captions": ["Found a parking spot", "Perfectly parked", "Free parking in Vice City"], "star": 0,
+ "title": "Finally found parking in GTA 6",
+ "slug": "found-parking",
+ "what": "In bright daylight a white supercar, just driven through the barrier of a raised road, hangs nose down off the side of the overpass with Jason and Lucia in it, traffic passing below (0:18-0:29); Lucia says flatly 'And now we're stuck.' (subtitle on screen about 0:21.9-0:23.4)",
+ "why": "Dec 22 factory test: the owner saved this clip on the PS5. The first frame is the car hanging in the air, the punch is Lucia's line 5.6 s in, the cut ends 1.4 s after it. The caption reads as if this were normal parking and doesn't explain the joke",
+ "notes": "The line's time is Whisper small.en on two scratch WAVs (16.5-25.5 s and 20.5-24.5 s), which agree to 0.1 s; the cut pack's run on the long cut stretched it to 19.7-26.9. The tourist's swearing (subtitle about 0:15.7-0:17) is before the cut, Lucia's 'F-ck this!' (0:30) after it. The Scooter Bros tip box comes up at about 0:26, after the cut. A saved clip in C:\\AI\\gta\\marked, indexed: driving, usable 0:04.5-0:59.9, no locks"
+}

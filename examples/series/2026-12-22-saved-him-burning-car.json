@@ -1,0 +1,201 @@
+{
+  "topic": "DRAFT (Dec 22 factory test), one story: Jason opens the jammed door of a burning car and the driver gets out; the driver sees that the truck in the crash is Sahara's, dreams of a settlement and climbs back into the burning car; then he wants a witness for court (the owner's saved clip _20261204230759). Opens on Jason running up to the burning car, before the rescue; line 1 is a question; payoff = he climbs back in (4:19.8). Facts unconfirmed, approvals needed",
+  "topic_score": {
+    "score": 4,
+    "why": "a street event with a twist, told start to end in the owner's own footage, and the joke is in the game's own voice"
+  },
+  "title": "I Saved Him In GTA 6. He Got BACK In.",
+  "description": "I got a driver out of his burning car in GTA 6, and then he climbed back in to get a bigger payout. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "What if you save this driver in GTA 6?",
+      "facts": [
+        "own-saved-him-burning-car"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "3:27.0",
+          "focus": 0.32,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "His door was jammed, so I pulled until it popped open.",
+      "facts": [
+        "own-saved-him-burning-car"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "3:32.4",
+          "focus": 0.52,
+          "seconds": 1.15,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "3:35.1",
+          "focus": 0.52,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "He said I saved his life. Then the driver saw the truck. It's from Sahara, a very rich company.",
+      "facts": [
+        "own-saved-him-burning-car"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "3:45.9",
+          "focus": 0.42,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "3:52.7",
+          "focus": 0.55,
+          "seconds": 1.4,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "3:55.25",
+          "focus": 0.68,
+          "hide_subtitles": true,
+          "seconds": 2.0
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "3:59.8",
+          "focus": 0.45,
+          "seconds": 2.1,
+          "audio": "game",
+          "hide_subtitles": true,
+          "caption": "*\"Seven-figure*|*settlement, easy!\"*"
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "But bad burns would pay even more. So he went back to his burning car.",
+      "facts": [
+        "own-saved-him-burning-car"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "4:02.3",
+          "focus": 0.34,
+          "seconds": 2.2,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "4:14.3",
+          "focus": 0.55,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "4:17.75",
+          "focus": 0.62,
+          "seconds": 1.75,
+          "audio": "game",
+          "hide_subtitles": true,
+          "caption": "*\"Get out,*|*get paid.\"*"
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Then he climbed right back into the driver's seat.",
+      "facts": [
+        "own-saved-him-burning-car"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "4:19.8",
+          "focus": 0.8,
+          "payoff": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "It hurt a lot. And now he needs me as his witness in court.",
+      "facts": [
+        "own-saved-him-burning-car-court"
+      ],
+      "beats": [
+        {
+          "beat": "lockon",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "4:41.0",
+          "box": [
+            1010,
+            400,
+            180,
+            170
+          ]
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "4:48.0",
+          "focus": 0.71,
+          "seconds": 2.2,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261204230759.webm",
+          "at": "4:54.1",
+          "focus": 0.5,
+          "seconds": 1.35,
+          "audio": "game",
+          "hide_subtitles": true,
+          "caption": "*\"It's not fraud,*|*okay?\"*"
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}

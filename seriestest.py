@@ -1835,6 +1835,88 @@ def hide_subtitles_is_checked_and_its_seconds_skip_the_subtitle_checks():
 
 
 
+# --- Dec 22: "tighter", a tighter full-screen shot (docs/series.md): the owner found hide_subtitles' block over the bottom quarter
+# of a Short ugly. A shot framed tighter on the people leaves the rows the game writes its subtitles in out of the picture ---
+
+def tighter_visual(**more):
+    """One full shot of the made-up recording at 8.5 s, over its long subtitle, as explainer.py reads it from a script."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        return {**explainer.parse_visual(shot(8.5, 2.0, **more), root), "path": recording()}
+
+
+@check
+def a_tighter_shot_leaves_the_subtitle_out_of_the_picture_and_blurs_nothing():
+    """"tighter": 1.4 on a full shot shows a 9:16 part 1.4 times smaller around its focus. With "hide_subtitles" it draws no blur:
+    the subtitle's rows are outside the picture. The rendered shot is that part of the recording, as sharp as it is, no
+    subtitle in it"""
+    visual = tighter_visual(tighter=1.4, focus=[0.5, 0.4], hide_subtitles=True)
+    x, y, w, h = explainer.crop_box(visual)[:4]
+    graph = explainer.source_graph({"visual": visual})
+    with tempfile.TemporaryDirectory() as tmp:
+        out, plain = Path(tmp) / "tighter.mkv", Path(tmp) / "plain.mkv"
+        encode = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "10"]
+        explainer.render_segment({"visual": visual, "frames": 45, "start_s": 8.5, "fill": "play"}, out, encode)
+        explainer.ffmpeg(["-ss", "8.5", "-i", recording(), "-an", "-vf", f"fps=30,crop={w}:{h}:{x}:{y},scale=1080:1920:flags=lanczos",
+                          "-frames:v", "45", *encode, plain])
+        got, want = [np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-ss", "0.5", "-i", str(f), "-frames:v", "1", "-f",
+                                                   "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout, np.uint8).astype(int)
+                     for f in (out, plain)]
+        seen = subtitle_crop.text_box(out, 0, 1.4)
+    return (abs(h - 720 / 1.4) <= 2 and abs(w / h - 9 / 16) < 0.01 and y + h <= 720 * explainer.SUBTITLE_TOP and graph == ("", "[0:v]")
+            and got.size == want.size == 1080 * 1920 and float(np.abs(got - want).mean()) < 2.0 and seen is None), (
+        (x, y, w, h), graph, seen)
+
+
+@check
+def a_tighter_that_cannot_work_stops_the_script_and_other_shots_stay_as_they_were():
+    """tighter is a number over 1 and up to TIGHTER_MAX, on a full-screen video. One that says hide_subtitles while its part still
+    reaches the subtitles' rows is refused, never quietly shown. A shot without it is cropped and filtered as before"""
+    bad = {}
+    for name, more in {"text": {"tighter": "big"}, "true": {"tighter": True}, "one": {"tighter": 1}, "deep": {"tighter": 9},
+                       "rows": {"tighter": 1.2, "focus": [0.5, 0.9], "hide_subtitles": True},
+                       "card": {"tighter": 1.4, "beat": "card", "card_aspect": "16:9"}}.items():
+        try:
+            tighter_visual(**more)
+            bad[name] = None
+        except explainer.ScriptError as e:
+            bad[name] = str(e)
+    try:
+        good = tighter_visual(tighter=1.4, focus=[0.5, 0.4], hide_subtitles=True)["tighter"]
+    except explainer.ScriptError as e:
+        good = str(e)
+    plain, hidden = tighter_visual(focus=0.3), tighter_visual(focus=0.3, hide_subtitles=True)
+    return (good == 1.4 and all(bad.values()) and all("tighter" in why for why in bad.values()) and "subtitle" in bad["rows"] and "tighter" not in plain
+            and explainer.crop_box(plain)[:4] == (182, 0, 405, 720) and "gblur" in explainer.source_graph({"visual": hidden})[0]), (
+        good, bad, explainer.crop_box(plain))
+
+
+
+@check
+def the_words_the_game_says_in_our_captions_count_towards_55_to_200():
+    """Dec 22 (the owner): a Short told by the game's own dialogue has few voice words. The words in the captions of its
+    game-audio shots count too, without *, | and a speaker's name in capitals ("COP:"); the bar stays 55-200, at both ends. 48 of
+    the voice and 7 of the game pass, 48 and 6 do not, and 192 and 9 do not. "words" stays the voice's own, which the length is
+    estimated from; a script with no such caption is refused in the same words as before"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+
+        def got(voice_lines, *captions):
+            lines = [[shot(1 + i)] for i in range(voice_lines)]
+            for i, caption in enumerate(captions):
+                lines[i].append(heard(20 + 2 * i, caption=caption))
+            result = make_short.check_script(game_script(*lines), facts_file.load_facts(), {}, root=root)
+            return result["words"], [p for p in result["problems"] if "spoken words" in p]
+        enough = got(3, 'COP: "Hey! This is|*police business!*"', "'Ey, yo...")               # 5 + 2 words
+        short = got(3, 'COP: "Hey! This is|*police business!*"', "*Okay!*")                   # 5 + 1
+        over = got(12, 'LUCIA: "One two three|four *five six*', 'seven eight nine"')           # 6 + 3
+        none = got(3)
+    return (enough == (48, []) and short[0] == 48 and len(short[1]) == 1 and "48 spoken words" in short[1][0] and "6 " in short[1][0]
+            and "game" in short[1][0] and "55-200" in short[1][0] and over[0] == 192 and len(over[1]) == 1 and "9 " in over[1][0]
+            and none == (48, ["the script has 48 spoken words; outside 55-200 it can't fit the 18-60 s bar"])
+            and make_short.WORDS_LIMIT == (55, 200)), (enough, short, over, none)
+
+
 # --- Dec 18 (Part 3): Gemini's review of PR #69, findings 1-6 (docs/build-day-2026-12-18.md) ---
 
 @check
