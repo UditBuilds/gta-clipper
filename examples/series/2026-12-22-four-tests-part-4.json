@@ -1,5 +1,5 @@
 {
-  "topic": "DRAFT, facts unconfirmed. Four things I tested in GTA 6 (Part 4, version 2): parking a helicopter on a shack's roof, squeezing a car between two trucks, hitting a highway barrier, and driving over railroad tracks (the owner's Dec 5, 6, 9 and 17 footage as proof)",
+  "topic": "Four things I tested in GTA 6 (Part 4, version 2): parking a helicopter on a shack's roof, squeezing a car between two trucks, hitting a highway barrier, and driving over railroad tracks (the owner's Dec 5, 6, 9 and 17 footage as proof)",
   "topic_score": {
     "score": 4,
     "why": "four quick things any player can try in the open world, each shown start to result in the owner's own footage; the third result comes back as the surprise in the fourth"
@@ -20,6 +20,11 @@
   "speed": 1.0,
   "sfx": true,
   "loop_ending": false,
+  "approved": [
+    {"file": "marked/Grand Theft Auto VI_20261209145747.webm", "from_s": "5:07.5", "to_s": "5:15.0", "why": "my own free-roam play, not a story scene"},
+    {"file": "marked/Grand Theft Auto VI_20261206132156.webm", "from_s": "0:00.0", "to_s": "0:06.0", "why": "my own free-roam play, not a story scene"},
+    {"file": "marked/Grand Theft Auto VI_20261217172954.webm", "from_s": "0:23.5", "to_s": "0:33.7", "why": "my own free-roam play, not a story scene"}
+  ],
   "lines": [
     {
       "say": "Can you really park a helicopter on a roof in GTA 6?",
