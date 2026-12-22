@@ -1308,6 +1308,17 @@
      "footage": {"video": "Grand Theft Auto VI_20261217172954", "from_s": 18.0, "to_s": 34.0},
      "picture": "C:\\AI\\gta\\review\\2026-12-22\\factory\\scratch\\n1.jpg",
      "checked_on": null,
-     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 22 factory test): one run, not \"always\"."}
+     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 22 factory test): one run, not \"always\"."},
+    {"id": "own-railroad-tracks-thrown-out",
+     "kind": "own footage",
+     "claim": "The game shows, in _20261205224507: a white sports car drives along a road (0:00-0:05.9) and crosses railroad tracks (about 0:05.8-0:06.0), with sparks at its right side at the rails (0:05.95-0:06.5). In slow motion from the side the driver comes out over the front of the car (about 0:06.7-0:07.9); from behind he flies ahead of it and lands on the road (0:07.95-0:08.4). The red \"wasted\" picture starts at 0:08.45.",
+     "safe_wording": "I drove over some railroad tracks and was thrown out of the car, the same as at the highway barrier",
+     "status": "unverified",
+     "time_sensitive": false,
+     "source": "own footage: C:\\AI\\gta\\marked\\Grand Theft Auto VI_20261205224507.webm, 0-8.5 s",
+     "footage": {"video": "Grand Theft Auto VI_20261205224507", "from_s": 0.0, "to_s": 8.5},
+     "picture": "C:\\AI\\gta\\review\\2026-12-22\\part4\\scratch\\g_rail2.jpg",
+     "checked_on": null,
+     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 22, Part 4 v2): one run, not \"always\". Why he was thrown out is not known, and the footage does not show the car stopping dead or that nothing was in the way: never say any of these."}
   ]
 }
