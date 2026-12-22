@@ -1,0 +1,91 @@
+{
+  "topic": "DRAFT (Dec 22 factory test, helper A): I filmed a police stop in GTA 6 on the phone. The man bent over the police car yells for it, a cop says I need written permission, then the cop lets him go (the owner's recording _20261208123518, 0:11-1:06). Told as what happened this one time. Opens on the phone's camera swinging up onto the cops (0:21.8), one unbroken shot; the payoff is the man standing free (0:45.3). Two game-audio shots, the cop's own lines (0:33.95 and 0:40.35). Facts unconfirmed; approvals not in the script (see the draft's notes)",
+  "topic_score": {
+    "score": 4,
+    "why": "a thing any player can try, with the cops' answer in the game's own voice and a clear ending, told start to end in the owner's own footage"
+  },
+  "title": "I FILMED The Cops In GTA 6 And They Got MAD",
+  "description": "I pulled out my phone and filmed a police stop in GTA 6, and the cops were not happy about it. All my own gameplay on PS5.",
+  "hashtags": ["#GTA6", "#GTAVI", "#Shorts", "#GTA6Gameplay"],
+  "series": "tests",
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "length_s": [18, 45],
+  "lines": [
+    {
+      "say": "What happens if you film the cops in GTA 6?",
+      "facts": ["own-film-the-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:21.8", "focus": 0.56, "hide_subtitles": true}
+      ],
+      "green": ["FILM THE COPS"],
+      "red": []
+    },
+    {
+      "say": "The cops had this guy bent over their car, and he yelled at me to film it.",
+      "facts": ["own-film-the-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:11.0", "focus": 0.5, "hide_subtitles": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:14.5", "focus": 0.42, "seconds": 1.6, "hide_subtitles": true},
+        {"beat": "lockon", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:16.5", "box": [1035, 212, 110, 168], "hide_subtitles": true}
+      ],
+      "green": ["FILM IT"],
+      "red": []
+    },
+    {
+      "say": "So I took out my phone, and pointed the camera at them.",
+      "facts": ["own-film-the-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:19.2", "focus": 0.57, "seconds": 1.5, "hide_subtitles": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:29.05", "focus": 0.39, "hide_subtitles": true}
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "The guy loved it. The cops did not.",
+      "facts": ["own-film-the-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:25.1", "focus": 0.57, "hide_subtitles": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:33.95", "focus": 0.5, "seconds": 1.95, "audio": "game", "hide_subtitles": true, "caption": "\"You need *written*|*permission* to film us!\""}
+      ],
+      "green": [],
+      "red": ["DID NOT"]
+    },
+    {
+      "say": "I kept filming. Now listen to this cop.",
+      "facts": ["own-film-the-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:36.35", "focus": 0.46, "seconds": 1.1, "hide_subtitles": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:38.85", "focus": 0.56, "hide_subtitles": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:40.35", "focus": 0.55, "seconds": 2.95, "audio": "game", "hide_subtitles": true, "caption": "\"I guess these weren't|*your drugs.* This time.\""}
+      ],
+      "green": [],
+      "red": ["LISTEN"]
+    },
+    {
+      "say": "And just like that, they let him go.",
+      "facts": ["own-film-the-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:44.75", "focus": 0.41, "hide_subtitles": true, "payoff": true, "payoff_at": "0:45.3"}
+      ],
+      "green": ["LET HIM GO"],
+      "red": []
+    },
+    {
+      "say": "He told them they can't even plant drugs right, and walked off.",
+      "facts": ["own-film-the-cops"],
+      "beats": [
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:47.3", "focus": 0.41, "seconds": 1.4, "hide_subtitles": true},
+        {"beat": "full", "file": "input/Grand Theft Auto VI_20261208123518.webm", "at": "0:56.9", "focus": 0.45, "hide_subtitles": true}
+      ],
+      "green": ["WALKED OFF"],
+      "red": []
+    }
+  ]
+}
