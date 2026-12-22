@@ -118,12 +118,12 @@ def approvals_needed(pretended):
              "reason": "; ".join(x["reasons"])} for x in out]
 
 
-def needs(script, facts, pretended, stops=(), finished=True):
+def needs(script, facts, pretended, stops=(), finished=True, repeats=()):
     """What needs.json holds."""
     return {"about": "What you would have to confirm and approve before this Short is made for real. Nothing here is confirmed "
                      "or approved: a preview only pretended it.",
             "title": script.get("title"), "finished": finished, "facts": facts, "approvals": approvals_needed(pretended),
-            "stops": list(stops)}
+            "stops": list(stops), "repeats": list(repeats)}
 
 
 def write(out, got):

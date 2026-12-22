@@ -275,6 +275,67 @@ def the_command_line_takes_preview_and_check_preview():
     return ok, (plain, both, passed, dry["error"], text[-400:])
 
 
+# --- Repeats (repeats.py): only ever a warning ---
+
+def others(tmp, topics=(), **scripts):
+    """A made-up examples folder and posted_topics.json, as make_short's repeats_from."""
+    folder = Path(tmp) / "examples" / "series"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, given in scripts.items():
+        (folder / f"{name}.json").write_text(given if isinstance(given, str) else json.dumps(given), encoding="utf-8")
+    posted = Path(tmp) / "posted_topics.json"
+    posted.write_text(json.dumps({"topics": list(topics)}), encoding="utf-8")
+    return {"examples": folder.parent, "posted": posted}
+
+
+def other(title, at, file=GAME, seconds=2.0, say="Something else is said here."):
+    return {"title": title, "lines": [{"say": say, "facts": [], "beats": [{"beat": "full", "file": file, "at": at, "seconds": seconds}]}]}
+
+
+def told(run):
+    return [x for x in run["lines"] if "REPEATS" in x]
+
+
+@check
+def the_same_seconds_or_the_same_idea_is_a_warning_and_never_a_stop():
+    """a script whose shot is in another example (under the recording's name, and under a saved clip's of the same minutes), in a
+    rendered Short's footage, whose title is about the same thing as an example's, or whose words fit a posted topic: one warning
+    each, with the file and the seconds or the words; the Short is READY all the same, and a preview's needs.json has them too"""
+    import subprocess
+    clip = "marked/Grand Theft Auto VI_20261101115955.mp4"                  # 10 s that end 5 s before the recording does
+    topic = {"name": "the old one", "posted": "2026-12-01", "rules": [{"all_words": ["launches", "november"]}]}
+    used = {"shorts": [{"name": "an older one", "status": "rendered", "spans": [[GAME_STEM, 11.0, 14.0]]}]}
+    with tempfile.TemporaryDirectory() as t:
+        (Path(t) / "gta" / "marked").mkdir(parents=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x36:d=10:r=5", "-c:v", "libx264", "-preset",
+                        "ultrafast", "-pix_fmt", "yuv420p", str(Path(t) / "gta" / clip)], check=True)
+        given = script(rumour=False)
+        near = others(t, [topic], same=other("Nothing like it", "0:09.0"), cut=other("Nor this", "0:05.5", file=clip),
+                      idea=other(given["title"] + " Again", "0:01.0", file="input/x.mp4"), far=other("Quite another", "0:16.0"))
+        got = real(t, given, used=used, repeats_from=near)
+        pre = preview(t, given, used=used, repeats_from=near)
+    said = told(got)
+    has = lambda *words: sum(all(w in x for w in words) for x in said) == 1
+    ok = (got["ready"] and len(said) == 5 and has("series/same.json", "0:10.0") and has("series/cut.json", "same seconds") and has("series/idea.json", "titles")
+          and has("the old one", "launches, november") and has("an older one", "rendered") and len(pre["needs"].get("repeats") or []) == 5)
+    return ok, (got["error"], got["why"], said, pre["needs"])
+
+
+@check
+def a_script_does_not_repeat_itself_or_what_only_looks_alike():
+    """the script's own file and a copy of it, its own renders of today and of an earlier day, shots side by side, the series' title formula ("Things I TESTED
+    ... Part 3"), a posted topic of one word said once in passing, and a topic whose rule is about a moment's labels: no warning; a
+    file in examples that isn't a script is passed over"""
+    given = script(rumour=False, title="Things I TESTED in GTA 6 With My Car")
+    topics = [{"name": "stand somewhere", "rules": [{"all_words": ["regions"]}]}, {"name": "x", "rules": [{"topic": ["wanted-system"], "words": ["launches"]}]}]
+    own = {"shorts": [{"name": f"2026-11-{day}-things-i-tested-in-gta-6-with-my-car", "status": "rendered",
+                       "spans": [[GAME_STEM, 9.0, 14.0]]} for day in ("11", "09")]}
+    with tempfile.TemporaryDirectory() as t:
+        got = real(t, given, used=own, repeats_from=others(t, topics, copy=given, part3=other("Things I TESTED in GTA 6 Part 3", "0:18.0"),
+                                                             beside=other("Another", "0:11.8"), broken="{not json", a_list="[1, 2]"))
+    return got["ready"] and told(got) == [], (got["error"], got["why"], told(got))
+
+
 def main():
     heavy.main_guard("previewtest.py")    # one heavy job at a time: it makes tiny videos with ffmpeg
     sys.exit(0 if testkit.run(CHECKS) else 1)

@@ -66,6 +66,7 @@ import facts as facts_file
 import fastff
 import picker
 import preview
+import stops
 import series
 import tag_media
 
@@ -690,7 +691,7 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
                     for key in BEAT_OWN_KEYS:
                         beat.pop(key, None)
     approved, approval_problems = approvals_of(script, root)       # the owner's approved seconds (Dec 1)
-    override, override_problems = stop_override(script)            # one stop on the picture, let through with a reason (Dec 22)
+    override, override_problems = stops.override_of(script)        # one stop on the picture, let through with a reason (Dec 22)
     payoff = payoff_plan(script, root)
     if payoff["used"]:                   # the payoff flash first in line 1, and no loop ending
         lines = resolved.get("lines") if isinstance(resolved.get("lines"), list) else []
@@ -730,18 +731,6 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
             + override_problems,
             "override": override, "warnings": warnings + fact_warnings + pick_warnings, "claims": claims, "picks": picks, "resolved": resolved,
             "words": words, "stale": stale, "payoff": payoff, "approved": approved, "script": script, "settings": settings}
-
-
-def stop_override(script):
-    """(the script's one "stop_override" or None, what is wrong with it): stops.override_of. Without numpy (.venv) a script that has
-    the key can't be checked, so it is a problem."""
-    if "stop_override" not in script:
-        return None, []
-    try:
-        import stops
-    except ImportError as e:
-        return None, [f"stop_override could not be checked ({e}): run it with .venv-tts\\Scripts\\python.exe"]
-    return stops.override_of(script)
 
 
 def upload_text(script):
@@ -1585,6 +1574,7 @@ def planned_log(resolved, root, rate):
                          "card_aspect": s["visual"].get("card_aspect") if s["visual"].get("layout") == "framed" else None,
                          **shown_crop(s["visual"]),
                          **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {}),
+                         **({"tighter": s["visual"]["tighter"]} if s["visual"].get("tighter") else {}),          # Dec 22: as a finished log says it
                          **({"min_seconds": True} if s["visual"].get("min_seconds") else {}),       # Dec 18 (#5)
                          **explainer.game_shot_keys(s)} for s in slots],
             "faults": faults, "locks": [r for line in script["lines"] for v in line["visuals"] for r in [explainer.lock_report(v)] if r]}
@@ -1989,15 +1979,6 @@ def leading_game_shots(resolved):
     return out
 
 
-def picture_warnings(run_log):
-    """What the estimated log says the finished picture's stops may find (stops.warnings, Dec 22), or [] without numpy."""
-    try:
-        import stops
-    except ImportError:
-        return []
-    return stops.warnings(run_log)
-
-
 def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=None, log=print, opening=False, pretended=None):
     """The NOT READY reasons that need no video, for --check: the length by the word count (length_check), and the owner's
     footage by gameplay_checks itself, light, on planned_log's shots. Nothing heavy runs and nothing is written.
@@ -2023,7 +2004,7 @@ def light_checks(result, root, shorts_dir, name, library_dir=None, bank_file=Non
     cut_warning = opening_cut_warning(run_log["visuals"], root)          # Dec 19: a warning, never NOT READY
     if cut_warning:
         log(f"  WARNING: {cut_warning} (estimated: a shot with no \"seconds\" may stop a little sooner or later)")
-    for warning in picture_warnings(run_log):
+    for warning in stops.warnings(run_log):              # a blurred band the finished picture may show (Dec 22)
         log(f"  WARNING: {warning}")
     for line in opening_report(run_log, resolved, root, library_dir) if opening else []:
         log(line)
@@ -2208,7 +2189,7 @@ def opening_numbers(short, run_log, payoff_file=None, payoff_at_s=None, root=Non
 def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORTS_DIR, root=GTA_ROOT, today=None,
                facts=None, tags=None, render=None, log=print, allow_stale=False, folder_date=None, checker=None,
                hear=None, library_dir=None, bank_file=None, review_dir=None, review_root=REVIEW_ROOT, measure=True,
-               opening=False, preview_dir=None, look=None):
+               opening=False, preview_dir=None, look=None, repeats_from=None, pack=None):
     """Check a script and make its Short. Returns (folder or None, ready). ShortError lists what stops it.
     today is the day facts are judged stale against, and the date in the folder's name unless folder_date gives
     another (to render an existing Short's folder again). facts, tags and render are swapped for stand-ins by the
@@ -2220,7 +2201,9 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     preview_dir (Dec 22): a review render that may state unconfirmed facts and show seconds the owner hasn't approved, both
     only pretended, in memory (preview.py), and listed in needs.json there; every other check stops it as it stops a real
     one. ready is then whether nothing else stops it; its log.json always says "ready": false.
-    look (Dec 22): what looks at the finished picture (stops.look; a stand-in render's is only looked at when one is given)."""
+    look (Dec 22): what looks at the finished picture (stops.look; a stand-in render's is only looked at when one is given).
+    repeats_from (Dec 22): {"examples", "posted"}, the scripts and the posted topics repeats.py compares with (the repo's own; with
+    a stand-in render only when given). pack (Dec 22): what makes a preview's check pack (checkpack.build, the same way)."""
     script = read_script(script_path)
     if review_dir and preview_dir:
         raise ShortError("give --review or --preview, not both")
@@ -2263,6 +2246,12 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     for x in result["approved"]:          # the owner's approved seconds, before anything renders (Dec 1)
         means = approval_means(x)
         log(f"  APPROVED by you: {approval_line(x)}. {means[0].upper()}{means[1:]}")
+    repeated = []                         # the same seconds or idea as another Short's (Dec 22): only ever a warning
+    if render is None or repeats_from is not None:
+        import repeats
+        repeated = repeats.find(given, script_path, root, shorts_dir, name, library_dir=library_dir, **(repeats_from or {}))
+    for warning in repeated:
+        log(f"  WARNING: {warning}")
     payoff = result["payoff"]
     log(f"  Opening: payoff first, {payoff['flash_s']:g} s of {Path(payoff['file']).name} at {payoff['at']} at 0:00, "
         "no loop ending" if payoff["used"] else f"  Opening: line 1's own shot: {payoff['why']}" if payoff.get("marked")
@@ -2271,7 +2260,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         # With a stand-in for the render (the tests) there is no explainer.py run to plan, as for explainer_problems
         why = light_checks(result, root, shorts_dir, name, library_dir, bank_file, log,
                            opening=opening or settings is not None, pretended=pretended) if render is None else []
-        for line in preview.lines(preview.needs(given, facts_needed, pretended)) if pre else []:
+        for line in preview.lines(preview.needs(given, facts_needed, pretended, repeats=repeated)) if pre else []:
             log(line)
         log("NOT READY (--check, nothing rendered): " + "; ".join(why) if why else
             "CHECK OK: nothing found that stops it. Rendering it still checks the pacing, the frames and the sound")
@@ -2295,6 +2284,9 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         if pre:                           # the list of an earlier preview here is gone before anything else is written
             preview.write(out, preview.needs(given, facts_needed, [], finished=False))
             start_render(out)
+            if render is None:
+                import checkpack
+                checkpack.unfinished(out / "check")          # an earlier preview's pack isn't about this one
     else:
         start_render(out)
     (out / "script.json").write_text(json.dumps(given, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -2320,6 +2312,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             run_log["approved"] = [{**{k: x[k] for k in APPROVED_KEYS}, "labels": [*APPROVED_LABELS, *([MAP_LABEL] if x.get("map")
                                                                                                      else [])]}
                                    for x in result["approved"]]
+        if repeated:
+            run_log["repeats"] = repeated
         if settings:                          # the series and every setting's value and origin (Dec 16)
             run_log["series"] = {"name": settings["series"], "settings": settings["settings"]}
         # How long the first picture is up before it cuts (Dec 19): in the one log.json written before short.mp4 is swapped in
@@ -2418,13 +2412,13 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
         for f in game_flags:
             log(f"FLAG: {f}")
     if render is None or look is not None:             # the four stops on the finished picture (Dec 22)
-        import stops
         try:
             found = (look or stops.look)(out / "short.mp4", run_log.get("visuals"))
             seen, picture_flags = stops.verdict(found, result["override"])
         except (stops.StopsError, OSError) as e:
             found, seen, picture_flags = None, [f"PICTURE: the finished video could not be looked at: {e}"], []
-        run_log["stops"] = {"found": found, "override": result["override"]}
+        if found != [] or result["override"]:          # other logs stay as before
+            run_log["stops"] = {"found": found, "override": result["override"]}
         not_ready += seen
         for flag in picture_flags:
             log(f"FLAG: {flag}")
@@ -2447,7 +2441,7 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             not_ready.append(f"the pictures and the footage it used could not be written down: {e}")
     if pre:
         run_log["preview"]["ok"] = ready
-        got = preview.needs(given, facts_needed, pretended, not_ready)
+        got = preview.needs(given, facts_needed, pretended, not_ready, repeats=repeated)
         preview.write(out, got)
     if not write_verdict(out, run_log, [preview.ONLY_A_PREVIEW, *not_ready] if pre else not_ready):
         log(f"WARNING: {out / NOT_READY_FILE} is out of date and couldn't be deleted (is it open?): delete it yourself, or "
@@ -2473,6 +2467,12 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
     for warning in squeezed:
         log(f"WARNING: {warning}")
     if pre:
+        if render is None or pack is not None:               # what a fresh checker gets (Dec 22); it never changes the verdict
+            import checkpack
+            try:
+                log(f"  Check pack, for someone who hasn't seen how it was made: {(pack or checkpack.build)(out, out / 'check', root=root)}")
+            except checkpack.PackError as e:
+                log(f"WARNING: no check pack: {e}")
         for line in preview.lines(got):
             log(line)
         log(f"PREVIEW ONLY ({preview.MARK}): nothing recorded. " + (

@@ -21,7 +21,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:                      # .venv: everything but looking at a picture works there
+    np = None
 
 HERE = Path(__file__).resolve().parent
 STOPS = ("blur", "bars", "wasted", "dark_start")
@@ -54,6 +57,8 @@ class StopsError(Exception):
 
 def frames(path):
     """(second, picture) of a video, LOOKS a second from its very first picture: rows x columns x RGB."""
+    if np is None:
+        raise StopsError(f"{path}: looking at a picture needs numpy: run it with .venv-tts\\Scripts\\python.exe")
     done = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of",
                            "default=nw=1:nk=1", str(path)], capture_output=True, text=True)
     try:
@@ -208,9 +213,13 @@ def clock(s):
     return f"{int(s // 60)}:{s % 60:04.1f}"
 
 
+def when(f):
+    return clock(f["from_s"]) + (f"-{clock(f['to_s'])}" if f["to_s"] > f["from_s"] else "")
+
+
 def line(f):
     """One finding in words."""
-    return f"{f['stop']} at {clock(f['from_s'])}" + (f"-{clock(f['to_s'])}" if f["to_s"] > f["from_s"] else "") + f": {f['what']}"
+    return f"{f['stop']} at {when(f)}: {f['what']}"
 
 
 def override_of(script):
@@ -228,9 +237,16 @@ def override_of(script):
 def verdict(found, override=None):
     """(what makes the Short NOT READY, flags) of look()'s findings."""
     mine = override or {}
-    bad = [f"PICTURE: {line(f)}" for f in found if not f.get("short") and f["stop"] != mine.get("stop")]
-    flags = [f"PICTURE, let through by the script's {KEY} ({mine['why']}): {line(f)}" for f in found
-             if not f.get("short") and f["stop"] == mine.get("stop")]
+    bad, flags = [], []
+    for stop in STOPS:                                   # one line a stop, with every stretch of it
+        of_it = [f for f in found if f["stop"] == stop and not f.get("short")]
+        if not of_it:
+            continue
+        said = f"{stop} at {', '.join(when(f) for f in of_it)}: {'; '.join(dict.fromkeys(f['what'] for f in of_it))}"
+        if stop == mine.get("stop"):
+            flags.append(f"PICTURE, let through by the script's {KEY} ({mine['why']}): {said}")
+        else:
+            bad.append(f"PICTURE: {said}")
     flags += [f"PICTURE, for a moment only: {line(f)}" for f in found if f.get("short")]
     if override and not any(f["stop"] == mine["stop"] for f in found):
         flags.append(f"PICTURE: the script's {KEY} names {mine['stop']!r}, which wasn't found: take it out")

@@ -2924,7 +2924,7 @@ def dec1_b_make_short_writes_log_json_once_before_explainer_swaps_short_mp4_in()
     try:
         with tempfile.TemporaryDirectory() as tmp:
             run = gameplay_run(Path(tmp), script=payoff_script(), visuals=payoff_visuals(),
-                               log_extra={"word_times": WORDS}, render=None)
+                               log_extra={"word_times": WORDS}, render=None, look=lambda video, visuals: [])    # (Dec 22)
             note = (json.loads((run["out"] / "log.json").read_text(encoding="utf-8")).get("payoff_first")
                     if run["out"] else None)
     finally:

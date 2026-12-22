@@ -281,6 +281,33 @@ def check_warns_about_a_band_and_the_old_examples_still_work():
 
 
 @check
+def check_does_not_warn_about_a_shot_that_is_framed_tighter():
+    """the log --check estimates (make_short.planned_log) says which shots are "tighter", as a finished log.json does: a shot with
+    hide_subtitles and "tighter" is no warning, the same shot without it is one"""
+    said = {}
+    with tempfile.TemporaryDirectory() as t:
+        file = Path(t) / "input" / "a.mp4"
+        file.parent.mkdir()
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=2560x1440:d=6:r=5", "-c:v", "libx264", "-preset",
+                        "ultrafast", "-pix_fmt", "yuv420p", str(file)], check=True)
+        for name, more in (("tighter", {"tighter": 1.4, "focus": [0.5, 0.4]}), ("band", {})):
+            beat = {"beat": "full", "file": "input/a.mp4", "at": "0:01.0", "seconds": 2.0, **HIDDEN, **more}
+            lines = [{"say": "One shot with words under it.", "beats": [beat]}, {"say": "And the same one again.", "beats": [{**beat, "at": "0:03.0"}]}]
+            got = make_short.planned_log({"title": "A made-up title", "lines": lines}, Path(t), 4.0)
+            said[name] = (len(got["visuals"]), stops.warnings(got))
+    return (said["tighter"][1] == [] and said["tighter"][0] >= 2 and len(said["band"][1]) == 1), said
+
+
+@check
+def the_reasons_are_one_line_a_stop():
+    """a band in six shots is one reason with every stretch of seconds in it, not six"""
+    found = [{"stop": "blur", "from_s": float(k), "to_s": k + 0.5, "what": "a band"} for k in range(6)] + [
+        {"stop": "bars", "from_s": 1.0, "to_s": 2.0, "what": "black bars: top 100 px"}]
+    bad, flags = stops.verdict(found)
+    return (len(bad) == 2 and flags == [] and "0:00.0-0:00.5" in bad[0] and "0:05.0-0:05.5" in bad[0] and "top 100 px" in bad[1]), (bad, flags)
+
+
+@check
 def the_command_only_reads():
     """stops.py FOLDER ...: prints each stop with its seconds and says STOP or OK, exits 1 when any stops, 2 when a file can't be read,
     and leaves every file as it was"""
