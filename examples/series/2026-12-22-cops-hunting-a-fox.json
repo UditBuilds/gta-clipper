@@ -52,12 +52,12 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261207145438.webm",
-          "at": "0:20.5",
-          "focus": 0.47,
-          "seconds": 1.9,
-          "audio": "game",
           "hide_subtitles": true,
-          "caption": "*Do not threaten us*|*with your claws!*"
+          "audio": "game",
+          "at": "0:08.3",
+          "focus": 0.5,
+          "seconds": 2.4,
+          "caption": "*Paws in the air!*|*You're under arrest!*"
         },
         {
           "beat": "full",
@@ -124,6 +124,19 @@
           "file": "input/Grand Theft Auto VI_20261207145438.webm",
           "at": "2:30.6",
           "focus": 0.55,
+          "hide_subtitles": true,
+          "seconds": 1.4
+        },
+        {
+          "beat": "lockon",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "3:30.6",
+          "box": [
+            725,
+            350,
+            325,
+            110
+          ],
           "hide_subtitles": true
         },
         {
@@ -188,23 +201,23 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261207145438.webm",
-          "at": "7:01.45",
-          "focus": 0.5,
-          "seconds": 1.85,
-          "audio": "game",
           "hide_subtitles": true,
-          "caption": "*Liberté! Égalité!*"
+          "audio": "game",
+          "at": "7:04.5",
+          "focus": 0.65,
+          "seconds": 1.45,
+          "caption": "\"You *sure* they're|not one of us?\""
         },
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261207145438.webm",
-          "at": "7:03.3",
-          "focus": 0.64,
-          "seconds": 1.1,
-          "audio": "game",
-          "follows": true,
           "hide_subtitles": true,
-          "caption": "*Furrité!*"
+          "audio": "game",
+          "at": "7:05.95",
+          "focus": 0.65,
+          "seconds": 1.0,
+          "follows": true,
+          "caption": "*\"Not yet,*|*at least.\"*"
         }
       ],
       "green": [],

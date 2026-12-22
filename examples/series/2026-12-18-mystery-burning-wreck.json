@@ -21,7 +21,7 @@
   "loop_ending": false,
   "lines": [
     {
-      "say": "What just fell out of the sky in GTA 6?",
+      "say": "What fell from the sky in GTA 6?",
       "facts": [
         "own-night-red-light-burning-wreck"
       ],
@@ -29,8 +29,8 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261217165506.webm",
-          "at": "1:49.55",
-          "focus": 0.41,
+          "at": "1:49.9",
+          "focus": 0.36,
           "hide_subtitles": true
         }
       ],

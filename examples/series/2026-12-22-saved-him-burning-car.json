@@ -47,16 +47,16 @@
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261204230759.webm",
-          "at": "3:35.3",
+          "at": "3:32.4",
           "focus": 0.52,
-          "seconds": 1.6,
+          "seconds": 1.15,
           "hide_subtitles": true
         },
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261204230759.webm",
-          "at": "3:38.15",
-          "focus": 0.67,
+          "at": "3:35.1",
+          "focus": 0.52,
           "hide_subtitles": true
         }
       ],
@@ -64,7 +64,7 @@
       "red": []
     },
     {
-      "say": "He said I saved his life. Then he saw the truck. It's from Sahara, a very rich company.",
+      "say": "He said I saved his life. Then the driver saw the truck. It's from Sahara, a very rich company.",
       "facts": [
         "own-saved-him-burning-car"
       ],
