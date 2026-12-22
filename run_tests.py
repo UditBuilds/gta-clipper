@@ -85,7 +85,7 @@ SUITES = [
     suite("editortest", ".venv-tts", 83),
     suite("checktest", ".venv-tts", 10),                     # make_short.py --check without a render (Dec 15)
     suite("seriestest", ".venv-tts", 82),                    # series.json, game-audio shots, map approvals, deep lock-ons (Dec 16 d, 17), one story (Dec 18), the review of PR 69 (Dec 18 b), of PR 71 (Dec 18 c), a tighter shot, the game's words (Dec 22)
-    suite("previewtest", ".venv-tts", 12),                    # make_short.py --preview, the repeats warning (Dec 22)
+    suite("previewtest", ".venv-tts", 13),                    # make_short.py --preview, the repeats warning (Dec 22)
     suite("checkpacktest", ".venv-tts", 8),                   # checkpack.py: what a fresh checker of a Short gets (Dec 22)
     suite("stopstest", ".venv-tts", 16),                      # stops.py: blur, black bars, "wasted", a dark start (Dec 22)
     suite("tagtest", ".venv-tts", 10),                        # bank.py tags, dark not black, screenshots, scout by series (Dec 17 c)
@@ -140,7 +140,7 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 1                  # + of Dec 21 (the channel renamed to @ProofinVice, the old handle refused: explainertest)
     MINIMUM[_tier] += 2                  # + of Dec 22 (a tighter full-screen shot, "tighter": seriestest)
     MINIMUM[_tier] += 1                  # + of Dec 22 (the game's captioned words count towards 55-200: seriestest)
-    MINIMUM[_tier] += 10                 # + of Dec 22 b (a preview before the facts and seconds are approved: previewtest)
+    MINIMUM[_tier] += 11                 # + of Dec 22 b (a preview before the facts and seconds are approved: previewtest)
     MINIMUM[_tier] += 14                 # + of Dec 22 b (the four stops on the finished picture: stopstest)
     MINIMUM[_tier] += 2                  # + of Dec 22 b (repeats: previewtest)
     MINIMUM[_tier] += 8                  # + of Dec 22 b (the check pack: checkpacktest)

@@ -99,9 +99,13 @@ def span(file, start, end, room, as_map=False):
             "to_s": math.ceil(round((end + room) * 10, 4)) / 10, **({"map": True} if as_map else {})}
 
 
+VOICE_S = 0.2                    # the next voice may hold a shot this much longer (two previews of one script: up to 0.1 s apart)
+
+
 def approvals_needed(pretended):
-    """needs.json's "approvals": the pretended spans, those of one file that touch or overlap joined into one."""
+    """needs.json's "approvals": the pretended spans, each VOICE_S longer, those of one file that touch or overlap joined into one."""
     out = []
+    pretended = [{**p, "to_s": round(p["to_s"] + VOICE_S, 1)} for p in pretended]
     for p in sorted(pretended, key=lambda p: (p["file"], p["from_s"], p["to_s"])):
         last = out[-1] if out else None
         if last and last["file"] == p["file"] and p["from_s"] <= last["to_s"] + 1e-6:

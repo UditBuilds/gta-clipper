@@ -98,6 +98,20 @@ def the_seconds_it_lists_are_enough_and_can_not_be_pasted_as_approvals():
 
 
 @check
+def the_seconds_it_lists_leave_room_for_the_next_voice():
+    """the voice comes out a little different every time, and a shot with it (Dec 22: two previews of one script listed 6:50.8 and
+    6:50.9): approved as listed, a real render whose shot is 0.15 s longer than the preview's is READY"""
+    longer = [{"line": 1, "source": f"{GAME}@0:10.0, focus 0.5", "source_start_s": 10.0, "seconds": 1.75, "start_s": 0.0},
+              {"line": 1, "source": "card:19 NOV", "behind": f"rockstar/{shorttest.DEER}", "seconds": 1.85, "start_s": 1.75},
+              {"line": 7, "source": f"rockstar/{shorttest.GATOR}", "behind": None, "seconds": 1.0, "start_s": 33.5}]
+    with tempfile.TemporaryDirectory() as t:
+        spans = preview(Path(t) / "a", script(rumour=False), segments=CUT)["needs"]["approvals"]
+        whole = [{"file": x["file"], "from_s": x["from_s"], "to_s": x["to_s"], "why": "I watched it: her own drive"} for x in spans]
+        got = real(Path(t) / "b", script(rumour=False, approved=whole), segments=CUT, visuals=longer)
+    return got["ready"], (spans, got["error"], got["why"])
+
+
+@check
 def nothing_pretended_reaches_a_script_the_facts_or_the_records():
     """after a preview the script, the facts (the file, the made-up ones it was given) and the shorts folder's records are as they
     were; the preview's own script.json is the script as given, and none of its files says approved or CONFIRMED"""
