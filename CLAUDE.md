@@ -45,6 +45,8 @@ how to test, and what not to touch.
    **Openings (Dec 19, docs/series.md section 8):** a Short opens on line 1's own shot; `"payoff": true` alone no longer flashes
    the payoff at 0:00, `"open_on": "payoff"` (script or series) does. `--check` and renders WARN (never NOT READY) when the
    first picture cuts before 3.0 s. A line's `"pronounce": {"Joven": "Hoven"}` changes only what the voice says.
+   **Preview and check (Dec 22, docs/check.md):** `make_short.py script.json --preview FOLDER` before the owner confirms or approves
+   anything; it stops on blur, black bars, "wasted" and a dark start, and makes the folder for a fresh checker.
    Check each line against the footage first: `.\.venv-tts\Scripts\python.exe cut_pack.py STEM FROM TO` or
    `cut_pack.py --script script.json` puts a cut's frames, HUD, words and labels in one folder (docs/cut-pack.md).
 4. The owner watches every Short and uploads it, then locks its footage:
