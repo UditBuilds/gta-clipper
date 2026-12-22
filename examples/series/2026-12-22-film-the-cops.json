@@ -255,6 +255,12 @@
   "approved": [
     {
       "file": "input/Grand Theft Auto VI_20261208123518.webm",
+      "from_s": "0:17.0",
+      "to_s": "0:17.5",
+      "why": "Lucia standing by her car in free roam. No story spoilers."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261208123518.webm",
       "from_s": "0:17.5",
       "to_s": "1:01.6",
       "why": "My own phone camera filming the cops in free roam. No menu, no story spoilers."
