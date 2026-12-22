@@ -1,0 +1,195 @@
+{
+  "topic": "DRAFT, facts unconfirmed. Four things I tested in GTA 6 (Part 4): parking a helicopter on a shack's roof, squeezing a car between two trucks, stealing a parked police SUV in daylight, and hitting a highway barrier (the owner's Dec 6, 9, 11 and 17 footage as proof)",
+  "topic_score": {
+    "score": 4,
+    "why": "four quick things any player can try in the open world, each shown start to result in the owner's own footage, ending on the biggest hit"
+  },
+  "title": "4 Things I TESTED In GTA 6 Part 4",
+  "description": "I tested 4 things in GTA 6: parking a helicopter on a roof, squeezing between two trucks, stealing a cop car in the middle of the day, and hitting a highway barrier. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "tests",
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "Can you really park a helicopter on a roof in GTA 6?",
+      "facts": [
+        "own-helicopter-shack-roof-slides-off"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261209145747.webm",
+          "at": "4:56.4",
+          "focus": 0.5,
+          "seconds": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261209145747.webm",
+          "at": "4:58.0",
+          "focus": 0.5,
+          "follows": true
+        }
+      ],
+      "green": [
+        "HELICOPTER"
+      ],
+      "red": []
+    },
+    {
+      "say": "I landed on this shack and climbed out… but it didn't stay there long.",
+      "facts": [
+        "own-helicopter-shack-roof-slides-off"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261209145747.webm",
+          "at": "5:01.6",
+          "focus": 0.46
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261209145747.webm",
+          "at": "5:05.7",
+          "focus": 0.46,
+          "seconds": 1.2
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261209145747.webm",
+          "at": "5:11.9",
+          "focus": 0.435,
+          "seconds": 2.7,
+          "audio": "game"
+        }
+      ],
+      "green": [
+        "LANDED"
+      ],
+      "red": []
+    },
+    {
+      "say": "Can you squeeze between two trucks? I tried it on the highway… got stuck between them, and ended up upside down.",
+      "facts": [
+        "own-car-stuck-between-two-trucks"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261206132156.webm",
+          "at": "0:00.5",
+          "focus": 0.5,
+          "seconds": 1.8
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261206132156.webm",
+          "at": "0:02.5",
+          "focus": 0.48,
+          "seconds": 1.7
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261206132156.webm",
+          "at": "0:05.9",
+          "focus": 0.47,
+          "seconds": 1.2,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261206132156.webm",
+          "at": "0:09.5",
+          "focus": 0.48
+        }
+      ],
+      "green": [
+        "TWO TRUCKS"
+      ],
+      "red": [
+        "UPSIDE DOWN"
+      ]
+    },
+    {
+      "say": "Can you steal a cop car in the middle of the day? I unlocked it, hot-wired it… and drove off with the siren on. Zero stars.",
+      "facts": [
+        "own-steal-parked-cop-suv-no-stars"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211151815.webm",
+          "at": "0:04.4",
+          "focus": 0.5,
+          "seconds": 1.9
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211151815.webm",
+          "at": "0:08.0",
+          "focus": 0.55,
+          "seconds": 1.3
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211151815.webm",
+          "at": "0:14.6",
+          "focus": 0.49,
+          "seconds": 1.2
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261211151815.webm",
+          "at": "0:24.0",
+          "focus": 0.5
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Last one. What happens if you hit a highway barrier? The car stops… but you don't.",
+      "facts": [
+        "own-highway-barrier-thrown-out"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261217172954.webm",
+          "at": "0:24.2",
+          "focus": 0.51,
+          "seconds": 2.1
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261217172954.webm",
+          "at": "0:28.4",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261217172954.webm",
+          "at": "0:30.8",
+          "focus": 0.45,
+          "seconds": 2.0,
+          "audio": "game",
+          "payoff": true
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}
