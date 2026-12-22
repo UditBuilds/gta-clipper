@@ -56,25 +56,21 @@
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261209145747.webm",
-          "at": "5:03.85",
-          "focus": [
-            0.5,
-            0.48
-          ],
-          "tighter": 1.2
+          "at": "5:08.35",
+          "focus": 0.46
         },
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261209145747.webm",
           "at": "5:11.75",
-          "focus": 0.48,
+          "focus": 0.455,
           "seconds": 1.13
         },
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261209145747.webm",
           "at": "5:12.88",
-          "focus": 0.48,
+          "focus": 0.455,
           "seconds": 1.2,
           "audio": "game",
           "follows": true
