@@ -199,7 +199,7 @@ def it_never_writes_in_the_owners_folders():
             except checkpack.PackError:
                 refused.append(True)
         same = tree(root / "shorts") == before
-        where = out.relative_to(root).as_posix()
+        where = out.relative_to(root.resolve()).as_posix()      # GitHub's temp folder has a short name (RUNNER~1)
     return where == "review/2026-12-22/check-pack/2026-12-22-a-short" and all(refused) and same, (where, refused, same)
 
 
