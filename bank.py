@@ -86,6 +86,7 @@ import index
 import launch
 import library
 import payoffs
+import preview
 import safety
 import saved_clips
 import vlm
@@ -1745,6 +1746,9 @@ def mark_posted(what, name=None, kind=None, words_=None, on=None, url=None, shor
         if (folder / "NOT-POSTABLE.txt").exists():      # GR#12 (Nov 30): a review render is never posted
             raise BankError(f"{folder} is a review render (NOT-POSTABLE.txt): made only to be compared, never uploaded, so "
                             "nothing is locked or added. Post the Short you uploaded (its own folder in C:\\AI\\gta\\shorts)")
+        if preview.is_preview(folder):                  # Dec 22: a preview, wherever its files were copied
+            raise BankError(f"{folder} is a preview (make_short.py --preview; its log.json says so): it may show seconds and state "
+                            "facts you never approved, so nothing is locked or added. Make the real Short and post that")
         log_ = index.read_json(folder.parent / launch.RENDER_LOG) or {}
         e = next((x for x in log_.get("shorts", []) if x.get("folder") and Path(x["folder"]).name == folder.name), None)
         why = not_ready_reasons(folder, strict=e is None)

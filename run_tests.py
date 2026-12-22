@@ -85,6 +85,7 @@ SUITES = [
     suite("editortest", ".venv-tts", 83),
     suite("checktest", ".venv-tts", 10),                     # make_short.py --check without a render (Dec 15)
     suite("seriestest", ".venv-tts", 82),                    # series.json, game-audio shots, map approvals, deep lock-ons (Dec 16 d, 17), one story (Dec 18), the review of PR 69 (Dec 18 b), of PR 71 (Dec 18 c), a tighter shot, the game's words (Dec 22)
+    suite("previewtest", ".venv-tts", 10),                    # make_short.py --preview (Dec 22)
     suite("tagtest", ".venv-tts", 10),                        # bank.py tags, dark not black, screenshots, scout by series (Dec 17 c)
     suite("explainertest", ".venv-tts", 115),                 # + 1 of Dec 21 (the channel renamed: the old handle refused)
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
@@ -137,6 +138,7 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 1                  # + of Dec 21 (the channel renamed to @ProofinVice, the old handle refused: explainertest)
     MINIMUM[_tier] += 2                  # + of Dec 22 (a tighter full-screen shot, "tighter": seriestest)
     MINIMUM[_tier] += 1                  # + of Dec 22 (the game's captioned words count towards 55-200: seriestest)
+    MINIMUM[_tier] += 10                 # + of Dec 22 b (a preview before the facts and seconds are approved: previewtest)
 MINIMUM["quick"] += 1                    # + of Dec 17: seriestest's look at the real music folder needs C:\AI\gta (not on GitHub)
 MINIMUM["quick"] += 1                    # + of Dec 18: the dark limit is measured on the owner's posted Shorts (needs C:\AI\gta)
 
