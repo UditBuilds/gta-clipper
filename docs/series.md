@@ -70,6 +70,9 @@ They are a starting point, not a finding. Tune them in `series.json`; no code ch
   `cut` stops it.
 - **Captions** pause. `"caption"` shows your own words for the shot instead: one or two lines (`|`), `*cyan*`, checked against the
   facts like any words on screen.
+- **Those captioned words count** towards the 55-200 spoken words, with the voice's own (Dec 22, the owner), so the game's dialogue can
+  tell most of a Short. A speaker's name in capitals (`COP:`) doesn't count. The length is still estimated from the voice's words plus the
+  shots' `"seconds"`.
 - **Longer than 3 s** needs two shots, as the pacing check allows 3 s without a change: give the second `"follows": true` and
   another framing. Their sound is one piece, with no gap at the cut. A game-audio shot may only follow a shot whose length is
   fixed (another game-audio shot, or one with its `"seconds"` that gets them): after a shot whose length is only estimated, where

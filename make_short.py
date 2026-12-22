@@ -80,7 +80,8 @@ HASH_MARKS = ("#", "＃", "﹟")   # #, full-width ＃ and small ﹟: none of th
 WORDS_TARGET = (55, 200)                  # outside it warns; since Dec 6 the same as WORDS_LIMIT (the owner: no warning
                                           # on word count alone; it was 95-105, what fills 34-39 s)
 WORDS_LIMIT = (55, 200)                   # outside it nothing renders (Dec 6, the owner: from 115, for 18-60 s Shorts;
-                                          # Dec 1: from 85)
+                                          # Dec 1: from 85). Since Dec 22 the game's captioned words count too (game_words)
+SPEAKER_RE = re.compile(r"^\s*[A-Z][A-Z .'-]*:\s*")      # "COP: " in front of what a caption quotes
 OWN_KEYS = ("topic", "topic_score", "description", "hashtags", "payoff_flash_s",
             "closing_s", "approved",      # settings explainer.py doesn't know
             "series", "part", "length_s", "closing_line",             # ...and the series's (series.py, Dec 16)
@@ -168,6 +169,15 @@ def spoken_words(script):
     lines = script.get("lines") if isinstance(script.get("lines"), list) else []
     return sum(1 for line in lines if isinstance(line, dict) and isinstance(line.get("say"), str)
                for token in line["say"].split() if any(c.isalnum() for c in token))
+
+
+def game_words(script):
+    """How many words the game says in the captions of the Short's game-audio shots (Dec 22, the owner): they count towards
+    WORDS_LIMIT with the voice's own. A speaker's name in capitals before a colon ("COP:") is no spoken word."""
+    lines = script.get("lines") if isinstance(script.get("lines"), list) else []
+    said = [SPEAKER_RE.sub("", b["caption"].replace("*", "")) for line in lines for b in beats_of(line)
+            if isinstance(b, dict) and b.get("audio") == "game" and isinstance(b.get("caption"), str)]
+    return sum(1 for caption in said for token in caption.replace("|", " ").split() if any(c.isalnum() for c in token))
 
 
 def game_audio_s(script):
@@ -649,12 +659,12 @@ def check_script(script, facts, tags, recent=None, allow_weak=False, today=None,
     problems = (title_problems(script.get("title")) + upload_problems(script) + region_problems
                 + line_payoff_problems(script, settings))
     warnings = []
-    words = spoken_words(script)
-    if not WORDS_LIMIT[0] <= words <= WORDS_LIMIT[1]:
-        problems.append(f"the script has {words} spoken words; outside {WORDS_LIMIT[0]}-{WORDS_LIMIT[1]} it can't fit "
-                        "the 18-60 s bar")
-    elif not WORDS_TARGET[0] <= words <= WORDS_TARGET[1]:
-        warnings.append(f"the script has {words} spoken words; about {WORDS_TARGET[0]}-{WORDS_TARGET[1]} fills 18-60 s")
+    words, from_game = spoken_words(script), game_words(script)
+    count = f"{words} spoken words" + (f" and {from_game} the game says in captions" if from_game else "")
+    if not WORDS_LIMIT[0] <= words + from_game <= WORDS_LIMIT[1]:
+        problems.append(f"the script has {count}; outside {WORDS_LIMIT[0]}-{WORDS_LIMIT[1]} it can't fit the 18-60 s bar")
+    elif not WORDS_TARGET[0] <= words + from_game <= WORDS_TARGET[1]:
+        warnings.append(f"the script has {count}; about {WORDS_TARGET[0]}-{WORDS_TARGET[1]} fills 18-60 s")
     score = script.get("topic_score")
     if isinstance(score, dict) and isinstance(score.get("score"), int) and score["score"] < MIN_TOPIC_SCORE:
         warnings.append(f"topic score {score['score']} of 5: this topic doesn't matter to most players on day one "

@@ -1892,6 +1892,31 @@ def a_tighter_that_cannot_work_stops_the_script_and_other_shots_stay_as_they_wer
 
 
 
+@check
+def the_words_the_game_says_in_our_captions_count_towards_55_to_200():
+    """Dec 22 (the owner): a Short told by the game's own dialogue has few voice words. The words in the captions of its
+    game-audio shots count too, without *, | and a speaker's name in capitals ("COP:"); the bar stays 55-200, at both ends. 48 of
+    the voice and 7 of the game pass, 48 and 6 do not, and 192 and 9 do not. "words" stays the voice's own, which the length is
+    estimated from; a script with no such caption is refused in the same words as before"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+
+        def got(voice_lines, *captions):
+            lines = [[shot(1 + i)] for i in range(voice_lines)]
+            for i, caption in enumerate(captions):
+                lines[i].append(heard(20 + 2 * i, caption=caption))
+            result = make_short.check_script(game_script(*lines), facts_file.load_facts(), {}, root=root)
+            return result["words"], [p for p in result["problems"] if "spoken words" in p]
+        enough = got(3, 'COP: "Hey! This is|*police business!*"', "'Ey, yo...")               # 5 + 2 words
+        short = got(3, 'COP: "Hey! This is|*police business!*"', "*Okay!*")                   # 5 + 1
+        over = got(12, 'LUCIA: "One two three|four *five six*', 'seven eight nine"')           # 6 + 3
+        none = got(3)
+    return (enough == (48, []) and short[0] == 48 and len(short[1]) == 1 and "48 spoken words" in short[1][0] and "6 " in short[1][0]
+            and "game" in short[1][0] and "55-200" in short[1][0] and over[0] == 192 and len(over[1]) == 1 and "9 " in over[1][0]
+            and none == (48, ["the script has 48 spoken words; outside 55-200 it can't fit the 18-60 s bar"])
+            and make_short.WORDS_LIMIT == (55, 200)), (enough, short, over, none)
+
+
 # --- Dec 18 (Part 3): Gemini's review of PR #69, findings 1-6 (docs/build-day-2026-12-18.md) ---
 
 @check
