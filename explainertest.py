@@ -2194,7 +2194,7 @@ def beats_are_read():
     snippet = ex.parse_visual({"beat": "snippet", "text": "Pre-load opens on  November 10, nine days early.",
                                "highlight": ["november 10", "nine days"], "bg": "b.mp4@2"}, ROOT)
     banner = settled({"beat": "banner", "text": "the  catch", "file": "ps5.webm", "at": "1"})
-    script = ex.load_script(write_script("beats_alias.json", title="Alias", end_pill=" @NeonGetawayYT \u2022  Subscribe ", lines=[
+    script = ex.load_script(write_script("beats_alias.json", title="Alias", end_pill=" @ProofinVice \u2022  Subscribe ", lines=[
         {"say": "One two three.", "beats": [{"beat": "full", "file": "shot.png"}, {"file": "shot.png"}]}]), ROOT)
     first, second = script["lines"][0]["visuals"]
     return (full["beat"] == "full" and full["layout"] == "full" and (full["focus"], full["focus_y"]) == (0.55, 0.3)
@@ -2212,7 +2212,7 @@ def beats_are_read():
             and banner["banner"]["text"] == "THE CATCH" and banner["banner"]["style"] == "number"
             and banner["kind"] == "video" and banner["layout"] == "full" and banner["size"] == (1280, 720)
             and first["beat"] == "full" and "beat" not in second and second["layout"] == "framed"
-            and script["end_pill"]["text"] == "@NeonGetawayYT \u2022 Subscribe")      # Nov 26: the only handle a pill may name
+            and script["end_pill"]["text"] == "@ProofinVice \u2022 Subscribe")      # Nov 26: the only handle a pill may name (Dec 21: renamed)
 
 
 @check
@@ -2372,7 +2372,7 @@ def banner_and_pill_stay_in_the_safe_area():
         ok &= (visual["banner"]["font"] == ex.BANNER_SIZE if text == "The catch"
                else ex.BANNER_MIN_SIZE <= visual["banner"]["font"] < ex.BANNER_SIZE)
     total = 150
-    script = ex.load_script(write_script("pill.json", title="Pill", end_pill="@NeonGetawayYT \u2022 Subscribe",
+    script = ex.load_script(write_script("pill.json", title="Pill", end_pill="@ProofinVice \u2022 Subscribe",
                                          lines=[{"say": "One two three.", "visuals": ["shot.png"]}]), ROOT)
     pill = script["end_pill"]
     plain_slot = {"start": 0, "end": total, "visual": script["lines"][0]["visuals"][0]}
@@ -2524,7 +2524,7 @@ def beats_run():
     H.264 clip in a compare's bottom card), an opening on a 1 s clip used from its start, and the subscribe pill. The
     grade is off so that colours can be told apart exactly; the look's own render checks the grade."""
     beat_assets()
-    script = write_script("beats.json", title="Beats test", grade=False, end_pill="@NeonGetawayYT \u2022 Subscribe", lines=[
+    script = write_script("beats.json", title="Beats test", grade=False, end_pill="@ProofinVice \u2022 Subscribe", lines=[
         {"say": "A short clip opens this test, and then a red box locks on to the white square.",
          "beats": [{"beat": "full", "file": "stops.mp4"},
                    {"beat": "lockon", "file": "shot.png", "box": LOCK_BOX, "label": {"text": "Here", "style": "info"},
@@ -2755,7 +2755,7 @@ def beat_example_scripts_read():
     print(f"       demo: {len(shots(demo))} shots, beats {sorted({v['beat'] for v in shots(demo)})}, {words} words, "
           f"{len(demo_files)} files; video test: {len(shots(test))} shots from {sorted(test_files)}; "
           f"nov10 v2: {len(shots(old))} shots, {sum(1 for v in shots(old) if 'beat' in v)} with a beat")
-    return ({v["beat"] for v in shots(demo)} == set(ex.BEATS) and demo["end_pill"]["text"] == "@NeonGetawayYT \u2022 Subscribe"
+    return ({v["beat"] for v in shots(demo)} == set(ex.BEATS) and demo["end_pill"]["text"] == "@ProofinVice \u2022 Subscribe"
             and shots(demo)[0]["kind"] == "video" and all("rockstar" in f for f in demo_files) and 95 <= words <= 110
             and {v["beat"] for v in shots(test)} == set(ex.BEATS) and test_files == {"test1.webm"}
             and "TEST ONLY" in test["title"] and "TEST ONLY" in test["end_pill"]["text"]
@@ -2765,10 +2765,11 @@ def beat_example_scripts_read():
 
 @check
 def an_end_pill_names_the_channels_real_handle():
-    """rule 8 (Nov 26): the channel is @NeonGetawayYT, and some end cards said @NeonGetaway. A pill that names any other
-    @handle is refused by explainer, the right handle named; @NeonGetawayYT and a pill with no handle ("TEST ONLY ...")
-    pass; every example script, the commands' examples, launch.py and explainer.py say @NeonGetawayYT. (Nov 29: the
-    edit2 refusal and launch's own pill were archived with engines v1-v3)"""
+    """rule 8 (Nov 26): the channel is @ProofinVice (Dec 21; it was @NeonGetawayYT, and some end cards said @NeonGetaway).
+    A pill that names any other @handle, a near miss such as @ProofinViceYT too, is refused by explainer, the right handle
+    named; @ProofinVice and a pill with no handle ("TEST ONLY ...") pass; no example script, command example, launch.py or
+    explainer.py names the old handle in any form. (Nov 29: the edit2 refusal and launch's own pill were archived with
+    engines v1-v3)"""
     assets()
 
     def problems(pill):
@@ -2778,24 +2779,48 @@ def an_end_pill_names_the_channels_real_handle():
             return ""
         except ex.ScriptError as e:
             return str(e)
-    wrong, right = problems("@NeonGetaway • Subscribe"), problems("@NeonGetawayYT • Subscribe")
+    wrong, right = problems("@ProofinViceYT • Subscribe"), problems("@ProofinVice • Subscribe")
     plain, other = problems("TEST ONLY • not for posting"), problems("@SomeoneElse • Subscribe")
     files = [*(HERE / "examples").rglob("*.json"), *(HERE / ".claude" / "commands").glob("*.md"), HERE / "launch.py",
              HERE / "explainer.py"]
-    stale = [f.name for f in files if re.search(r"@NeonGetaway(?!YT)", f.read_text(encoding="utf-8"))]
-    print(f"       wrong: {wrong[-120:]!r}; files still naming @NeonGetaway: {stale}")
-    return ("the channel is @NeonGetawayYT" in wrong and "names @NeonGetaway;" in wrong and right == "" and plain == ""
+    stale = [f.name for f in files if re.search(r"@NeonGetaway", f.read_text(encoding="utf-8"))]
+    print(f"       wrong: {wrong[-120:]!r}; files still naming @NeonGetaway(YT): {stale}")
+    return ("the channel is @ProofinVice" in wrong and "names @ProofinViceYT;" in wrong and right == "" and plain == ""
             and "@SomeoneElse" in other and stale == [])
 
 
 @check
 def g38_a_handle_with_more_after_it_is_another_channel():
     """G38 #10: "@NeonGetawayYT-clips" read as @NeonGetawayYT and passed; it is another channel: refused. The handle itself,
-    with a full stop after it, passes"""
+    with a full stop after it, passes (Dec 21: the same, for @ProofinVice)"""
     import explainer
-    wrong = [explainer.handle_problem(t) for t in ("@NeonGetawayYT-clips • Subscribe", "@NeonGetawayYT.clips", "@NeonGetaway")]
-    right = [explainer.handle_problem(t) for t in ("@NeonGetawayYT • Subscribe", "Follow @NeonGetawayYT.")]
+    wrong = [explainer.handle_problem(t) for t in ("@ProofinVice-clips • Subscribe", "@ProofinVice.clips", "@ProofinVic")]
+    right = [explainer.handle_problem(t) for t in ("@ProofinVice • Subscribe", "Follow @ProofinVice.")]
     return all(wrong) and right == [None, None]        # (a bool: this suite's main() asks bool() of it)
+
+
+@check
+def the_old_handle_is_refused_after_the_rename():
+    """Dec 21: the channel was renamed from Neon Getaway to Proof in Vice. explainer.HANDLE is @ProofinVice; a pill naming
+    the old @NeonGetawayYT (or @NeonGetaway), however it is written in the text, is refused, and the refusal names the
+    right handle and the pill to write instead"""
+    import explainer
+    assets()
+
+    def problems(pill):
+        try:
+            ex.load_script(write_script("old_handle.json", title="Old handle", end_pill=pill,
+                                        lines=[{"say": "One two three.", "visuals": ["shot.png"]}]), ROOT)
+            return ""
+        except ex.ScriptError as e:
+            return str(e)
+    old = problems("@NeonGetawayYT • Subscribe")
+    older = problems("@NeonGetaway • Subscribe")
+    direct = [explainer.handle_problem(t) for t in ("Follow @NeonGetawayYT.", "@NeonGetawayYT", "Subscribe @NeonGetawayYT")]
+    print(f"       old: {old[-140:]!r}")
+    return (explainer.HANDLE == "@ProofinVice" and "names @NeonGetawayYT;" in old and "the channel is @ProofinVice" in old
+            and 'write "@ProofinVice \u2022 Subscribe"' in old and "names @NeonGetaway;" in older
+            and all(direct) and all("@ProofinVice" in d for d in direct))
 
 
 class NoAnswers:

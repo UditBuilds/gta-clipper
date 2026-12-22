@@ -1361,6 +1361,23 @@ came after a check that failed on the code before it.
   before). The gym still gets its 1.5 s closing shot, and both are NOT READY for the same posted-footage reasons as
   before.
 
+## The channel renamed: Proof in Vice, @ProofinVice (Dec 21)
+
+The owner renamed the channel on Dec 21, 2026: Neon Getaway (@NeonGetawayYT) is now **Proof in Vice, @ProofinVice**.
+YouTube frees the old handle on Jan 4.
+
+- **`explainer.HANDLE = "@ProofinVice"`.** An end pill that names any other handle is refused, and the refusal names the
+  right one (`write "@ProofinVice • Subscribe"`). That includes the old @NeonGetawayYT, as well as near misses such as
+  @ProofinViceYT and @ProofinVice-clips.
+- **Every current example names the new handle:** examples/*.json, examples/payoff-first/*.json, examples/shorts/*.json,
+  and the examples and text in .claude/commands (new-short, footage-short, launch). launch.md is part of the frozen /launch;
+  the owner's brief named it, and only the handle changed.
+- **Tests:** the same handle checks on the new handle, plus one new check: `explainertest.the_old_handle_is_refused_after_the_rename`.
+  rule 8's scan now fails on the old handle in any form, not only on the form without "YT". editortest and memetest use the
+  new handle. explainertest went from 114 to 115 checks, and MINIMUM rose by 1.
+- **Left as they were:** archive/, the dated entries above, and dated PR notes (docs/first-second-look.md,
+  docs/payoff-first.md), which record what was true then.
+
 ## Tests (PR 31, Nov 23)
 
 ```powershell
