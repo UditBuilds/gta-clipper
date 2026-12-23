@@ -7,7 +7,8 @@ In Windows PowerShell, in the repo, with Ollama running:
     .\.venv\Scripts\python.exe watch.py --clips 4     the same with at most 4 clips
     .\.venv\Scripts\python.exe watch.py --page        only makes the last page again (what you posted since leaves it)
 
-If it stops (quota, a closed window, a restart), run the same command again: it goes on, and no clip is watched twice.
+If it stops (quota, a failed call, a closed window, a restart), run the same command again: it goes on, and no clip is watched twice.
+Only one watch.py runs at a time, also across midnight.
 
 **What it does**
 1. **Chooses and cuts,** at most 75 s of each.
@@ -25,12 +26,15 @@ If it stops (quota, a closed window, a restart), run the same command again: it 
    drafts (`examples`), the clips and nothing else. No call starts under 40 % of the 5-hour quota; the week is spread over the days to its
    reset; 10 clips a day at most. It may read, list and search inside its own folder. A call whose trace shows anything else (a command, the
    browser, a sub-agent, a file outside its folder) is rejected: none of its notes counts. Only the clips it opened are spent then; the others
-   wait for one more call, unless the trace can't show what was opened. A clip goes into 2 calls at most.
+   wait for one more call, unless the trace can't show what was opened. A clip goes into 2 calls at most. A call that is rejected, stops or
+   ends with an error stops the run: no other call starts, not even to rank, until you run the command again. Notes that such an error came
+   after still count.
 3. **The picture is checked against the note.** A local model that hasn't seen the note says what 3 frames around the payoff show. If the
    two don't fit, the idea stays on the page with a clear badge: "The picture may not match this note", or "Not checked".
 4. **Ranks** what is left: at most 5 ideas, 1 car, 2 of a kind, no payoff under 6, and nothing that Gemini calls already obvious (what nearly
    every GTA player knows). The call that watches also ranks, at its end, so with up to 8 clips there is no second call; if it leaves no
-   ranking, the scores decide. Only the notes of two or more calls are ranked by a call of its own (it costs as much as three clips).
+   ranking, the scores decide. Only the notes of two or more calls are ranked by a call of its own (it costs as much as three clips); if
+   that call fails, the scores decide, and the next run asks once more, 2 calls at most for the same notes.
    Each idea says what a viewer learns from it. "No good idea today" is a valid answer. An idea that shares
    its words with a posted topic or a draft says "May repeat" and which words; words can't tell meaning, so you decide.
 

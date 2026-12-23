@@ -570,7 +570,7 @@ for n, clip in enumerate(watching, 1):
     step("write_file", Path=str(here / "notes" / f"{clip}.md"))
 if watching and "ranking.json" in prompt:
     write_ranking()
-say({"event": "result", "result": {"status": "SUCCESS"}})
+say({"event": "result", "result": {"status": plan.get("status", "SUCCESS")}})
 ''', encoding="utf-8")
 AGY = [sys.executable, str(FAKE)]
 heavy.LOCK = VIDEOS / "heavy.json"
@@ -709,6 +709,61 @@ def a_stopped_run_goes_on_and_watches_no_clip_twice():
     ok = (first == {"001": "note", "002": "no note", "003": None} and second == {"001": "note", "002": "no note", "003": "note"}
           and results(again) == second and opened == ["001", "002", "003"] and record == second)
     return ok, (first, second, opened, record)
+
+
+@check
+def one_watch_at_a_time_whatever_the_day():
+    """while one watch.py still chooses its clips, before midnight, another is started after midnight: it is refused, asks Gemini nothing and makes
+    no second day; so is making the page again; when the first is done the next may start"""
+    said, first = [], iter([True])
+    with Day(saved=(CUT, NEW)) as d:
+        os.environ["FAKE_AGY"] = str(d.fake)
+
+        def look(path, length):
+            """The first run looks at its first clip (it looks at three at once): only now do the others start."""
+            if next(first, False):
+                for more in ("1", "page"):
+                    said.append(subprocess.run([sys.executable, __file__, "--child", str(d.root), more], capture_output=True, text=True, timeout=120).stdout.strip())
+            return length
+        got = results(d.run(still=look))
+        days, calls = [p.name for p in (d.root / "review").iterdir() if p.is_dir()], len(d.lines("calls.txt"))
+        later = d.run(now=NOW + timedelta(days=1), count=1)
+    return (all(s.startswith("watch.py is running already") for s in said) and len(said) == 2 and got == {"001": "note", "002": "note"} and days == ["2026-12-23"]
+            and calls == 1 and isinstance(later, dict)), (said, got, days, calls, later if isinstance(later, str) else "")
+
+
+@check
+def a_failed_call_stops_the_run():
+    """Gemini ends a call with an error after two notes (as one real call of Dec 22 did): the notes count, but the next call doesn't start, also not
+    the one that only ranks; the same command later goes on with the clips that wait, and then a call ranks all the notes"""
+    with batches_of(2), Day(saved=(CUT, NEW, REJECTED, POSTED), status="ERROR", no_ranking=True, ranking=[idea("004"), idea("001")], notes={"004": {"kind": "meme"}}) as d:
+        d.json("shorts/_used_footage.json", {"shorts": []})
+        first, calls = list(results(d.run()).values()), len(d.lines("calls.txt"))
+        why = any("still wait (the last call failed: ERROR)" in m for m in d.said)
+        d.plan(status="ERROR", ranking=[idea("004"), idea("001")], notes={"004": {"kind": "meme"}})
+        second = d.run()                                                       # the other two, and that call fails too: no call ranks
+        how, calls2 = second["ranking"]["how"], len(d.lines("calls.txt"))
+        d.plan(ranking=[idea("004"), idea("001")])
+        third, calls3 = d.run(count=0), len(d.lines("calls.txt"))
+    ok = first == ["note", "note", None, None] and calls == 1 and why and list(results(second).values()) == ["note"] * 4 and calls2 == 2 and "the last call failed" in how
+    return ok and third["ideas"] == ["004", "001"] and calls3 == 3, (first, calls, why, results(second), how, calls2, third["ideas"], calls3)
+
+
+@check
+def a_failed_ranking_can_be_tried_once_more():
+    """the call that only ranks leaves nothing: the scores decide, and the same command later asks once more, and takes that; when it fails again no
+    third call is made for these notes; one that worked isn't made again"""
+    out = {}
+    for name, later in (("then it works", {"ranking": [idea("003"), idea("001")]}), ("it never works", {"no_ranking": True})):
+        with batches_of(2), Day(saved=(CUT, NEW, REJECTED), notes={"001": {"payoff": 9}, "003": {"kind": "meme"}}, no_ranking=True) as d:
+            d.json("shorts/_used_footage.json", {"shorts": []})
+            seen_ = [(d.run()["ideas"], len(d.lines("calls.txt")))]
+            d.plan(**later)
+            for _ in range(2):
+                seen_.append((d.run(count=0)["ideas"], len(d.lines("calls.txt"))))
+            out[name] = seen_
+    by_score = ["001", "002", "003"]
+    return out == {"then it works": [(by_score, 3), (["003", "001"], 4), (["003", "001"], 4)], "it never works": [(by_score, 3), (by_score, 4), (by_score, 4)]}, out
 
 
 @check
@@ -910,6 +965,17 @@ def a_note_is_read_by_its_five_lines_or_its_own_words():
           and (old["payoff_s"], old["kind"], old["stop"], old["payoff"], old["story"]) == (31.0, "car", 3, 8, "unsure")
           and "20.0 s long" in broken[0] and "payoff score" in broken[1] and "kind" in broken[2] and bool(broken[3]))
     return ok, (fixed, old, broken)
+
+
+@check
+def minutes_and_seconds_are_a_second_too():
+    """PAYOFF SECOND: 0:31 is second 31, and 1:02.5 is 62.5; in a note without that line so is "At 0:31 he falls"; a picture's shape (9:16) is no
+    time, and a time of the whole recording (12:31) is no second of a clip"""
+    line = lambda s: watch.read_note(f"- What happens: x\nPAYOFF SECOND: {s}\nKIND: npc")["payoff_s"]
+    words = lambda s: watch.read_note(f"- What happens: x\n- The payoff: {s}\nKIND: npc")["payoff_s"]
+    got = [line(s) for s in ("0:31", "00:31", "1:02.5", "31", "18.5 s", "0:07 (7 s)", "12:31", "9:16")]
+    said = [words(s) for s in ("At 0:31 he falls", "In a 9:16 crop, at 12s, he falls", "At 5s (0:05) he falls", "At 1:02s he falls", "He falls in a 9:16 crop")]
+    return got == [31.0, 31.0, 62.5, 31.0, 18.5, 7.0, None, None] and said == [31.0, 12.0, 5.0, 62.0, None], (got, said)
 
 
 @check
@@ -1237,9 +1303,16 @@ def a_whole_run_changes_nothing_of_the_owners():
 
 
 def main():
-    if sys.argv[1:2] == ["--child"]:                     # a_call_that_outlives_the_program_is_waited_for starts this
-        watch.run(root=Path(sys.argv[2]), agy=AGY, now=NOW, log=lambda m: None, examples=Path(sys.argv[2]) / "examples",
-                  posted=Path(sys.argv[2]) / "posted_topics.json", ask=model())
+    if sys.argv[1:2] == ["--child"]:                     # another watch.py: --child ROOT [how many days later, or page]
+        root, days = Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else "0"
+        given = {"log": lambda m: None, "examples": root / "examples", "posted": root / "posted_topics.json"}
+        try:
+            if days == "page":
+                watch.remake_page(root, **given)
+            else:
+                watch.run(root=root, agy=AGY, now=NOW + timedelta(days=int(days)), ask=model(), **given)
+        except watch.WatchError as e:
+            print(e)
         return True
     return testkit.run(CHECKS)
 

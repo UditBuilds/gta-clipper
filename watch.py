@@ -538,14 +538,15 @@ def places(tool, given):
 
 
 def judge_trace(path, folder, may_write):
-    """What agy did, from its own trace: {"problems", "unseen", "opened" {file: step}, "started", "written" {file: step}, "ended", "steps"};
+    """What agy did, from its own trace: {"problems", "unseen", "opened" {file: step}, "started", "written" {file: step}, "ended", "failed", "steps"};
     files as "clips/001.mp4". A problem is a tool that isn't in TOOLS, a sub-agent's step, a file outside its folder, a file written that it
     wasn't asked for, or a trace that can't be read or was made somewhere else: then nothing the call wrote can be trusted. "unseen": the
     trace can't show which clips were opened (a sub-agent's own steps aren't in it, a line can't be read, or it is of another folder). A
-    clip that a refused tool names counts as begun. A last line cut short is a stopped call, no problem. "steps": every line but the start,
+    clip that a refused tool names counts as begun. A last line cut short is a stopped call, no problem. "failed": the word it ended with when
+    that isn't SUCCESS; no problem either, what it wrote before counts (Dec 22: a call that saved seven notes ended with ERROR). "steps": every line but the start,
     the end and NO_WORK, one that can't be read too: 0 only when the call never reached Gemini, and so cost nothing."""
     home = os.path.normcase(os.path.realpath(folder))
-    out = {"problems": [], "unseen": False, "opened": {}, "started": {}, "written": {}, "ended": False, "steps": 0}
+    out = {"problems": [], "unseen": False, "opened": {}, "started": {}, "written": {}, "ended": False, "failed": None, "steps": 0}
 
     def bad(what, unseen=False):
         out["unseen"] |= unseen
@@ -579,7 +580,9 @@ def judge_trace(path, folder, may_write):
     elif os.path.normcase(os.path.realpath(str(started.get("cwd")))) != home:
         bad(f"it started in {started.get('cwd')}, not in its folder", unseen=True)
     for n, e in enumerate(events):
-        out["ended"] |= e.get("event") == "result"
+        if e.get("event") == "result":
+            status = (e.get("result") or {}).get("status")
+            out["ended"], out["failed"] = True, None if status in (None, "SUCCESS") else str(status)
         step = e.get("step_update") or {}
         kind = str(step.get("step_type"))
         out["steps"] += e.get("event") not in ("init", "result") and kind not in NO_WORK
@@ -643,7 +646,14 @@ def run_agy(agy, prompt, folder, trace, limit_s, on_start=lambda pid: None, watc
 
 # --- Notes ---
 
-SECOND = r"(\d+(?:\.\d+)?)"
+CLOCK = r"0?[01]:[0-5]\d(?:\.\d+)?"          # 0:31 or 1:02.5: a clip is 75 s at most (MAX_S), so 9:16 (a picture's shape) is none
+SECOND = rf"({CLOCK}|\d+(?:\.\d+)?(?![\d.]*:\d))"
+
+
+def seconds_of(text):
+    """31, 31.5, 0:31 or 1:02.5 as seconds."""
+    minutes, _, rest = text.rpartition(":")
+    return 60.0 * int(minutes or 0) + float(rest)
 
 
 def read_note(text):
@@ -658,13 +668,13 @@ def read_note(text):
     payoff_text = part("(?:the )?payoff(?! sco| sec)")
     second = last(rf"^[-\s]*payoff second:\s*{SECOND}")
     if second is None:
-        found = re.search(rf"payoff second:?\s*{SECOND}|\b{SECOND}(?:\s*s?\s*[-\u2013]\s*[\d.]+)?\s*s\b", payoff_text, re.IGNORECASE)
+        found = re.search(rf"payoff second:?\s*{SECOND}|\b{SECOND}(?:\s*s?\s*[-\u2013]\s*[\d.]+)?\s*s\b|\b({CLOCK})\b", payoff_text, re.IGNORECASE)
         second = next((g for g in found.groups() if g), None) if found else None
     kind = str(last(r"^[-\s]*kind:\s*([a-z]+)") or "").lower()
     score = lambda name: (lambda s: int(s) if s and 1 <= int(s) <= 10 else None)(last(rf"^[-\s]*{name} score[^:\n]*:\s*(\d+)"))
     story = last(r"^[-\s]*main story:\s*(yes|no|unsure)\b[ \t]*[-\u2013\u2014:.,]*[ \t]*(.*)$") or ("unsure", "its note doesn't say")
     obvious = last(r"^[-\s]*already obvious\b(?:[?: \t\u2013\u2014-]*|[^:\n]*:[ \t]*)\b(yes|no|unsure)\b[ \t]*[-\u2013\u2014:.,;]*[ \t]*(.*)$") or (None, "")
-    return {"payoff_s": float(second) if second is not None else None, "kind": kind if kind in KINDS else None, "stop": score("stop"),
+    return {"payoff_s": seconds_of(second) if second is not None else None, "kind": kind if kind in KINDS else None, "stop": score("stop"),
             "payoff": score("payoff"), "story": story[0].lower(), "story_why": story[1].strip(), "what": part("what happens"),
             "first_line": part("first line"), "problems": part("problems"), "payoff_text": payoff_text, "takeaway": part("viewer takeaway"),
             "obvious": obvious[0] and obvious[0].lower(), "obvious_why": obvious[1].strip()}
@@ -830,9 +840,10 @@ def watch_batch(folder, state, clips, root, agy, today, log=print, sleep=time.sl
 
 
 @contextmanager
-def alone(folder):
-    """One watch.py at a time: two would pay for the same clips."""
-    lock = Path(folder) / "_running.json"
+def alone(root):
+    """One watch.py at a time, whatever the day: two would pay for the same clips. (A lock in each day's folder let a second one start just
+    after midnight.)"""
+    lock = Path(root) / "review" / "_watch_running.json"
     try:
         token = heavy.acquire("watch.py", lock, env={})
     except heavy.Busy as e:
@@ -1021,7 +1032,6 @@ def reliable(proof=None):
 # Gemini has no tool that lists a folder (Dec 23: it guessed file names for 8 minutes): a prompt names every file it needs.
 
 TOP, CARS, A_KIND, PAYOFF_FROM = 5, 1, 2, 6        # ideas on the page, of them cars, of one kind; the lowest payoff score
-TOO_LITTLE = "too little Gemini quota"
 UNSAID = "its note doesn't say"
 RANK_PROMPT = """Read brief.md in this folder first, then these {n} notes, and no other file: {notes}.
 Each note is about one clip that somebody watched; its number is its file name.
@@ -1082,23 +1092,26 @@ def read_ranking(path, clips):
     return rows if rows or not got else None
 
 
-def rank(folder, state, taken, agy, quota, log=print, sleep=time.sleep):
+def rank(folder, state, taken, agy, quota, log=print, sleep=time.sleep, may_call=True):
     """Sets state["ideas"], best first, from the notes that can be used. Gemini puts them in order: at the end of the call that watched them, when
     all are of one call, and otherwise in a call of its own, from the notes alone. Their own scores do when that one call left no ranking (it
-    is never asked again), with fewer than two notes, without quota, or when the call that ranks fails or did something it may not."""
+    is never asked again), with fewer than two notes, without quota, after a call that failed (may_call), or when the call that ranks fails or
+    did something it may not. What the scores decided is looked at again by the next run: the same notes go into CALLS ranking calls at most."""
     folder = Path(folder)
     notes = {c["clip"]: note_of(folder, c) for c in state["clips"] if why_not(folder, c, taken) is None}
     by_score, kinds = sorted(notes, key=lambda c: (-notes[c]["payoff"], -notes[c]["stop"], c)), {c: n["kind"] for c, n in notes.items()}
     last = state.get("ranking") or {}
     of, one = sorted(notes), next((b for b in reversed(state["batches"]) if b.get("ranks") and set(notes) <= set(b["clips"])), None)
-    if last and set(notes) <= set(last["of"]) and TOO_LITTLE not in last["how"]:       # a clip less needs no new call
+    tried = sum(set(notes) <= set(r) for r in state.get("rankings", []))
+    if last and set(notes) <= set(last["of"]) and last["how"] == "by Gemini":            # a clip less needs no new call
         of, ranked, how = last["of"], last["rows"], last["how"]
     elif one:
         ranked, how = one.get("ranking"), "by Gemini"
         if ranked is None:
             ranked, how = {}, "by their scores: the call that watched them left no ranking"
-    elif len(notes) < 2 or quota["five"] < RANK_5H or quota["week"] < RANK_WEEK:
-        ranked, how = {}, "by their scores" + ("" if len(notes) < 2 else f": {TOO_LITTLE} was left to rank them")
+    elif len(notes) < 2 or not may_call or tried >= CALLS or quota["five"] < RANK_5H or quota["week"] < RANK_WEEK:
+        ranked, how = {}, "by their scores" + ("" if len(notes) < 2 else f": the ranking call failed {tried} times" if tried >= CALLS else
+                                               ": the last call failed, so none was made to rank them" if not may_call else ": too little Gemini quota was left to rank them")
     else:
         home = folder / "ranking" / f"{len(state.get('rankings', [])) + 1}"
         (home / "notes").mkdir(parents=True, exist_ok=True)
@@ -1113,7 +1126,7 @@ def rank(folder, state, taken, agy, quota, log=print, sleep=time.sleep):
         verdict, ranked, how = judge_trace(trace, home, {"ranking.json"}), read_ranking(home / "ranking.json", notes), "by Gemini"
         if verdict["problems"] or ranked is None:
             ranked, how = {}, "by their scores: the ranking call " + (f"was rejected ({verdict['problems'][0]})" if verdict["problems"] else "failed")
-            log(f"  {how}")
+            log(f"  {how}. Run the same command again later: it asks once more" if tried + 1 < CALLS else f"  {how}")
     state["ranking"] = {"of": of, "rows": ranked, "how": how}
     state["ideas"] = pick(list(ranked) if how == "by Gemini" else by_score, kinds)
     write_state(folder, state)
@@ -1246,10 +1259,10 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
     """The whole run, or the rest of one that was stopped. Returns the day's folder; its ideas.html is made anew each time."""
     root, now = Path(root), now or datetime.now(timezone.utc)
     today, agy = now.astimezone().strftime("%Y-%m-%d"), agy or agy_command()
-    folder = day_folder(root, now)
-    folder.mkdir(parents=True, exist_ok=True)
-    with alone(folder):
-        state = read_state(folder)
+    with alone(root):
+        folder = day_folder(root, now)
+        folder.mkdir(parents=True, exist_ok=True)
+        state, stopped = read_state(folder), False
         finish_open(folder, state, root, today, sleep=sleep, log=log)
         if ask is ask_local:
             reader_ready()
@@ -1280,8 +1293,10 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
             quota = quota_now(agy)
             state["quota"].append([datetime.now().strftime("%H:%M"), quota["five"], quota["week"]])
             log(f"Gemini quota: {quota['five']} % of the 5 hours, {quota['week']} % of the week.")
-            if verdict["problems"] or not verdict["ended"] or not verdict["steps"]:
-                why = "the last call was rejected" if verdict["problems"] else "the last call stopped" if not verdict["ended"] else "the last call did nothing"
+            stopped = verdict["problems"] or not verdict["ended"] or verdict["failed"] or not verdict["steps"]
+            if stopped:
+                why = ("the last call was rejected" if verdict["problems"] else "the last call stopped" if not verdict["ended"] else
+                       f"the last call failed: {verdict['failed']}" if verdict["failed"] else "the last call did nothing")
                 break
             left, why = may_watch(quota, seen_today(), now)
             n = min(n - len(batch), left)
@@ -1295,7 +1310,7 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
                         vlm.unload(READER)
         taken = read_taken(root, examples=examples, posted=posted)
         if state["clips"]:
-            rank(folder, state, taken, agy, quota, log, sleep)
+            rank(folder, state, taken, agy, quota, log, sleep, may_call=not stopped)
             quota = quota_now(agy)
             state["quota"].append([datetime.now().strftime("%H:%M"), quota["five"], quota["week"]])
         page = write_page(folder, state, taken, quota)
@@ -1309,10 +1324,10 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
 
 def remake_page(root=ROOT, log=print, examples=None, posted=None):
     """The newest run's page once more, with today's locks and drafts and the check's latest numbers. No call, no choice."""
-    folder = max((p.parent for p in (Path(root) / "review").glob("????-??-??/watch/watch.json")), default=None)
-    if not folder:
-        raise WatchError("there is no run yet, so there is no page")
-    with alone(folder):
+    with alone(root):
+        folder = max((p.parent for p in (Path(root) / "review").glob("????-??-??/watch/watch.json")), default=None)
+        if not folder:
+            raise WatchError("there is no run yet, so there is no page")
         log(f"Open {write_page(folder, read_state(folder), read_taken(root, examples=examples, posted=posted))}")
 
 
