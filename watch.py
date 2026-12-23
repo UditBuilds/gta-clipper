@@ -119,6 +119,10 @@ def read_taken(root=ROOT, lib=None, examples=None):
               for n in saved_clips.never_view(found["never_used"], root, files=files)]
     seen = [(r["video"], float(r["start_s"]), float(r["end_s"])) for r in read_watched(root)]
     spans += [(*s, "already watched") for s in repeats.everywhere(seen, files)]
+    for run_ in (root / "review").glob("????-??-??/watch/watch.json"):
+        state = read_state(run_.parent)
+        spans += [(*s, f"given to Gemini in {CALLS} calls already") for c in state["clips"] if c.get("result") == "left out" and calls_of(state, c["clip"]) >= CALLS
+                  for s in under_every_name(c, c["start_s"], c["end_s"], files)]
     shown += [([(repeats.stem_of(f), a, b) for _, f, a, b in repeats.shots(script)], path.stem) for path, script in repeats.scripts(examples or repeats.EXAMPLES)]
     drafts = [(*s, name) for own, name in shown for s in [*own, *saved_clips.by_time(own, files, pad_s=0.0)[0]]]
     return {"spans": spans, "drafts": drafts, "bank": found, "files": files}
@@ -399,9 +403,14 @@ def may_watch(quota, today, now):
 # --- Calling agy ---
 
 MODEL = "gemini-4-carbon-high"
-TOOLS = ("read_file", "write_file", "edit_file", "update_steps")        # all that Dec 22's nine traces used; anything else is refused
+WRITES = ("write_file", "edit_file")
+LISTS = ("list_dir", "find_by_name", "grep_search")                      # agy says it has these; no real trace has shown one yet (Dec 23)
+TOOLS = ("read_file", "view_file", *LISTS, *WRITES, "update_steps")      # the ten real traces used four of them; anything else is refused
+CALLS = 2                                                                # a clip goes into no more calls than this, opened or not
 WAIT_S, WAIT_CLIP_S = 900, 300                                           # 8 clips took 12.6 minutes: this only ends a call that hangs
 PATHLIKE = re.compile(r"^(?:[A-Za-z]:|~|\.\.|[\\/]|\w{2,}://)|[\\/]\.\.(?:[\\/]|$)")
+PATH_KEY = re.compile(r"(?:path|dir|directory|folder|uri|url|root|cwd|file|file_?name)$", re.IGNORECASE)    # a setting that names a place
+A_CLIP = re.compile(r"clips[\\/]+(\w+)\.mp4", re.IGNORECASE)
 KINDS = ("test", "mystery", "npc", "story", "meme", "car")
 BATCH_PROMPT = """Read brief.md in this folder first. Then watch these {n} clip(s), in this order:
 {clips}
@@ -434,32 +443,44 @@ def quota_now(agy):
     return read_quota(done.stdout)
 
 
-def strings(node):
+def settings(node, key=""):
+    """(the setting's name, its text) of every text in what a tool was given."""
     if isinstance(node, dict):
-        for v in node.values():
-            yield from strings(v)
+        for k, v in node.items():
+            yield from settings(v, str(k))
     elif isinstance(node, list):
         for v in node:
-            yield from strings(v)
-    elif isinstance(node, str):
-        yield node
+            yield from settings(v, key)
+    elif isinstance(node, str) and node.strip():
+        yield key, node
+
+
+def places(tool, given):
+    """The texts in a tool's settings that name a place. What it writes, replaces or searches for is text, whatever it looks like: a note may
+    begin with "~15s". Of a tool that reads or lists, any other setting that looks like a path is one."""
+    return [t for k, t in settings(given) if PATH_KEY.search(k) or tool not in WRITES and k.lower() != "query" and PATHLIKE.search(t)]
 
 
 def judge_trace(path, folder, may_write):
-    """What agy did, from its own trace: {"problems", "opened" {file: step}, "written" {file: step}, "ended"}; files as "clips/001.mp4".
-    A problem is a tool that isn't in TOOLS, a sub-agent's step, a file outside its folder, a file written that it wasn't asked for, or
-    a trace that can't be read or was made somewhere else: then nothing the call wrote can be trusted. A last line cut short is a
-    stopped call, no problem."""
+    """What agy did, from its own trace: {"problems", "unseen", "opened" {file: step}, "started", "written" {file: step}, "ended", "steps"};
+    files as "clips/001.mp4". A problem is a tool that isn't in TOOLS, a sub-agent's step, a file outside its folder, a file written that it
+    wasn't asked for, or a trace that can't be read or was made somewhere else: then nothing the call wrote can be trusted. "unseen": the
+    trace can't show which clips were opened (a sub-agent's own steps aren't in it, a line can't be read, or it is of another folder). A
+    clip that a refused tool names counts as begun. A last line cut short is a stopped call, no problem."""
     home = os.path.normcase(os.path.realpath(folder))
-    out = {"problems": [], "opened": {}, "started": {}, "written": {}, "ended": False, "steps": 0}
-    bad = lambda what: out["problems"].append(what) if what not in out["problems"] else None
+    out = {"problems": [], "unseen": False, "opened": {}, "started": {}, "written": {}, "ended": False, "steps": 0}
+
+    def bad(what, unseen=False):
+        out["unseen"] |= unseen
+        if what not in out["problems"]:
+            out["problems"].append(what)
 
     def inside(text):
-        """A path of the trace as a file of the folder, or None."""
+        """A path of the trace as a file of the folder ("." is the folder itself), or None."""
         if "://" in text:
             return None
         full = os.path.normcase(os.path.realpath(os.path.join(folder, text)))
-        return os.path.relpath(full, home).replace("\\", "/") if full.startswith(home + os.sep) else None
+        return os.path.relpath(full, home).replace("\\", "/") if full == home or full.startswith(home + os.sep) else None
     try:
         lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -472,41 +493,44 @@ def judge_trace(path, folder, may_write):
                 raise ValueError
         except ValueError:
             if n < len(lines) - 1:
-                bad(f"line {n + 1} of its trace can't be read")
+                bad(f"line {n + 1} of its trace can't be read", unseen=True)
     events = [e for e in events if isinstance(e, dict)]
     started = next((e.get("init") or {} for e in events if e.get("event") == "init"), None)
     if started is None:
-        bad("it left no trace that says where it started")
+        bad("it left no trace that says where it started", unseen=True)
     elif os.path.normcase(os.path.realpath(str(started.get("cwd")))) != home:
-        bad(f"it started in {started.get('cwd')}, not in its folder")
+        bad(f"it started in {started.get('cwd')}, not in its folder", unseen=True)
     for n, e in enumerate(events):
         out["ended"] |= e.get("event") == "result"
         step = e.get("step_update") or {}
         kind = str(step.get("step_type"))
         if kind != "tool" and not step.get("tool_name"):
             if kind != "agent_response" and re.search("agent|command|browser", kind):
-                bad(f"it did a step of the kind {kind}")
+                bad(f"it did a step of the kind {kind}", unseen="agent" in kind)
             continue
         out["steps"] += 1
         tool, given = str(step.get("tool_name")), (step.get("tool_info") or {}).get("parameters") or {}
         if tool not in TOOLS:
-            bad(f"it used the tool {tool}")
+            bad(f"it used the tool {tool}", unseen=bool(re.search("agent|workflow", tool)))
+            for clip in (c for _, text in settings(given) for c in A_CLIP.findall(text)):
+                out["started"].setdefault(f"clips/{clip}.mp4", n)
             continue
         if tool == "update_steps":
             continue
-        for text in [str(given.get("Path") or "")] + [s for k, v in given.items() if k != "Path" for s in strings(v) if PATHLIKE.search(s)]:
-            name = inside(text) if text else None
+        named = places(tool, given)
+        if not named and tool not in LISTS:
+            bad(f"it used {tool} on no file it names")
+        for text in named:
+            name, done = inside(text), step.get("state") == "DONE"
             if name is None:
-                bad(f"it used {tool} on {text or 'no file it names'}, outside its folder")
-            elif tool == "read_file":
-                if step.get("state") == "DONE":
-                    out["opened"].setdefault(name, n)
-            elif name not in may_write:
-                bad(f"it wrote {name}, which it wasn't asked for")
-            elif step.get("state") == "DONE":
-                out["written"].setdefault(name, n)
-        if tool == "read_file" and step.get("state") != "DONE":
-            out["started"].setdefault(inside(str(given.get("Path") or "")), n)
+                bad(f"it used {tool} on {text}, outside its folder")
+            elif tool in WRITES:
+                if name not in may_write:
+                    bad(f"it wrote {name}, which it wasn't asked for")
+                elif done:
+                    out["written"].setdefault(name, n)
+            elif tool not in LISTS:
+                out["opened" if done else "started"].setdefault(name, n)
     return out
 
 
@@ -614,29 +638,39 @@ def drop_taken(state, taken, log=print):
             log(f"  {c['clip']}: left out, {c['why_not']}")
 
 
+def calls_of(state, clip):
+    """How many calls a clip was in. One that did no step at all (no internet, not signed in) never reached Gemini, and doesn't count."""
+    return sum(clip in b["clips"] and b.get("steps") != 0 for b in state["batches"])
+
+
 def harvest(folder, state, batch, root, today, log=print):
     """Takes in what a call left, whether it ended or was stopped: its trace first, then the notes. Every clip it opened is watched,
     and goes in the record before anything else, so it is never asked for again: "note" (a note it wrote after opening the clip),
-    "no note" (it stopped half way) or "rejected". The others wait for the next call, except after a trace that shows something
-    it may not do: what else it saw can't be known, so all of that call's clips are spent."""
+    "no note" (it stopped half way) or "rejected". A clip it never opened cost nothing: it waits for one more call, and after CALLS
+    of them it is left out. Only when the trace can't show what was opened are all of that call's clips spent."""
     folder = Path(folder)
     home = folder / "gemini"
     verdict = judge_trace(folder / "agy" / f"{batch['name']}.jsonl", home, {f"notes/{c}.md" for c in batch["clips"]})
+    batch["steps"] = verdict["steps"]
     opened, rows = started_of(verdict), []
     for c in state["clips"]:
         if c["clip"] not in batch["clips"] or c.get("result"):
             continue
         note, name = home / "notes" / f"{c['clip']}.md", f"notes/{c['clip']}.md"
-        spoiled = verdict["problems"] and verdict["steps"]
-        if c["clip"] not in opened and not note.is_file() and not spoiled:
+        if c["clip"] not in opened and not (verdict["unseen"] and verdict["steps"]):
+            if note.is_file():                           # made up: kept beside the trace, where the next call can't take it for done
+                note.replace(folder / "agy" / f"{batch['name']}-{c['clip']}-never-opened.md")
+                log(f"  {c['clip']}: Gemini wrote a note without opening the clip. It isn't used")
+            if calls_of(state, c["clip"]) >= CALLS:
+                c["result"], c["why_not"] = "left out", f"it was in {CALLS} calls, and Gemini never opened it"
             continue
         read_at, wrote_at = verdict["opened"].get(f"clips/{c['clip']}.mp4"), verdict["written"].get(name)
         if verdict["problems"]:
             c["result"], c["why_not"] = "rejected", "the call was rejected: " + "; ".join(verdict["problems"][:3])
-        elif not note.is_file() or wrote_at is None and c["clip"] in opened:
+        elif not note.is_file() or wrote_at is None:
             c["result"], c["why_not"] = "no note", "Gemini opened it, but stopped before its note was saved"
-        elif read_at is None or wrote_at is None or wrote_at < read_at:
-            c["result"], c["why_not"] = "rejected", "its note was written without opening the clip"
+        elif read_at is None or wrote_at < read_at:
+            c["result"], c["why_not"] = "rejected", "its note was written before Gemini had seen the clip"
         else:
             c["result"] = "note"
         rows.append({"video": c["video"], "start_s": c["start_s"], "end_s": c["end_s"], "day": today, "clip": f"{folder.parent.name}/watch/{c['clip']}",
@@ -1109,8 +1143,8 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
             quota = quota_now(agy)
             state["quota"].append([datetime.now().strftime("%H:%M"), quota["five"], quota["week"]])
             log(f"Gemini quota: {quota['five']} % of the 5 hours, {quota['week']} % of the week.")
-            if verdict["problems"] or not verdict["ended"]:
-                why = "the last call was rejected" if verdict["problems"] else "the last call stopped"
+            if verdict["problems"] or not verdict["ended"] or not verdict["steps"]:
+                why = "the last call was rejected" if verdict["problems"] else "the last call stopped" if not verdict["ended"] else "the last call did nothing"
                 break
             left, why = may_watch(quota, seen_today(), now)
             n = min(n - len(batch), left)

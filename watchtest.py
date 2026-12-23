@@ -353,7 +353,13 @@ say = lambda d: print(json.dumps(d), flush=True)
 def step(tool, state="DONE", **given):
     say({"event": "step_update", "step_update": {"state": state, "step_type": "tool", "tool_name": tool, "tool_info": {"name": tool, "parameters": given}}})
 say({"event": "init", "init": {"cwd": plan.get("cwd") or str(here), "tools": ["run_command"]}})
+if plan.get("dead"):                                             # it never reached Gemini
+    if plan["dead"] == "ended":
+        say({"event": "result", "result": {"status": "ERROR"}})
+    sys.exit(1)
 step("read_file", Path=str(here / "brief.md"))
+for tool, given in plan.get("first", []):
+    step(tool, **given)
 (here / "brief.md").read_text(encoding="utf-8")
 if "ranking.json" in prompt:
     named = re.findall(r"notes.(\d{3})\.md", prompt)             # it can't list a folder: it reads what the prompt names
@@ -427,8 +433,8 @@ class Day(World):
         os.environ["FAKE_AGY"] = str(self.fake)
         self.said = []
         try:
-            self.folder = watch.run(root=self.root, agy=AGY, now=NOW, sleep=lambda s: time.sleep(0.05), log=self.said.append,
-                                    examples=self.root / "examples", **{"ask": model(), **more})
+            self.folder = watch.run(root=self.root, agy=AGY, sleep=lambda s: time.sleep(0.05), log=self.said.append,
+                                    examples=self.root / "examples", **{"ask": model(), "now": NOW, **more})
         except watch.WatchError as e:
             return str(e)
         return watch.read_state(self.folder)
@@ -498,7 +504,7 @@ def a_call_that_outlives_the_program_is_waited_for():
 
 def call(**plan):
     """One call for two clips, of which the stand-in stops before it opens the second: (results, whether it said REJECTED, rows in the record)."""
-    with Day(saved=(), known=False, die_before=2, **plan) as d:
+    with Day(saved=(), known=False, **{"die_before": 2, **plan}) as d:
         os.environ["FAKE_AGY"] = str(d.fake)
         folder, said = d.root / "review" / "2026-12-23" / "watch", []
         (folder / "gemini" / "clips").mkdir(parents=True)
@@ -510,22 +516,77 @@ def call(**plan):
 
 @check
 def a_call_that_did_what_it_may_not_is_rejected():
-    """a command, the browser, a sub-agent (as a tool or as a step), a tool nobody knows, a file outside its folder (straight, with ..,
-    as a file: address or inside another setting), a clip written over, another folder to start in, a line that can't be read: every
-    note of that call is refused, it says why, and all its clips count as watched; without any of these the first note counts"""
+    """a command, the browser, a sub-agent (as a tool or as a step), a tool nobody knows, a file or a list outside its folder (straight,
+    with .., as a file: address or inside another setting), a clip written over, another folder to start in, a line that can't be read:
+    every note of that call is refused and it says why. The clip it opened is spent, and one that the refused tool names; the other
+    stays free, unless the trace can't show what was opened (a sub-agent, another folder, a line that can't be read): then both are"""
+    outside, clip = "C:\\AI\\gta\\marks.txt", "clips\\002.mp4"
     bad = {"command": [["run_command", {"CommandLine": "dir"}]], "browser": [["open_browser_url", {"Url": "https://example.com"}]],
-           "agent": [["invoke_subagent", {"Prompt": "help"}]], "new tool": [["view_everything", {"Path": "notes\\001.md"}]],
-           "outside": [["read_file", {"Path": "C:\\AI\\gta\\marks.txt"}]], "dots": [["read_file", {"Path": str(Path("..") / "watch.json")}]],
-           "address": [["read_file", {"Path": "file:///C:/AI/gta/marks.txt"}]], "no file": [["read_file", {}]],
-           "hidden": [["read_file", {"Path": "brief.md", "Also": {"list": ["C:\\AI\\gta\\marks.txt"]}}]],
-           "over": [["write_file", {"Path": "clips\\001.mp4"}]], "brief": [["edit_file", {"Path": "brief.md"}]]}
-    fine = [["read_file", {"Path": "notes\\001.md"}], ["update_steps", {"steps": [{"title": "see C:\\x"}]}]]
+           "new tool": [["view_everything", {"Path": "notes\\001.md"}]],
+           "outside": [["read_file", {"Path": outside}]], "dots": [["read_file", {"Path": str(Path("..") / "watch.json")}]],
+           "address": [["read_file", {"Path": "file:///C:/AI/gta/marks.txt"}]], "no file": [["read_file", {}]], "empty": [["read_file", {"Path": " "}]],
+           "hidden": [["read_file", {"Path": "brief.md", "Also": {"list": [outside]}}]], "viewed": [["view_file", {"AbsolutePath": outside}]],
+           "over": [["write_file", {"Path": "clips\\001.mp4"}]], "brief": [["edit_file", {"Path": "brief.md"}]],
+           "another place": [["edit_file", {"Path": "notes\\001.md", "TargetFile": outside}]], "list": [["list_dir", {"DirectoryPath": "C:\\AI\\gta"}]],
+           "list above": [["list_dir", {"DirectoryPath": ".."}]], "find": [["find_by_name", {"SearchDirectory": ".", "Pattern": "C:\\AI\\*.md"}]],
+           "search": [["grep_search", {"SearchPath": "notes\\..\\..", "Query": "x"}]]}
+    names_it = {"command on a clip": [["run_command", {"CommandLine": f"ffmpeg -i {clip} x.jpg"}]],
+                "browser on a clip": [["open_browser_url", {"Url": "file:///C:/x/clips/002.mp4"}]]}
+    unseen = {"agent": call(extra=[["invoke_subagent", {"Prompt": "help"}]]), "elsewhere": call(cwd="C:\\AI"), "agent step": call(step_type="subagent_update"),
+              "half read": call(garbage=True)}
+    one, two = ({"001": "rejected", "002": None}, True, 1), ({"001": "rejected", "002": "rejected"}, True, 2)
     got = {name: call(extra=extra) for name, extra in bad.items()}
-    got |= {"elsewhere": call(cwd="C:\\AI"), "agent step": call(step_type="subagent_update"), "half read": call(garbage=True)}
+    named = {name: call(extra=extra) for name, extra in names_it.items()}
+    first = call(first=bad["command"], die_before=1)                                    # rejected before it opened anything: nothing is spent
     with Day(saved=(CUT,), extra=bad["command"]) as d:                                  # and once as the whole program does it
         whole = (results(d.run()), any("REJECTED" in m for m in d.said), len(d.read("watched.json")["watched"]))
-    ok = all(v == ({"001": "rejected", "002": "rejected"}, True, 2) for v in got.values()) and whole == ({"001": "rejected"}, True, 1)
-    return ok and call(extra=fine)[0] == {"001": "note", "002": None}, (got, whole)
+    ok = all(v == one for v in got.values()) and all(v == two for v in (*named.values(), *unseen.values()))
+    return ok and first == ({"001": None, "002": None}, True, 0) and whole == ({"001": "rejected"}, True, 1), (
+        {k: v for k, v in got.items() if v != one}, named, unseen, first, whole)
+
+
+@check
+def a_harmless_step_rejects_nothing():
+    """listing, searching and reading inside its own folder, the folder itself too, a plan with a path in its words, and a note's text
+    that begins like a path ("~15s", "A: ...", an address): the call counts, and only the clip it opened is spent; a clip opened with
+    the other reading tool is opened"""
+    note = "notes\\001.md"
+    fine = {"note": [["read_file", {"Path": note}]], "steps": [["update_steps", {"steps": [{"title": "see C:\\x"}]}]],
+            "folder": [["read_file", {"Path": "."}]], "list": [["list_dir", {"DirectoryPath": "."}], ["list_dir", {"DirectoryPath": "clips"}], ["list_dir", {}]],
+            "find": [["find_by_name", {"SearchDirectory": "clips", "Pattern": "*.mp4"}]], "search": [["grep_search", {"SearchPath": ".", "Query": "~15s"}]],
+            "edit": [["edit_file", {"Path": note, "Target": "~15s", "Replacement": "A: he runs, https://x.y, ..\\z"}]],
+            "write": [["write_file", {"Path": note, "FileText": "/launch\n~15s he falls"}]]}
+    got = {name: call(extra=extra) for name, extra in fine.items()}
+    viewed = call(unopened=["001"], extra=[["view_file", {"AbsolutePath": "clips\\001.mp4"}]])
+    want = ({"001": "note", "002": None}, False, 1)
+    return all(v == want for v in (*got.values(), viewed)), ({k: v for k, v in got.items() if v != want}, viewed)
+
+
+@check
+def a_clip_goes_into_at_most_two_calls():
+    """two calls stop before they open a clip (the first one's state was written before calls were counted): it is left out and says why, it
+    isn't called watched, and neither the next run nor the next day's gives it to Gemini again; calls that never reached Gemini don't
+    count, and are one a run, not a loop"""
+    with Day(saved=(CUT,), die_before=1) as d:
+        got = [(results(d.run()), d.batches())]
+        state = watch.read_state(d.folder)
+        for b in state["batches"]:
+            b.pop("steps", None)
+        watch.write_state(d.folder, state)
+        for now in (NOW, NOW, NOW + timedelta(days=1)):
+            state = d.run(now=now)
+            got.append((results(state), d.batches()))
+        why, text, record = state["left_out"], (d.root / "review" / "2026-12-23" / "watch" / "ideas.html").read_text(encoding="utf-8"), d.read("watched.json")["watched"]
+    dead = []
+    for plan in (True, "ended"):
+        with Day(saved=(CUT,), dead=plan) as d:
+            calls = [(results(d.run()), d.batches()) for _ in range(3)]
+            d.plan()
+            dead.append((calls, results(d.run())))
+    ok = (got == [({"001": None}, 1), ({"001": "left out"}, 2), ({"001": "left out"}, 2), ({}, 2)] and record == []
+          and "it was in 2 calls, and Gemini never opened it" in text and "given to Gemini in 2 calls already" in why[0]["why"]
+          and dead == [([({"001": None}, n) for n in (1, 2, 3)], {"001": "note"})] * 2)
+    return ok, (got, why, record, dead)
 
 
 @check
@@ -541,10 +602,20 @@ def the_nine_real_traces_of_dec_22_pass():
 
 @check
 def a_note_about_a_clip_it_never_opened_is_refused():
-    """the call writes a note for the second clip without opening it: that note is refused, the others count"""
+    """the call writes a note for the second clip without opening it: that note is refused and kept beside the trace, and the others count.
+    The clip cost nothing, so it goes into one more call: opened there, its new note counts; made up again, the clip is left out, and is
+    never called watched"""
     with Day(unopened=["002"]) as d:
-        got = d.run()
-    return results(got) == {"001": "note", "002": "rejected", "003": "note"} and "without opening" in got["clips"][1]["why_not"], got["clips"]
+        got, calls, kept = d.run(), d.batches(), sorted(p.name for p in (d.folder / "agy").glob("*never-opened.md"))
+        record = [r["clip"][-3:] for r in d.read("watched.json")["watched"]]
+        said = sum("without opening the clip" in m for m in d.said)
+    with Day(unopened=["002"]) as d:
+        first = results(d.run(count=3))
+        d.plan()
+        later = results(d.run())
+    ok = (results(got) == {"001": "note", "002": "left out", "003": "note"} and "never opened it" in got["clips"][1]["why_not"] and calls == said == 2
+          and kept == ["batch1-002-never-opened.md", "batch2-002-never-opened.md"] and record == ["001", "003"])
+    return ok and first == {"001": "note", "002": None, "003": "note"} and later == {c: "note" for c in ("001", "002", "003")}, (got["clips"], calls, kept, record, first, later)
 
 
 @check
