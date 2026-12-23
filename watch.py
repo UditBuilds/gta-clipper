@@ -339,12 +339,12 @@ def cut(rows, folder, log=print):
 
 
 # --- Gemini's quota ---
-# Measured on Dec 22 (48 clips, 7 calls): a clip cost 2.6-4.4 % of the 5-hour quota and 0.6-1.1 % of the week, ranking all 48 notes
-# 10 % and 2 %. The dearest numbers are used.
+# Measured on Dec 22 (48 clips, 7 calls) and Dec 23: a clip cost 2.6-4.4 % of the 5-hour quota and 0.6-1.1 % of the week, ranking 48
+# notes 10 % and 2 %, ranking 6 notes 12 % and 3 %. The dearest numbers are used.
 
 A_DAY, BATCH = 10, 8                     # clips; the owner's limit a day, and what one call took in 10-12 minutes
 START_AT = 40                            # % of the 5-hour quota: no batch starts under it (the owner; one cost 35)
-CLIP_5H, CLIP_WEEK, RANK_5H, RANK_WEEK = 4.4, 1.1, 10.0, 2.0
+CLIP_5H, CLIP_WEEK, RANK_5H, RANK_WEEK = 4.4, 1.1, 12.0, 3.0
 
 
 def read_quota(text):
@@ -1037,8 +1037,12 @@ def write_page(folder, state, taken, quota=None):
         """A clip that is no idea: why, a link that plays it, and what Gemini called its payoff. The owner may see more in it."""
         why = why_not(folder, c, taken) or "good enough, but the better ones or the limit of a kind came first"
         name = f'<a href="gemini/clips/{c["clip"]}.mp4">Clip {c["clip"]}</a>' if (folder / "gemini" / "clips" / f"{c['clip']}.mp4").is_file() else f"Clip {c['clip']}"
-        payoff = note_of(folder, c)["payoff_text"] if c.get("result") == "note" else ""
-        return f"{name} ({tidy(c['video'])} at {make_short.clock(c['start_s'])}): {tidy(why)}." + (f"<br>Its payoff, as Gemini saw it: {tidy(payoff)}" if payoff else "")
+        line = f"{name} ({tidy(c['video'])} at {make_short.clock(c['start_s'])}): {tidy(why)}."
+        if c.get("result") == "note":
+            note = note_of(folder, c)
+            story = [f"<b>{tidy(x)}</b>" for x in status_of(c, note, taken) if x.startswith("MAYBE STORY")]
+            line += "".join(f"<br>{x}" for x in [f"Its payoff, as Gemini saw it: {tidy(note['payoff_text'])}" if note["payoff_text"] else "", *story] if x)
+        return line
     others = [other(c) for c in state["clips"] if c["clip"] not in chosen]
     steps = ("<li>Play each clip.</li><li>If you like one, tell Claude its number and this page's date.</li>" if chosen else
              "<li>There is nothing you must do today.</li><li>If you think Gemini missed something, play a clip below and tell Claude its number.</li>")

@@ -394,12 +394,12 @@ def no_batch_starts_under_40_percent_of_the_5_hours():
 
 @check
 def the_week_is_spread_over_its_days():
-    """at most 10 a day; 52 % of the week with 6 days to go gives 6 clips, and none more once 6 were watched that day; what is left on the
+    """at most 10 a day; 52 % of the week with 6 days to go gives 5 clips, and none more once 5 were watched that day; what is left on the
     last day may all be used; the 5 hours keep room for the ranking call"""
     left = lambda five, week, days, today: watch.may_watch({"five": five, "week": week, "week_reset": NOW + timedelta(days=days)}, today, NOW)[0]
-    got = [left(100, 100, 7, 0), left(100, 100, 3, 0), left(100, 100, 3, 7), left(100, 52, 5.9, 0), left(100, 45.4, 5.9, 6), left(100, 12, 0.5, 0),
+    got = [left(100, 100, 7, 0), left(100, 100, 3, 0), left(100, 100, 3, 7), left(100, 52, 5.9, 0), left(100, 46.5, 5.9, 5), left(100, 12, 0.5, 0),
            left(40, 100, 3, 0), left(100, 3, 5, 0)]
-    return got == [10, 10, 3, 6, 0, 9, 6, 0], got
+    return got == [10, 10, 3, 5, 0, 8, 6, 0], got
 
 
 @check
@@ -685,11 +685,13 @@ def the_owners_limits_hold_whatever_the_ranking_says():
 
 @check
 def no_good_idea_today_is_an_answer():
-    """every payoff is 5: no ranking call is made, and the page says so"""
-    with Day(notes={c: {"payoff": 5} for c in ("001", "002", "003")}) as d:
+    """every payoff is 5: no ranking call is made, and the page says so; the owner can still play each clip there, and one that may be
+    main story says MAYBE STORY there too"""
+    with Day(notes={"001": {"payoff": 5}, "002": {"payoff": 5, "story": "yes - a cutscene"}, "003": {"payoff": 5}}) as d:
         state = d.run()
         calls, text = len(d.lines("calls.txt")), page_of(d)
-    return state["ideas"] == [] and calls == 1 and "No good idea today" in text and "<section" not in text and "nothing you must do" in text, (state["ideas"], calls)
+    return state["ideas"] == [] and calls == 1 and "No good idea today" in text and "<section" not in text and "nothing you must do" in text and all(
+        f'href="gemini/clips/{c}.mp4"' in text for c in ("001", "002", "003")) and text.count("MAYBE STORY, ask the owner (a cutscene)") == 1, (state["ideas"], calls)
 
 
 @check
