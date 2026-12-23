@@ -486,7 +486,12 @@ step("read_file", Path=str(here / "brief.md"))
 for tool, given in plan.get("first", []):
     step(tool, **given)
 (here / "brief.md").read_text(encoding="utf-8")
-if "ranking.json" in prompt:
+watching = re.findall(r"clips.(\d{3})\.mp4: [\d.]+ s long", prompt)
+def write_ranking():
+    if not plan.get("no_ranking"):
+        (here / "ranking.json").write_text(plan.get("rank_text") or json.dumps(plan.get("ranking", [])), encoding="utf-8")
+        step("write_file", Path=str(here / "ranking.json"))
+if not watching:
     named = re.findall(r"notes.(\d{3})\.md", prompt)             # it can't list a folder: it reads what the prompt names
     for c in named:
         step("read_file", Path=str(here / "notes" / f"{c}.md"))
@@ -494,9 +499,8 @@ if "ranking.json" in prompt:
         plan["ranking"] = []
     for tool, given in plan.get("rank_extra", []):
         step(tool, **given)
-    (here / "ranking.json").write_text(json.dumps(plan.get("ranking", [])), encoding="utf-8")
-    step("write_file", Path=str(here / "ranking.json"))
-for n, clip in enumerate(re.findall(r"clips.(\d{3})\.mp4: [\d.]+ s long", prompt), 1):
+    write_ranking()
+for n, clip in enumerate(watching, 1):
     path = str(here / "clips" / f"{clip}.mp4")
     if plan.get("die_before") == n:
         os._exit(1)
@@ -519,6 +523,8 @@ for n, clip in enumerate(re.findall(r"clips.(\d{3})\.mp4: [\d.]+ s long", prompt
         f"- **First line of voice:** \"Line {clip}\"\n- **Problems:** none\nPAYOFF SECOND: {f['second']}\nKIND: {f['kind']}\n"
         f"STOP SCORE: {f['stop']}\nPAYOFF SCORE: {f['payoff']}\nMAIN STORY: {f['story']}\n", encoding="utf-8")
     step("write_file", Path=str(here / "notes" / f"{clip}.md"))
+if watching and "ranking.json" in prompt:
+    write_ranking()
 say({"event": "result", "result": {"status": "SUCCESS"}})
 ''', encoding="utf-8")
 AGY = [sys.executable, str(FAKE)]
@@ -551,8 +557,8 @@ class Day(World):
         return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
 
     def batches(self):
-        """How many calls watched clips (the others rank)."""
-        return sum("ranking.json" not in p for p in self.lines("prompts.txt"))
+        """How many calls watched clips (the others only rank)."""
+        return sum("Then watch these" in p for p in self.lines("prompts.txt"))
 
     def run(self, **more):
         """watch.run with the stand-in; its folder's state, or the WatchError's text."""
@@ -564,6 +570,16 @@ class Day(World):
         except watch.WatchError as e:
             return str(e)
         return watch.read_state(self.folder)
+
+
+@contextlib.contextmanager
+def batches_of(n):
+    """Calls of at most n clips instead of 8, so that a few clips need more than one."""
+    was, watch.BATCH = watch.BATCH, n
+    try:
+        yield
+    finally:
+        watch.BATCH = was
 
 
 def results(state):
@@ -612,8 +628,8 @@ def a_stopped_run_goes_on_and_watches_no_clip_twice():
 
 @check
 def a_call_that_outlives_the_program_is_waited_for():
-    """this program is killed while agy works: the next run waits for that same call, takes its notes, and starts no second one"""
-    with Day(slow=0.8) as d:
+    """this program is killed while agy works: the next run waits for that same call, takes its notes and its ranking, and starts no second one"""
+    with Day(slow=0.8, ranking=[idea("002")]) as d:
         os.environ["FAKE_AGY"] = str(d.fake)
         child = subprocess.Popen([sys.executable, __file__, "--child", str(d.root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         end = time.monotonic() + 60
@@ -622,10 +638,10 @@ def a_call_that_outlives_the_program_is_waited_for():
         child.kill()
         child.wait()
         working = len(d.lines("opened.txt")) < 3
-        got = results(d.run())
-        opened, calls = d.lines("opened.txt"), d.batches()
-    ok = working and got == {"001": "note", "002": "note", "003": "note"} and opened == ["001", "002", "003"] and calls == 1
-    return ok, (working, got, opened, calls, d.said)
+        state = d.run()
+        got, ideas, opened, calls = results(state), state["ideas"], d.lines("opened.txt"), len(d.lines("calls.txt"))
+    ok = working and got == {"001": "note", "002": "note", "003": "note"} and ideas == ["002"] and opened == ["001", "002", "003"] and calls == 1
+    return ok, (working, got, ideas, opened, calls, d.said)
 
 
 def call(**plan):
@@ -952,7 +968,7 @@ def a_note_that_disagrees_with_its_frames_gets_a_badge():
         return model()(name, fill, properties)
     kinds = {"001": {"kind": "test"}, "002": {"kind": "meme"}, "003": {"kind": "test"}, "004": {"kind": "meme"}}
     order = [idea("002"), idea("003"), idea("004"), idea("001")]
-    with Day(saved=(CUT, NEW, FREE, PART), notes=kinds, ranking=order) as d:
+    with batches_of(2), Day(saved=(CUT, NEW, FREE, PART), notes=kinds, ranking=order) as d:
         state = d.run(ask=ask)
         given = sorted(p.name for p in (d.folder / "ranking").rglob("notes/*.md"))
         text = page_of(d)
@@ -979,7 +995,7 @@ def what_the_channel_told_already_is_in_the_brief_and_on_the_page():
     notes = {"001": {"kind": "test"}, "002": {"kind": "meme"}, "003": {"kind": "test"}, "004": {"kind": "meme"}}
     notes["003"]["text"] = ("- What happens: A dog.\n- The payoff: At 5s it barks.\n- Problems: REPEATS The Tiger In The Mansion. Dark too.\n"
                             "PAYOFF SECOND: 5\nKIND: test\nSTOP SCORE: 6\nPAYOFF SCORE: 7\nMAIN STORY: no - none")
-    with Day(saved=(CUT, NEW, FREE, PART), notes=notes, ranking=order) as d:
+    with batches_of(2), Day(saved=(CUT, NEW, FREE, PART), notes=notes, ranking=order) as d:
         d.json("posted_topics.json", {"topics": topics})
         for n, title in enumerate(("This Bridge REALLY Opens", "This Bridge REALLY Opens", "the tiger in the mansion")):
             d.json(f"examples/d{n}.json", draft(title))
@@ -1037,15 +1053,49 @@ def no_good_idea_today_is_an_answer():
 def without_a_ranking_the_scores_decide():
     """the ranking call used a tool it may not, or the quota is too low for it: the clips go by payoff, then stop score, and the page says so"""
     scores = {"001": {"payoff": 7}, "002": {"payoff": 9, "kind": "meme"}, "003": {"payoff": 7, "stop": 9}}
-    with Day(notes=scores, ranking=[idea("001")], rank_extra=[["run_command", {"CommandLine": "dir"}]]) as d:
+    with batches_of(2), Day(notes=scores, ranking=[idea("001")], rank_extra=[["run_command", {"CommandLine": "dir"}]]) as d:
         bad, said = d.run()["ideas"], page_of(d)
-    with Day(notes=scores, ranking=[idea("001")], die_at=3) as d:                  # two notes, then little quota is left
+    with batches_of(2), Day(notes=scores, ranking=[idea("001")]) as d:             # the notes of two calls, then little quota is left
         d.run()
         d.plan(quota=[8, 90])
         state = watch.read_state(d.folder)
         state.pop("ranking")
         low = watch.rank(d.folder, state, watch.read_taken(d.root), AGY, {"five": 8, "week": 90}, lambda m: None), state["ranking"]["how"]
-    return bad == ["002", "003", "001"] and "was rejected" in said and low[0] == ["002", "001"] and "too little" in low[1], (bad, low)
+    return bad == ["002", "003", "001"] and "was rejected" in said and low[0] == ["002", "003", "001"] and "too little" in low[1], (bad, low)
+
+
+@check
+def one_call_watches_and_ranks():
+    """the call that watches also ranks, at its end and by the owner's limits: one call in all, the ideas in Gemini's order with its titles, and
+    the same command later makes no other for them. An empty list is an answer: no idea, and the page says that Gemini left the clip out.
+    With clips for two calls only the first is asked to rank as well, and a third ranks all the notes"""
+    order, out = [idea("002"), idea("001")], {}
+    for name, ranking in (("ranked", order), ("none", [])):
+        with Day(saved=(CUT, NEW), notes={"001": {"payoff": 9}}, ranking=ranking) as d:
+            state, text, prompt = d.run(), page_of(d), json.loads(d.lines("prompts.txt")[0])
+            again = d.run(count=1)
+            out[name] = (state["ideas"], state["ranking"]["how"], again["ideas"], len(d.lines("calls.txt")), (d.folder / "ranking").exists(), text.count("Title 0"),
+                         text.count("Gemini left it out of its ranking"))
+    with batches_of(2), Day(saved=(CUT, NEW, REJECTED), notes={"003": {"kind": "meme", "payoff": 9}}, ranking=order) as d:
+        d.json("shorts/_used_footage.json", {"shorts": []})
+        two, asked = d.run()["ideas"], ["ranking.json" in p for p in d.lines("prompts.txt")]
+    ok = out == {"ranked": (["002", "001"], "by Gemini", ["002", "001"], 1, False, 2, 0), "none": ([], "by Gemini", [], 1, False, 0, 2)}
+    ok = ok and all(x in prompt for x in ("at most 5, at most 1 of the kind car, at most 2 of", "under 6", "already obvious", "Write only these notes and ranking.json, then stop"))
+    return ok and two == ["002", "001"] and asked == [True, False, True], (out, two, asked, prompt)
+
+
+@check
+def a_ranking_that_is_missing_costs_no_second_call():
+    """the call that watched left no ranking.json, one that isn't a list, one cut short, or a list that names none of its clips: the scores decide,
+    the page says so, and neither this run nor the next asks Gemini to rank them"""
+    out = {}
+    for name, plan in (("missing", {"no_ranking": True}), ("no list", {"rank_text": '{"clip": "002"}'}), ("cut short", {"rank_text": '[{"clip": "002"'}),
+                       ("other names", {"ranking": [idea("2"), "002"]})):
+        with Day(saved=(CUT, NEW), notes={"002": {"payoff": 9}}, **plan) as d:
+            state = d.run()
+            again = d.run(count=1) if name == "missing" else state
+            out[name] = (state["ideas"], state["ranking"]["how"], again["ideas"], len(d.lines("calls.txt")), "left no ranking" in page_of(d))
+    return out == dict.fromkeys(out, (["002", "001"], "by their scores: the call that watched them left no ranking", ["002", "001"], 1, True)), out
 
 
 @check
@@ -1070,17 +1120,20 @@ def the_page_opens_offline_and_says_what_it_must():
 @check
 def an_idea_that_was_posted_since_leaves_the_page():
     """the page is made again (--page, or by the next run) after the owner posted one of its clips: that one is gone from the ideas, the
-    page says it is posted, and no new ranking call is made for it"""
-    with Day(ranking=[idea("001"), idea("002")], notes={"002": {"kind": "meme"}}) as d:
-        before = d.run()["ideas"]
-        name = d.read_clip("001")["video"]
-        d.json("shorts/_used_footage.json", {"shorts": [{"name": "new one", "status": "posted", "spans": [[name, 40.0, 49.0]]}]})
-        watch.remake_page(d.root, lambda m: None, d.root / "examples", d.root / "posted_topics.json")
-        text, calls = page_of(d), len(d.lines("calls.txt"))
-        d.plan(quota=[30, 90])
-        after, again = d.run()["ideas"], len(d.lines("calls.txt"))
-    gone = 'src="gemini/clips/001.mp4"' not in text and 'src="gemini/clips/002.mp4"' in text and "its seconds are posted now" in text
-    return before == ["001", "002"] and gone and after == ["002"] and calls == again == 2, (before, after, calls, again)
+    page says it is posted, and no new ranking call is made for it, whether the call that watched ranked them or a call of its own"""
+    out = []
+    for size in (8, 2):
+        with batches_of(size), Day(ranking=[idea("001"), idea("002")], notes={"002": {"kind": "meme"}}) as d:
+            before = d.run()["ideas"]
+            name = d.read_clip("001")["video"]
+            d.json("shorts/_used_footage.json", {"shorts": [{"name": "new one", "status": "posted", "spans": [[name, 40.0, 49.0]]}]})
+            watch.remake_page(d.root, lambda m: None, d.root / "examples", d.root / "posted_topics.json")
+            text, calls = page_of(d), len(d.lines("calls.txt"))
+            d.plan(quota=[30, 90])
+            after, again = d.run()["ideas"], len(d.lines("calls.txt"))
+        gone = 'src="gemini/clips/001.mp4"' not in text and 'src="gemini/clips/002.mp4"' in text and "its seconds are posted now" in text
+        out.append((before, gone, after, calls, again))
+    return out == [(["001", "002"], True, ["002"], 1, 1), (["001", "002"], True, ["002"], 3, 3)], out
 
 
 @check

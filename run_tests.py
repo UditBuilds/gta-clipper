@@ -89,7 +89,7 @@ SUITES = [
     suite("checkpacktest", ".venv-tts", 8),                   # checkpack.py: what a fresh checker of a Short gets (Dec 22)
     suite("stopstest", ".venv-tts", 16),                      # stops.py: blur, black bars, "wasted", a dark start (Dec 22)
     suite("tagtest", ".venv-tts", 10),                        # bank.py tags, dark not black, screenshots, scout by series (Dec 17 c)
-    suite("watchtest", ".venv", 44),                         # watch.py: what Gemini may watch, its trace, its notes, the page (Dec 23)
+    suite("watchtest", ".venv", 46),                         # watch.py: what Gemini may watch, its trace, its notes, the page (Dec 23)
     suite("explainertest", ".venv-tts", 115),                 # + 1 of Dec 21 (the channel renamed: the old handle refused)
     suite("selftest", ".venv", 3, ("full",)),                # clip.py on a 3-minute video
 ]
@@ -147,4 +147,4 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 8                  # + of Dec 22 b (the check pack: checkpacktest)
     MINIMUM[_tier] += 31                 # + of Dec 23 (watch.py: watchtest)
     MINIMUM[_tier] += 8                  # + of Dec 23 b (Gemini's review of PR 88: watchtest)
-    MINIMUM[_tier] += 4                  # + of Dec 23 c (watch.py finished: watchtest)
+    MINIMUM[_tier] += 6                  # + of Dec 23 c (watch.py finished: watchtest)

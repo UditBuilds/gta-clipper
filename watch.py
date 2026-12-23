@@ -7,8 +7,8 @@ docs/watch.md says how to use it, docs/watch-brief.md is what Gemini is told (th
 C:\\AI\\gta\\review\\<day>\\watch\\, and one record says which seconds were watched (RECORD), so no second is paid for twice:
 
   gemini\\     all that Gemini gets to see: the brief, the cut clips and its own notes
-  ranking\\    the same for the call that ranks: only the notes that can be used, flagged by the check of the picture or not
-  agy\\        what agy did (its trace) and the quota after each call
+  ranking\\    the same for a call that only ranks (when the notes came from more than one call): the notes that can be used
+  agy\\        what agy did (its trace), and the ranking that a watching call wrote at its end
   watch.json  where the run is: after a stop, the same command goes on from there
   ideas.html  the answer
 
@@ -487,7 +487,17 @@ KIND: <one of: test, mystery, npc, story, meme, car>
 STOP SCORE: <1-10>
 PAYOFF SCORE: <1-10>
 MAIN STORY: <yes, no or unsure> - <what you saw: an instruction line such as "Return to the truck", a mission partner, a cutscene>
-Work alone: no sub-agents, no commands, no browser, nothing outside this folder. Write only these notes. After the last note, stop."""
+{then}"""
+NOTES_ONLY = """Work alone: no sub-agents, no commands, no browser, nothing outside this folder. Write only these notes. After the last note, stop."""
+BEST_FIRST = """best first: at most {top}, at most {cars} of the kind car, at most {kind} of
+any one kind. Fewer is fine, and so is none. Judge by the brief, not by the scores alone.
+Write ranking.json in this folder, a JSON list and nothing else:
+[{{"clip": "001", "title": "<the idea in at most 8 plain words>", "why": "<one short sentence: why a stranger would stay>",
+   "first_line": "<the first line of voice, or the caption>", "risk": "<the biggest risk, one short sentence>"}}]
+"""
+NOTES_AND_RANKING = """After the last note, choose from these clips the ones that would make the best Shorts for this channel, """ + BEST_FIRST + """Leave out a clip
+with a payoff score under {least}, and one that is already obvious.
+Work alone: no sub-agents, no commands, no browser, nothing outside this folder. Write only these notes and ranking.json, then stop."""
 
 
 def agy_command():
@@ -721,8 +731,14 @@ def harvest(folder, state, batch, root, today, log=print):
     of them it is left out. Only when the trace can't show what was opened are all of that call's clips spent."""
     folder = Path(folder)
     home = folder / "gemini"
-    verdict = judge_trace(folder / "agy" / f"{batch['name']}.jsonl", home, {f"notes/{c}.md" for c in batch["clips"]})
+    may_write = {f"notes/{c}.md" for c in batch["clips"]} | ({"ranking.json"} if batch.get("ranks") else set())
+    verdict = judge_trace(folder / "agy" / f"{batch['name']}.jsonl", home, may_write)
     batch["steps"] = verdict["steps"]
+    if (home / "ranking.json").is_file():                # kept beside the trace: the next call finds none, and none is taken for its own
+        kept = folder / "agy" / f"{batch['name']}-ranking.json"
+        (home / "ranking.json").replace(kept)
+        if batch.get("ranks") and "ranking.json" in verdict["written"] and not verdict["problems"]:
+            batch["ranking"] = read_ranking(kept, batch["clips"])
     opened, rows = started_of(verdict), []
     for c in state["clips"]:
         if c["clip"] not in batch["clips"] or c.get("result"):
@@ -783,12 +799,15 @@ def write_brief(path, topics=None):
 
 
 def watch_batch(folder, state, clips, root, agy, today, log=print, sleep=time.sleep, topics=None):
-    """One call for these clips. The state says it is open before it starts, so a stop at any moment is seen by the next run."""
+    """One call for these clips. The state says it is open before it starts, so a stop at any moment is seen by the next run. While no clip has a
+    note yet it is asked to rank its clips too ("ranks"): when no other call has to follow, that is the ranking, for next to nothing (a call
+    that only ranks cost 12 % of the 5 hours, as much as three clips)."""
     folder = Path(folder)
     home = folder / "gemini"
     (home / "notes").mkdir(parents=True, exist_ok=True)
     write_brief(home / "brief.md", topics)
-    batch = {"name": f"batch{len(state['batches']) + 1}", "clips": [c["clip"] for c in clips], "open": True, "pid": None}
+    batch = {"name": f"batch{len(state['batches']) + 1}", "clips": [c["clip"] for c in clips], "open": True, "pid": None,
+             "ranks": not any(c.get("result") == "note" for c in state["clips"])}
     state["batches"].append(batch)
     write_state(folder, state)
     lines = "\n".join(f"clips\\{c['clip']}.mp4: {math.floor(c['length_s'] * 10) / 10:.1f} s long" for c in clips)
@@ -804,7 +823,8 @@ def watch_batch(folder, state, clips, root, agy, today, log=print, sleep=time.sl
             if c["clip"] not in saved and (home / "notes" / f"{c['clip']}.md").is_file():
                 saved.add(c["clip"])
                 log(f"  note {c['clip']} saved ({len(saved)} of {len(clips)})")
-    run_agy(agy, BATCH_PROMPT.format(n=len(clips), clips=lines), home, folder / "agy" / f"{batch['name']}.jsonl", WAIT_S + WAIT_CLIP_S * len(clips),
+    then = NOTES_AND_RANKING.format(top=TOP, cars=CARS, kind=A_KIND, least=PAYOFF_FROM) if batch["ranks"] else NOTES_ONLY
+    run_agy(agy, BATCH_PROMPT.format(n=len(clips), clips=lines, then=then), home, folder / "agy" / f"{batch['name']}.jsonl", WAIT_S + WAIT_CLIP_S * len(clips),
             on_start, look, sleep)
     return harvest(folder, state, batch, root, today, log)
 
@@ -1005,12 +1025,7 @@ TOO_LITTLE = "too little Gemini quota"
 UNSAID = "its note doesn't say"
 RANK_PROMPT = """Read brief.md in this folder first, then these {n} notes, and no other file: {notes}.
 Each note is about one clip that somebody watched; its number is its file name.
-Choose the clips that would make the best Shorts for this channel, best first: at most {top}, at most {cars} of the kind car, at most {kind} of
-any one kind. Fewer is fine, and so is none. Judge by the brief, not by the scores alone.
-Write ranking.json in this folder, a JSON list and nothing else:
-[{{"clip": "001", "title": "<the idea in at most 8 plain words>", "why": "<one short sentence: why a stranger would stay>",
-   "first_line": "<the first line of voice, or the caption>", "risk": "<the biggest risk, one short sentence>"}}]
-Work alone: no sub-agents, no commands, no browser, nothing outside this folder. Write only ranking.json, then stop."""
+Choose the clips that would make the best Shorts for this channel, """ + BEST_FIRST + """Work alone: no sub-agents, no commands, no browser, nothing outside this folder. Write only ranking.json, then stop."""
 
 
 def note_of(folder, c):
@@ -1057,23 +1072,31 @@ def pick(order, kinds):
     return out
 
 
-def read_ranking(path):
-    """{clip: its row}, best first, of a ranking.json; {} when it can't be read."""
+def read_ranking(path, clips):
+    """{clip: its row}, best first, of a ranking.json about these clips; {} when it chose none of them, and None when it says nothing: it isn't
+    there, isn't a list, or names none of them."""
     got = index.read_json(path) if Path(path).is_file() else None
-    rows = [r for r in got if isinstance(r, dict) and isinstance(r.get("clip"), str)] if isinstance(got, list) else []
-    return {r["clip"]: {k: str(r.get(k) or "") for k in ("title", "why", "first_line", "risk")} for r in rows}
+    if not isinstance(got, list):
+        return None
+    rows = {r["clip"]: {k: str(r.get(k) or "") for k in ("title", "why", "first_line", "risk")} for r in got if isinstance(r, dict) and r.get("clip") in list(clips)}
+    return rows if rows or not got else None
 
 
 def rank(folder, state, taken, agy, quota, log=print, sleep=time.sleep):
-    """Sets state["ideas"], best first, from the notes that can be used. Gemini puts them in order, from the notes alone; with fewer than two,
-    without quota, or when that call fails or did something it may not, their own scores do."""
+    """Sets state["ideas"], best first, from the notes that can be used. Gemini puts them in order: at the end of the call that watched them, when
+    all are of one call, and otherwise in a call of its own, from the notes alone. Their own scores do when that one call left no ranking (it
+    is never asked again), with fewer than two notes, without quota, or when the call that ranks fails or did something it may not."""
     folder = Path(folder)
     notes = {c["clip"]: note_of(folder, c) for c in state["clips"] if why_not(folder, c, taken) is None}
     by_score, kinds = sorted(notes, key=lambda c: (-notes[c]["payoff"], -notes[c]["stop"], c)), {c: n["kind"] for c, n in notes.items()}
     last = state.get("ranking") or {}
-    of = sorted(notes)
+    of, one = sorted(notes), next((b for b in reversed(state["batches"]) if b.get("ranks") and set(notes) <= set(b["clips"])), None)
     if last and set(notes) <= set(last["of"]) and TOO_LITTLE not in last["how"]:       # a clip less needs no new call
         of, ranked, how = last["of"], last["rows"], last["how"]
+    elif one:
+        ranked, how = one.get("ranking"), "by Gemini"
+        if ranked is None:
+            ranked, how = {}, "by their scores: the call that watched them left no ranking"
     elif len(notes) < 2 or quota["five"] < RANK_5H or quota["week"] < RANK_WEEK:
         ranked, how = {}, "by their scores" + ("" if len(notes) < 2 else f": {TOO_LITTLE} was left to rank them")
     else:
@@ -1087,8 +1110,8 @@ def rank(folder, state, taken, agy, quota, log=print, sleep=time.sleep):
         log(f"Gemini ranks {len(notes)} note(s), about 4 minutes")
         trace = folder / "agy" / f"ranking{home.name}.jsonl"
         run_agy(agy, RANK_PROMPT.format(n=len(notes), notes=", ".join(f"notes\\{c}.md" for c in sorted(notes)), top=TOP, cars=CARS, kind=A_KIND), home, trace, WAIT_S, sleep=sleep)
-        verdict, ranked, how = judge_trace(trace, home, {"ranking.json"}), read_ranking(home / "ranking.json"), "by Gemini"
-        if verdict["problems"] or not ranked and not isinstance(index.read_json(home / "ranking.json"), list):
+        verdict, ranked, how = judge_trace(trace, home, {"ranking.json"}), read_ranking(home / "ranking.json", notes), "by Gemini"
+        if verdict["problems"] or ranked is None:
             ranked, how = {}, "by their scores: the ranking call " + (f"was rejected ({verdict['problems'][0]})" if verdict["problems"] else "failed")
             log(f"  {how}")
     state["ranking"] = {"of": of, "rows": ranked, "how": how}
@@ -1192,7 +1215,9 @@ def write_page(folder, state, taken, quota=None):
 
     def other(c):
         """A clip that is no idea: why, a link that plays it, and what Gemini called its payoff. The owner may see more in it."""
-        why = why_not(folder, c, taken) or "good enough, but the better ones or the limit of a kind came first"
+        ranked = (state.get("ranking") or {}).get("how") == "by Gemini"
+        left = "Gemini left it out of its ranking" if ranked and c["clip"] not in said else "the better ones or the limit of a kind came first"
+        why = why_not(folder, c, taken) or f"good enough by its scores, but {left}"
         name = f'<a href="gemini/clips/{c["clip"]}.mp4">Clip {c["clip"]}</a>' if (folder / "gemini" / "clips" / f"{c['clip']}.mp4").is_file() else f"Clip {c['clip']}"
         line = f"{name} ({tidy(c['video'])} at {make_short.clock(c['start_s'])}): {tidy(why)}."
         if c.get("result") == "note":
