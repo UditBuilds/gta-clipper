@@ -51,6 +51,7 @@ MAX_S, MIN_S = 75.0, 10.0                # a clip's length; the owner's limit, a
 EDGE_S = 0.5                             # this much room beside a second that may not be shown
 BANK_ROOM_S = 10.0                       # seconds before and after a bank moment: how it began, how it ended
 DRAFT_S = 2.0                            # a draft that shows this much of a clip has told its story already
+DRIVES, POLICE = re.compile(r"\b(?:driv(?:e|es|ing|en)|drove)\b", re.IGNORECASE), re.compile(r"\b(?:police|cops?)\b", re.IGNORECASE)
 TOO_BROAD = 0.01                         # a posted topic that fits more than this share of the bank's new moments says nothing about one
 PER_CATEGORY, PER_RECORDING = 2, 2       # bank moments a run: nearly all of the best are crashes, and one car idea can be ranked
 NO_SHORT = re.compile(r"\b(demo|sample|test only)\b", re.IGNORECASE)          # scripts in examples that only try something out
@@ -238,10 +239,13 @@ def too_broad(moments):
 
 def goes_last(m, broad=()):
     """Whether a moment waits until the others were watched: it repeats a posted topic (the bank's own mark; those of broad don't count), or
-    it is a plain crash or drive, with nothing else in it that the bank has a name for (a chase, a stunt, a fall, stars ...)."""
+    it is a plain crash or drive, with nothing else in it that the bank has a name for (a chase, a stunt, a fall, stars ...). Plain driving
+    too, whatever the bank calls it: the text says that somebody drives, with no police in it, and the bank found no more than a mechanic or a crash."""
     kinds, plain = set(m.get("kinds") or []), ("crash", "driving")
     names = m["category"] in plain or m["category"] == "action" and (m["label"].get("kind") in plain or "crash" in kinds)
-    return bool(set(m.get("repeats") or []) - set(broad)) or names and not kinds - {"crash"}
+    text = str(m["label"].get("text"))
+    drives = DRIVES.search(text) and not POLICE.search(text) and not kinds - {"mechanic", "crash"}
+    return bool(set(m.get("repeats") or []) - set(broad) or names and not kinds - {"crash"} or drives)
 
 
 def bank_moments(root, taken):

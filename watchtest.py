@@ -264,6 +264,24 @@ def a_topic_that_fits_nearly_everything_holds_nothing_back():
 
 
 @check
+def a_moment_whose_text_only_says_driving_goes_last():
+    """the bank mined it as a mechanic, or named it nothing, and its text says that somebody drives: it goes last, after a bank moment with a
+    tenth of its points. Not when there is more in it than a mechanic and a crash, when police or a cop is in the text (a helicopter is no
+    cop), or when nobody drives (a driveway, a parked car)"""
+    of = lambda text, category="mechanic", kinds=("mechanic",): watch.goes_last({"category": category, "kinds": list(kinds), "label": {"kind": "unsure", "text": text}})
+    drive = [of("Car drives through urban streets at dusk."), of("Nighttime DRIVING with neon lights."), of("Player drives golden car on highway.", "chase", ["crash"]),
+             of("Van drives on tarmac with helicopter overhead.", "chase", ["mechanic", "crash"]), of("Player drives yacht through tropical waters.", "boat", []),
+             of("He drove off the road.", "action", [])]
+    more = [of("Player drives car near police in urban setting."), of("Player driving, chased by cops."), of("Player drives while a man yells.", "reaction", ["mechanic", "reaction"]),
+            of("Two cars parked in a driveway."), of("Characters discuss towing a car."), of("Player checks the driver's seat.")]
+    label = lambda text: {"label": {"text": text, "sure": True, "kind": "unsure"}, "kinds": ["mechanic"]}
+    moments = [moment(1, REC, 2, 6, 4, "mechanic", 90.0, **label("Car drives through urban streets.")), moment(2, REC, 40, 46, 43, "mechanic", 9.0, **label("Player drives near police."))]
+    with World(saved=(), watched=[], moments=moments) as w:
+        order = [r["why"].split(":")[0] for r in w.choose()[0]]
+    return all(drive) and not any(more) and order == ["bank m2", "bank m1"], (drive, more, order)
+
+
+@check
 def a_long_save_is_cut_around_its_best_free_moment():
     """a save of 100 s whose picture freezes at 1:30, with moments at 0:22, 0:52 and, the best by far, one that begins before the freeze and has
     its peak in it (12 s of it still move, so only its peak tells): the run takes one
