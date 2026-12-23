@@ -168,6 +168,33 @@ def a_lock_on_a_recording_counts_on_the_clip_saved_from_it():
 
 
 @check
+def the_same_gameplay_is_chosen_once_in_a_run():
+    """a saved clip is chosen first; the same gameplay is then taken under every other name of it: the bank's moment in the recording it
+    was cut from (placed by the names' times, or only by the owner's line), a second save of that minute, a second cut the owner placed;
+    a moment elsewhere in that recording may still be chosen"""
+    clip, out = "20261209095950", {}                     # by its name it is the recording's 0:20-0:50
+    with World(saved=(), watched=[], moments=[moment(1, REC, 30, 40, 35)]) as w:
+        shutil.copy(video(30), w.root / "marked" / f"{P}{clip}.mp4")
+        out["by the names"] = w.choose()[0]
+    for name, saved, moments in (("by the owner's line", (CUT,), [moment(1, REC, 15, 25, 20)]), ("two cuts he placed", (CUT, REJECTED), []),
+                                 ("elsewhere", (CUT,), [moment(1, REC, 47, 57, 52)])):
+        with World(saved=saved, watched=[], moments=moments) as w:
+            w.json("shorts/_used_footage.json", {"shorts": []})
+            w.json("marked/_sources.json", {f"{P}{CUT}.mp4": {"recording": P + REC, "from_s": 5}, f"{P}{REJECTED}.mp4": {"recording": P + REC, "from_s": 8}})
+            out[name] = w.choose()[0]
+    with World(saved=(), watched=[], moments=[]) as w:
+        for s in ("20261208100000", "20261208095955"):
+            shutil.copy(video(30), w.root / "marked" / f"{P}{s}.mp4")
+        data = w.read("bank/content_bank.json")
+        data["recordings"] += [{"stem": P + s, "duration_s": 30.0} for s in ("20261208100000", "20261208095955")]
+        w.json("bank/content_bank.json", data)
+        out["two saves of a minute"] = w.choose()[0]
+    got = {k: [(r["video"][len(P):], r["start_s"], r["end_s"]) for r in v] for k, v in out.items()}
+    return {k: len(v) for k, v in got.items()} == {"by the names": 1, "by the owner's line": 1, "two cuts he placed": 1, "elsewhere": 2,
+                                                   "two saves of a minute": 1}, got
+
+
+@check
 def saved_clips_come_first_then_the_banks_best_new_moments():
     """saved clips newest first, one that was watched in part after the others, then the bank's new moments by its own order; a
     moment that is posted in part (its peak wasn't shown), and one whose peak was watched, are left out"""

@@ -135,6 +135,16 @@ def on_file(rows, stem, place=None):
     return out
 
 
+def under_every_name(c, a, b, files):
+    """Seconds a-b of a candidate as [(stem, from_s, to_s)] under every name of that gameplay: the file, the recording it was cut from
+    (also where only the owner's own line says so), and every other file of those minutes by the names' times."""
+    own, place = [(c["video"], a, b)], c.get("place")
+    if place and place.get("recording") and place["recording"] != c["video"]:
+        pad = float(place.get("pad_s") or 0.0)
+        own.append((place["recording"], max(0.0, a + place["from_s"] - pad), b + place["from_s"] + pad))
+    return repeats.everywhere(own, files)
+
+
 def reasons(held, a, b):
     """Why seconds a-b are taken, in words, each once."""
     return ", ".join(dict.fromkeys(why for x, y, why in held if x < b and a < y))
@@ -293,7 +303,7 @@ def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
         hint = story_hint(index.read_index(lib / place["recording"] / "index.json"), a + place["from_s"], b + place["from_s"])
         chosen.append({"video": c["video"], "source": str(c["source"]), "start_s": a, "end_s": b, "from": c["from"], "why": c["why"], "story": hint,
                        "place": c["place"]})
-        taken["spans"].append((c["video"], a, b, "chosen already"))
+        taken["spans"] += [(*s, "chosen already") for s in under_every_name(c, a, b, taken["files"])]
         log(f"  {len(chosen):>2}. {chosen_line(chosen[-1])}")
     return chosen, out
 
