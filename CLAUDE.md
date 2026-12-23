@@ -28,6 +28,11 @@ how to test, and what not to touch.
    **Ideas (the scout, Dec 16):** `.\.venv-tts\Scripts\python.exe day_scan.py scout --day YYYY-MM-DD` makes a folder a
    file of that day (sheets of frames, words, labels, locks) and index.md; Gemini reads it with the brief in docs/scout.md
    and writes candidates.md. Don't pull frames or transcripts by hand for scouting.
+   **Watch (Dec 23, docs/watch.md):** `.\.venv\Scripts\python.exe watch.py` (`--dry-run` changes nothing) lets Gemini watch the newest
+   saved clips and the bank's best new moments, checks its notes against the picture and writes `C:\AI\gta\review\<day>\watch\ideas.html`.
+   It spends the owner's Gemini quota: run it only on the owner's word, never in a test. `C:\AI\gta\watched.json` is its record of
+   what was watched (`heavy.records`, `index.write_json`). A changed `prompts/watch_*.txt` or rule must be measured again
+   (`watch_proof.py`); never tune them on Dec 22's notes.
 2. **Meme Shorts:** `.\.venv-tts\Scripts\python.exe meme_short.py marked` makes a Short of each new saved clip in
    `marked` and each new line in `C:\AI\gta\marks.txt`, and lists them all in `shorts\marked-<date>\picks.md`
    (docs/meme-shorts.md).

@@ -13,6 +13,8 @@ import hashlib
 import json
 import random
 import sys
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import fastff
@@ -67,12 +69,29 @@ def cases(day, pairs):
     return ([("good", c, c, day[c][0]) for c in day] + [("wrong", n, c, day[n][0]) for n, c in pairs] + [("008", "008-wrong-note", "008", wrong)])
 
 
+@contextmanager
+def turn(log=print):
+    """heavy.py's lock for a few notes; another job that has it is waited for, not refused."""
+    while True:
+        try:
+            token = heavy.acquire("watch_proof.py: the frame check")
+            break
+        except heavy.Busy as e:
+            log(f"  waiting: {str(e).splitlines()[0]}")
+            time.sleep(20)
+    try:
+        yield
+    finally:
+        heavy.release(token)
+        time.sleep(2)
+
+
 def run(ask=watch.ask_local, log=print):
     day, pairs, rows = load(), index.read_json(PAIRS)["pairs"], []
     todo, ask = cases(day, pairs), cached(ask, OUT / "answers")
     (OUT / "frames").mkdir(parents=True, exist_ok=True)
     for start in range(0, len(todo), AT_ONCE):
-        with heavy.job("watch_proof.py: the frame check", log=None):
+        with turn(log):
             for kind, note, clip, text in todo[start:start + AT_ONCE]:
                 _, mp4, length = day[clip]
                 got = watch.check_note(text, mp4, length, OUT / "frames" / f"{kind}-{note}-{clip}.jpg", ask)

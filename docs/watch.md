@@ -1,0 +1,32 @@
+# watch.py: from footage to a short list of Short ideas (Dec 23)
+
+In Windows PowerShell, in the repo, with Ollama running:
+
+    .\.venv\Scripts\python.exe watch.py --dry-run     what it would watch, and what it leaves out and why; changes nothing
+    .\.venv\Scripts\python.exe watch.py               the whole run; then open C:\AI\gta\review\<day>\watch\ideas.html
+    .\.venv\Scripts\python.exe watch.py --clips 4     the same with at most 4 clips
+    .\.venv\Scripts\python.exe watch.py --page        only makes the last page again (what you posted since leaves it)
+
+If it stops (quota, a closed window, a restart), run the same command again: it goes on, and no clip is watched twice.
+
+**What it does**
+1. **Chooses and cuts.** Your saved clips in `marked` first, newest first, then the bank's best "new" moments (at most 2 of a category). At most
+   75 s each, counted back from where the picture freezes. Never a posted, rejected, never-shown or watched second, under any file name of
+   that gameplay, nor a clip a draft already shows for 2 s or more. A clip whose origin or never-shown seconds aren't known is left out.
+2. **Gemini watches** (`agy`, 8 clips a call). It gets the brief, the clips and nothing else. No call starts under 40 % of the 5-hour quota; the
+   week is spread over the days to its reset; 10 clips a day at most. A call whose trace shows another tool, or a file outside its folder, is
+   rejected whole.
+3. **The picture is checked against the note.** A local model that hasn't seen the note says what 3 frames around the payoff show. If the
+   two don't fit, the clip is no idea.
+4. **Ranks** what is left: at most 5 ideas, 1 car, 2 of a kind, no payoff under 6. "No good idea today" is a valid answer.
+
+**Yours to change:** `docs/watch-brief.md`, what Gemini is told. The next run uses it.
+
+**MAYBE STORY** means that Gemini or the index saw something of a mission. No tool can tell main story from a side quest: you decide.
+
+**How good is the frame check?** **Not reliable yet.** It caught 18 of 20 notes paired with a wrong clip (the aim: 16 or more), and the one note that
+really was wrong. But it also flagged 8 of 48 good notes (the aim: 6 or fewer), so about one good idea in six is lost to it. The page says so.
+Measured by `watch_proof.py` on Dec 22's notes. When a prompt (`prompts/watch_*.txt`) or the rule changes, the page says "not reliable yet"
+until it is measured again.
+
+**What it keeps:** `C:\AI\gta\watched.json` (every second Gemini has watched) and the day's folder. It never changes a recording or a record of yours.
