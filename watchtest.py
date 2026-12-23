@@ -93,7 +93,7 @@ class World:
         return json.loads((self.root / name).read_text(encoding="utf-8"))
 
     def choose(self, count=10, **more):
-        taken = watch.read_taken(self.root, examples=self.root / "examples")
+        taken = watch.read_taken(self.root, examples=self.root / "examples", posted=self.root / "posted_topics.json")
         return watch.choose(count, self.root, taken=taken, log=lambda m: None, **more)
 
     def __enter__(self):
@@ -459,7 +459,7 @@ class Day(World):
         self.said = []
         try:
             self.folder = watch.run(root=self.root, agy=AGY, sleep=lambda s: time.sleep(0.05), log=self.said.append,
-                                    examples=self.root / "examples", **{"ask": model(), "now": NOW, **more})
+                                    examples=self.root / "examples", posted=self.root / "posted_topics.json", **{"ask": model(), "now": NOW, **more})
         except watch.WatchError as e:
             return str(e)
         return watch.read_state(self.folder)
@@ -663,8 +663,8 @@ def a_file_that_can_not_be_cut_does_not_stop_the_others():
 
 @check
 def the_prompt_has_each_clips_length_and_the_laptop_stays_free():
-    """the prompt names every clip with its length, never longer than the file; the brief is the owner's; the model and mode are Dec 22's;
-    heavy.py's lock is not held while agy works"""
+    """the prompt names every clip with its length, never longer than the file; the brief is the owner's, byte for byte, and nothing after it
+    when nothing is posted or drafted; the model and mode are Dec 22's; heavy.py's lock is not held while agy works"""
     with Day() as d:
         got = d.run()
         prompt, call, held = json.loads(d.lines("prompts.txt")[0]), d.lines("calls.txt")[0], d.lines("heavy.txt")
@@ -839,6 +839,36 @@ def a_note_that_disagrees_with_its_frames_gets_a_badge():
 
 
 @check
+def what_the_channel_told_already_is_in_the_brief_and_on_the_page():
+    """after the owner's own brief, Gemini gets the names of the posted topics and the titles of the drafts (once each), when it watches and
+    when it ranks, and is told to write a note for every clip all the same; an idea says on the page which of them it repeats, and by
+    which words: by a topic's rule, by a title, or because Gemini's note says so; one that repeats nothing says nothing"""
+    topics = [{"name": "cops forget you", "posted": "2026-11-19", "rules": [{"words": ["cops forget"]}]},
+              {"name": "The Tiger In The Mansion", "posted": None, "rules": [{"category": ["crash"]}]}]
+    draft = lambda title: {"title": title, "lines": [{"say": "x"}]}
+    order = [idea("001", title="Cops forget your face"), idea("002", title="A bridge that opens"), idea("003", title="A dog on a roof"),
+             idea("004", title="A man juggles")]
+    notes = {"001": {"kind": "test"}, "002": {"kind": "meme"}, "003": {"kind": "test"}, "004": {"kind": "meme"}}
+    notes["003"]["text"] = ("- What happens: A dog.\n- The payoff: At 5s it barks.\n- Problems: REPEATS The Tiger In The Mansion. Dark too.\n"
+                            "PAYOFF SECOND: 5\nKIND: test\nSTOP SCORE: 6\nPAYOFF SCORE: 7\nMAIN STORY: no - none")
+    with Day(saved=(CUT, NEW, FREE, PART), notes=notes, ranking=order) as d:
+        d.json("posted_topics.json", {"topics": topics})
+        for n, title in enumerate(("This Bridge REALLY Opens", "This Bridge REALLY Opens", "the tiger in the mansion")):
+            d.json(f"examples/d{n}.json", draft(title))
+        d.run()
+        briefs = [p.read_bytes() for p in (d.folder / "gemini" / "brief.md", d.folder / "ranking" / "1" / "brief.md")]
+        text = page_of(d)
+    own = watch.BRIEF.read_bytes()
+    added = [b[len(own):].decode("utf-8") for b in briefs]
+    parts = {c: next(p for p in text.split("<section")[1:] if f"Clip {c}" in p) for c in ("001", "002", "003", "004")}
+    said = {c: re.findall(r"<dt>May repeat</dt><dd>(.*?)</dd>", p) for c, p in parts.items()}
+    ok = (all(b.startswith(own) for b in briefs) and added[0] == added[1] and "cops forget you" in added[0] and added[0].count("This Bridge REALLY Opens") == 1
+          and added[0].lower().count("the tiger in the mansion") == 1 and "for every clip" in added[0])
+    return ok and "cops forget you" in said["001"][0] and "2026-11-19" in said["001"][0] and "This Bridge REALLY Opens" in said["002"][0] and "draft" in said["002"][0] and (
+        "Gemini says" in said["003"][0] and "The Tiger In The Mansion" in said["003"][0]) and said["004"] == [], (added, said)
+
+
+@check
 def the_owners_limits_hold_whatever_the_ranking_says():
     """at most 5 ideas, 1 car, 2 of a kind, and no clip twice or that isn't in the list; a payoff score of 5 is never an idea"""
     kinds = {"a": "car", "b": "car", "c": "npc", "d": "npc", "e": "npc", "f": "test", "g": "meme", "h": "story"}
@@ -901,7 +931,7 @@ def an_idea_that_was_posted_since_leaves_the_page():
         before = d.run()["ideas"]
         name = d.read_clip("001")["video"]
         d.json("shorts/_used_footage.json", {"shorts": [{"name": "new one", "status": "posted", "spans": [[name, 40.0, 49.0]]}]})
-        watch.remake_page(d.root, lambda m: None, d.root / "examples")
+        watch.remake_page(d.root, lambda m: None, d.root / "examples", d.root / "posted_topics.json")
         text, calls = page_of(d), len(d.lines("calls.txt"))
         d.plan(quota=[30, 90])
         after, again = d.run()["ideas"], len(d.lines("calls.txt"))
@@ -926,7 +956,8 @@ def a_whole_run_changes_nothing_of_the_owners():
 
 def main():
     if sys.argv[1:2] == ["--child"]:                     # a_call_that_outlives_the_program_is_waited_for starts this
-        watch.run(root=Path(sys.argv[2]), agy=AGY, now=NOW, log=lambda m: None, examples=Path(sys.argv[2]) / "examples", ask=model())
+        watch.run(root=Path(sys.argv[2]), agy=AGY, now=NOW, log=lambda m: None, examples=Path(sys.argv[2]) / "examples",
+                  posted=Path(sys.argv[2]) / "posted_topics.json", ask=model())
         return True
     return testkit.run(CHECKS)
 

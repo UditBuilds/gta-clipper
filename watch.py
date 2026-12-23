@@ -52,6 +52,7 @@ EDGE_S = 0.5                             # this much room beside a second that m
 BANK_ROOM_S = 10.0                       # seconds before and after a bank moment: how it began, how it ended
 DRAFT_S = 2.0                            # a draft that shows this much of a clip has told its story already
 PER_CATEGORY, PER_RECORDING = 2, 2       # bank moments a run: nearly all of the best are crashes, and one car idea can be ranked
+NO_SHORT = re.compile(r"\b(demo|sample|test only)\b", re.IGNORECASE)          # scripts in examples that only try something out
 STORY_ROOM_S = 30.0
 STORY_WORDS = re.compile(r"\b(missions?|objectives?|quests?)\b", re.IGNORECASE)
 STILL = "fps=10,scale=480:270,freezedetect=n=-60dB:d=0.3"
@@ -99,8 +100,21 @@ def seed(clips_json, root=ROOT):
 
 # --- What may not be watched ---
 
-def read_taken(root=ROOT, lib=None, examples=None):
-    """{"spans": [(stem, from_s, to_s, why)], "drafts": [(stem, from_s, to_s, name)], "bank", "files"}: every second that is posted,
+def told(scripts, posted):
+    """What the channel told already: {"posted": posted_topics.json's topics, "drafts": the scripts' titles, each once and none that is
+    a posted topic's name}."""
+    topics = (index.read_record(posted, "topics") or {"topics": []})["topics"]
+    key = lambda text: re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
+    names, drafts = {key(t.get("name")) for t in topics}, {}
+    for _, script in scripts:
+        title = " ".join(str(script.get("title") or "").split())
+        if title and key(title) not in names and not NO_SHORT.search(title):
+            drafts.setdefault(key(title), title)
+    return {"posted": topics, "drafts": list(drafts.values())}
+
+
+def read_taken(root=ROOT, lib=None, examples=None, posted=None):
+    """{"spans": [(stem, from_s, to_s, why)], "drafts": [(stem, from_s, to_s, name)], "topics" (told), "bank", "files"}: every second that is posted,
     rejected, never to be shown or already watched, under every file name of that gameplay (saved_clips.by_time), and the seconds
     that drafts show, as they are: a lock gets half a second more on each side, but a draft only says what was told already. Read fresh
     each time: the owner may post while a run waits."""
@@ -123,9 +137,10 @@ def read_taken(root=ROOT, lib=None, examples=None):
         state = read_state(run_.parent)
         spans += [(*s, f"given to Gemini in {CALLS} calls already") for c in state["clips"] if c.get("result") == "left out" and calls_of(state, c["clip"]) >= CALLS
                   for s in under_every_name(c, c["start_s"], c["end_s"], files)]
-    shown += [([(repeats.stem_of(f), a, b) for _, f, a, b in repeats.shots(script)], path.stem) for path, script in repeats.scripts(examples or repeats.EXAMPLES)]
+    scripts = repeats.scripts(examples or repeats.EXAMPLES)
+    shown += [([(repeats.stem_of(f), a, b) for _, f, a, b in repeats.shots(script)], path.stem) for path, script in scripts]
     drafts = [(*s, name) for own, name in shown for s in [*own, *saved_clips.by_time(own, files, pad_s=0.0)[0]]]
-    return {"spans": spans, "drafts": drafts, "bank": found, "files": files}
+    return {"spans": spans, "drafts": drafts, "topics": told(scripts, posted or repeats.POSTED), "bank": found, "files": files}
 
 
 def on_file(rows, stem, place=None, padded=True):
@@ -704,12 +719,21 @@ def same_process(batch, alive):
     return created is not None and abs(created - (batch.get("created") or created)) < 2.0
 
 
-def watch_batch(folder, state, clips, root, agy, today, log=print, sleep=time.sleep):
+def write_brief(path, topics=None):
+    """The owner's brief as it is, and after it what the channel told already."""
+    posted, drafts = [f"- {t.get('name')}" for t in (topics or {}).get("posted") or []], [f"- {t}" for t in (topics or {}).get("drafts") or []]
+    more = "\n\nWhat this channel told already\n" + "\n".join(["Posted:"] * bool(posted) + posted + ["Drafts and scripts:"] * bool(drafts) + drafts) + (
+        "\nWrite your note for every clip all the same. If a clip tells one of these again, begin its Problems line with REPEATS and that name. "
+        "When you choose ideas, one of these again is worth less than something new.\n") if posted or drafts else ""
+    Path(path).write_bytes(BRIEF.read_bytes() + more.encode("utf-8"))
+
+
+def watch_batch(folder, state, clips, root, agy, today, log=print, sleep=time.sleep, topics=None):
     """One call for these clips. The state says it is open before it starts, so a stop at any moment is seen by the next run."""
     folder = Path(folder)
     home = folder / "gemini"
     (home / "notes").mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(BRIEF, home / "brief.md")
+    write_brief(home / "brief.md", topics)
     batch = {"name": f"batch{len(state['batches']) + 1}", "clips": [c["clip"] for c in clips], "open": True, "pid": None}
     state["batches"].append(batch)
     write_state(folder, state)
@@ -998,7 +1022,7 @@ def rank(folder, state, taken, agy, quota, log=print, sleep=time.sleep):
     else:
         home = folder / "ranking" / f"{len(state.get('rankings', [])) + 1}"
         (home / "notes").mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(BRIEF, home / "brief.md")
+        write_brief(home / "brief.md", taken["topics"])
         for c in notes:
             shutil.copyfile(folder / "gemini" / "notes" / f"{c}.md", home / "notes" / f"{c}.md")
         state.setdefault("rankings", []).append(sorted(notes))
@@ -1063,6 +1087,22 @@ def status_of(c, note, taken):
     return out
 
 
+def repeated(row, note, topics):
+    """What an idea may tell again, in words: a posted topic by its rule's words or its name, a draft by its title (repeats.py), and what
+    Gemini's note says itself. Words can't tell meaning, so each comes with the words it was found by."""
+    titles = [t for t in (row.get("title"), row.get("first_line"), note["first_line"]) if t]
+    script = {"title": (titles or [""])[0], "lines": [{"say": s} for s in (note["first_line"], note["what"], note["payoff_text"])]}
+    alike = lambda name: next((w for w in (repeats.same_title(t, name) for t in titles) if w), None)
+    out = []
+    for t in topics["posted"]:
+        words = next((w for w in (repeats.rule_words(r, script) for r in t.get("rules") or []) if w), None) or alike(t.get("name"))
+        if words:
+            out.append(f"your Short \"{t.get('name')}\"{' of ' + t['posted'] if t.get('posted') else ''} (both have: {', '.join(words)})")
+    out += [f'your draft or script "{name}" (both have: {", ".join(alike(name))})' for name in topics["drafts"] if alike(name)]
+    said = re.search(r"\bREPEATS\b[\s:]*([^.\n]+)", note["problems"])
+    return out + ([f"Gemini says: {said.group(1).strip()}"] if said else [])
+
+
 def tidy(text):
     return html.escape(" ".join(re.sub(r"[*`]", "", str(text)).split()))
 
@@ -1079,7 +1119,7 @@ def write_page(folder, state, taken, quota=None):
         row, status = said.get(clip) or {}, status_of(c, note, taken)
         still_of(folder, c, note["payoff_s"])
         at = make_short.clock(c["start_s"] + note["payoff_s"])
-        facts = [("What happens", note["what"]), ("Why it could work", row.get("why")), ("First line", row.get("first_line") or note["first_line"]),
+        facts = [("What happens", note["what"]), ("May repeat", "; ".join(repeated(row, note, taken["topics"]))), ("Why it could work", row.get("why")), ("First line", row.get("first_line") or note["first_line"]),
                  ("Payoff", f"second {note['payoff_s']:g} of this clip ({at} in {c['video']}): {note['payoff_text']}"),
                  ("Biggest risk", row.get("risk") or note["problems"]), ("Kind", f"{note['kind']}; payoff {note['payoff']} of 10, stop scrolling {note['stop']} of 10")]
         badge = badge_of(c)
@@ -1119,7 +1159,7 @@ def write_page(folder, state, taken, quota=None):
 
 # --- The command ---
 
-def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.sleep, log=print, examples=None, ask=ask_local):
+def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.sleep, log=print, examples=None, ask=ask_local, posted=None):
     """The whole run, or the rest of one that was stopped. Returns the day's folder; its ideas.html is made anew each time."""
     root, now = Path(root), now or datetime.now(timezone.utc)
     today, agy = now.astimezone().strftime("%Y-%m-%d"), agy or agy_command()
@@ -1137,7 +1177,7 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
         n = min(n, A_DAY if count is None else count)
         log(f"Gemini quota: {quota['five']} % of the 5 hours, {quota['week']} % of the week. Up to {n} clip(s) now{'' if n else ': ' + why}.")
         if state["finished"] and n:
-            chosen, out = choose(n, root, taken=read_taken(root, examples=examples), still=still, log=log)
+            chosen, out = choose(n, root, taken=read_taken(root, examples=examples, posted=posted), still=still, log=log)
             for k, c in enumerate(chosen, len(state["clips"]) + 1):
                 c["clip"] = f"{k:03d}"
             state.update(clips=state["clips"] + chosen, left_out=out, finished=not chosen)
@@ -1148,11 +1188,12 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
                 cut(todo, folder / "gemini" / "clips", log)
             write_state(folder, state)
         while pending(state) and n:
-            drop_taken(state, read_taken(root, examples=examples), log)
+            taken = read_taken(root, examples=examples, posted=posted)
+            drop_taken(state, taken, log)
             batch = pending(state)[:min(n, BATCH)]
             if not batch:
                 break
-            verdict = watch_batch(folder, state, batch, root, agy, today, log, sleep)
+            verdict = watch_batch(folder, state, batch, root, agy, today, log, sleep, taken["topics"])
             quota = quota_now(agy)
             state["quota"].append([datetime.now().strftime("%H:%M"), quota["five"], quota["week"]])
             log(f"Gemini quota: {quota['five']} % of the 5 hours, {quota['week']} % of the week.")
@@ -1169,7 +1210,7 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
                 finally:
                     if ask is ask_local:
                         vlm.unload(READER)
-        taken = read_taken(root, examples=examples)
+        taken = read_taken(root, examples=examples, posted=posted)
         if state["clips"]:
             rank(folder, state, taken, agy, quota, log, sleep)
             quota = quota_now(agy)
@@ -1183,13 +1224,13 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
     return folder
 
 
-def remake_page(root=ROOT, log=print, examples=None):
+def remake_page(root=ROOT, log=print, examples=None, posted=None):
     """The newest run's page once more, with today's locks and drafts and the check's latest numbers. No call, no choice."""
     folder = max((p.parent for p in (Path(root) / "review").glob("????-??-??/watch/watch.json")), default=None)
     if not folder:
         raise WatchError("there is no run yet, so there is no page")
     with alone(folder):
-        log(f"Open {write_page(folder, read_state(folder), read_taken(root, examples=examples))}")
+        log(f"Open {write_page(folder, read_state(folder), read_taken(root, examples=examples, posted=posted))}")
 
 
 def dry_run(count, root=ROOT, log=print):

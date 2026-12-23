@@ -14,13 +14,15 @@ If it stops (quota, a closed window, a restart), run the same command again: it 
    75 s each, counted back from where the picture freezes, however long it has been frozen. Never a posted, rejected, never-shown or watched second, under any file name of
    that gameplay, nor a clip a draft already shows for 2 s or more (each second counted once, as it is, without a lock's half second of room).
    A clip whose origin or never-shown seconds aren't known is left out.
-2. **Gemini watches** (`agy`, 8 clips a call). It gets the brief, the clips and nothing else. No call starts under 40 % of the 5-hour quota; the
+2. **Gemini watches** (`agy`, 8 clips a call). It gets the brief, the names of your posted topics (`posted_topics.json`) and the titles of the
+   drafts (`examples`), the clips and nothing else. No call starts under 40 % of the 5-hour quota; the
    week is spread over the days to its reset; 10 clips a day at most. It may read, list and search inside its own folder. A call whose trace
    shows anything else (a command, the browser, a sub-agent, a file outside its folder) is rejected: none of its notes counts. Only the clips
    it opened are spent then; the others wait for one more call, unless the trace can't show what was opened. A clip goes into 2 calls at most.
 3. **The picture is checked against the note.** A local model that hasn't seen the note says what 3 frames around the payoff show. If the
    two don't fit, the idea stays on the page with a clear badge: "The picture may not match this note", or "Not checked".
-4. **Ranks** what is left: at most 5 ideas, 1 car, 2 of a kind, no payoff under 6. "No good idea today" is a valid answer.
+4. **Ranks** what is left: at most 5 ideas, 1 car, 2 of a kind, no payoff under 6. "No good idea today" is a valid answer. An idea that shares
+   its words with a posted topic or a draft says "May repeat" and which words; words can't tell meaning, so you decide.
 
 **Yours to change:** `docs/watch-brief.md`, what Gemini is told. The next run uses it.
 
