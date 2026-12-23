@@ -46,6 +46,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = Path(r"C:\AI\gta")
 BRIEF = HERE / "docs" / "watch-brief.md"
 RECORD = "watched.json"                  # in ROOT: the seconds Gemini has watched, by file stem (one file moves between folders)
+BANK_FROM_S = 15.0                       # the bank's index takes nothing shorter
 MAX_S, MIN_S = 75.0, 10.0                # a clip's length; the owner's limit, and less than this shows no story
 EDGE_S = 0.5                             # this much room beside a second that may not be shown
 BANK_ROOM_S = 10.0                       # seconds before and after a bank moment: how it began, how it ended
@@ -202,7 +203,8 @@ def saved_candidates(root, lib, taken):
         elif row["kind"] == "none" or not row["duration_s"]:
             no(f"where it comes from isn't known, so its locks can't be checked ({row['why']})")
         elif row["recording"] not in known:
-            no("not in the bank yet, so what may never be shown isn't known: run bank.py build (it takes clips of 15 s or more)")
+            no("not in the bank, so what may never be shown isn't known: "
+               + ("the bank takes no clip under 15 s" if row["duration_s"] < BANK_FROM_S else "run bank.py build"))
         elif row["duration_s"] < MIN_S:
             no(f"only {row['duration_s']:.1f} s long")
         else:
@@ -867,10 +869,12 @@ def reliable(proof=None):
 
 
 # --- Ranking ---
+# Gemini has no tool that lists a folder (Dec 23: it guessed file names for 8 minutes): a prompt names every file it needs.
 
 TOP, CARS, A_KIND, PAYOFF_FROM = 5, 1, 2, 6        # ideas on the page, of them cars, of one kind; the lowest payoff score
 TOO_LITTLE = "too little Gemini quota"
-RANK_PROMPT = """Read brief.md in this folder, then every note in notes\\. Each note is about one clip that somebody watched; its number is its file name.
+RANK_PROMPT = """Read brief.md in this folder first, then these {n} notes, and no other file: {notes}.
+Each note is about one clip that somebody watched; its number is its file name.
 Choose the clips that would make the best Shorts for this channel, best first: at most {top}, at most {cars} of the kind car, at most {kind} of
 any one kind. Fewer is fine, and so is none. Judge by the brief, not by the scores alone.
 Write ranking.json in this folder, a JSON list and nothing else:
@@ -941,7 +945,7 @@ def rank(folder, state, taken, agy, quota, log=print, sleep=time.sleep):
         write_state(folder, state)
         log(f"Gemini ranks {len(notes)} note(s), about 4 minutes")
         trace = folder / "agy" / f"ranking{home.name}.jsonl"
-        run_agy(agy, RANK_PROMPT.format(top=TOP, cars=CARS, kind=A_KIND), home, trace, WAIT_S, sleep=sleep)
+        run_agy(agy, RANK_PROMPT.format(n=len(notes), notes=", ".join(f"notes\\{c}.md" for c in sorted(notes)), top=TOP, cars=CARS, kind=A_KIND), home, trace, WAIT_S, sleep=sleep)
         verdict, ranked, how = judge_trace(trace, home, {"ranking.json"}), read_ranking(home / "ranking.json"), "by Gemini"
         if verdict["problems"] or not ranked and not isinstance(index.read_json(home / "ranking.json"), list):
             ranked, how = {}, "by their scores: the ranking call " + (f"was rejected ({verdict['problems'][0]})" if verdict["problems"] else "failed")
@@ -972,8 +976,7 @@ li {{ margin: 6px 0; }} .small {{ font-size: 15px; }} @media (max-width: 520px) 
 <h1>{title}</h1>
 <p>{summary}</p>
 {warning}
-<ol class="small"><li>Play each clip.</li><li>If you like one, tell Claude its number and this page's date.</li>
-<li>Nothing here is posted, rendered or locked, and no recording was changed.</li></ol>
+<ol class="small">{steps}<li>Nothing here is posted, rendered or locked, and no recording was changed.</li></ol>
 {ideas}
 <h2>Watched, but no idea</h2>
 {others}
@@ -1028,15 +1031,23 @@ def write_page(folder, state, taken, quota=None):
                      + "".join(f"<dt>{k}</dt><dd>{tidy(v)}</dd>" for k, v in facts if v)
                      + f'<dt>Status</dt><dd class="status">{"<br>".join(tidy(s) for s in status)}</dd></dl></section>')
     trusted, numbers = reliable()
-    items = lambda rows: "<ul class=\"small\">" + "".join(f"<li>{tidy(r)}</li>" for r in rows) + "</ul>" if rows else "<p class=\"small\">None.</p>"
-    others = [f"Clip {c['clip']} ({c['video']} at {make_short.clock(c['start_s'])}): {why_not(folder, c, taken) or 'good enough, but the better ones or the limit of a kind came first'}"
-              for c in state["clips"] if c["clip"] not in chosen]
+    items = lambda rows: "<ul class=\"small\">" + "".join(f"<li>{r}</li>" for r in rows) + "</ul>" if rows else "<p class=\"small\">None.</p>"
+
+    def other(c):
+        """A clip that is no idea: why, a link that plays it, and what Gemini called its payoff. The owner may see more in it."""
+        why = why_not(folder, c, taken) or "good enough, but the better ones or the limit of a kind came first"
+        name = f'<a href="gemini/clips/{c["clip"]}.mp4">Clip {c["clip"]}</a>' if (folder / "gemini" / "clips" / f"{c['clip']}.mp4").is_file() else f"Clip {c['clip']}"
+        payoff = note_of(folder, c)["payoff_text"] if c.get("result") == "note" else ""
+        return f"{name} ({tidy(c['video'])} at {make_short.clock(c['start_s'])}): {tidy(why)}." + (f"<br>Its payoff, as Gemini saw it: {tidy(payoff)}" if payoff else "")
+    others = [other(c) for c in state["clips"] if c["clip"] not in chosen]
+    steps = ("<li>Play each clip.</li><li>If you like one, tell Claude its number and this page's date.</li>" if chosen else
+             "<li>There is nothing you must do today.</li><li>If you think Gemini missed something, play a clip below and tell Claude its number.</li>")
     watched = sum(1 for c in state["clips"] if c.get("result") in ("note", "no note", "rejected"))
     left = f" Gemini quota left: {quota['five']} % of the 5 hours, {quota['week']} % of the week, when this run ended." if quota.get("five") is not None else ""
     page = PAGE.format(day=day, title=f"{len(chosen)} Short idea{'s' * (len(chosen) != 1)}, {day}" if chosen else f"No good idea today, {day}",
                        summary=tidy(f"Gemini watched {watched} clip(s)." + (f" Ranked {state['ranking']['how']}." if chosen else "") + left),
                        warning="" if trusted else f'<p class="warn">The check of the notes against the picture is <b>not reliable yet</b>: {tidy(numbers)}. Watch each clip yourself before you believe its text.</p>',
-                       ideas="\n".join(ideas), others=items(others), left_out=items([f"{r['video']}: {r['why']}" for r in state.get("left_out") or []]))
+                       ideas="\n".join(ideas), others=items(others), left_out=items([tidy(f"{r['video']}: {r['why']}") for r in state.get("left_out") or []]), steps=steps)
     part = folder / "ideas.html.part"
     part.write_text(page, encoding="utf-8", newline="\n")
     part.replace(folder / "ideas.html")

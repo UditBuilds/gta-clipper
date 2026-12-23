@@ -120,7 +120,10 @@ def main(argv=None):
                                  "seed": SEED, "pairs": choose_pairs(load())})
         return 0
     if what == "run":
-        run()
+        try:
+            run()
+        finally:
+            watch.vlm.unload(watch.READER)
         return 0
     print(__doc__)
     return 2

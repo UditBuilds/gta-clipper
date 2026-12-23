@@ -295,8 +295,11 @@ say({"event": "init", "init": {"cwd": plan.get("cwd") or str(here), "tools": ["r
 step("read_file", Path=str(here / "brief.md"))
 (here / "brief.md").read_text(encoding="utf-8")
 if "ranking.json" in prompt:
-    for p in sorted((here / "notes").glob("*.md")):
-        step("read_file", Path=str(p))
+    named = re.findall(r"notes.(\d{3})\.md", prompt)             # it can't list a folder: it reads what the prompt names
+    for c in named:
+        step("read_file", Path=str(here / "notes" / f"{c}.md"))
+    if not named:
+        plan["ranking"] = []
     for tool, given in plan.get("rank_extra", []):
         step(tool, **given)
     (here / "ranking.json").write_text(json.dumps(plan.get("ranking", [])), encoding="utf-8")
@@ -546,11 +549,15 @@ def a_note_is_read_by_its_five_lines_or_its_own_words():
 
 @check
 def a_test_can_not_start_the_real_agy():
-    """without a stand-in, watch.py refuses to run while the tests' guard is on: a forgotten one would spend the owner's quota"""
-    try:
-        return False, watch.agy_command()
-    except watch.WatchError as e:
-        return "real agy" in str(e), str(e)
+    """without a stand-in, watch.py refuses to run agy or to ask the local model while the tests' guard is on: a forgotten one would spend
+    the owner's quota"""
+    said = []
+    for real in (watch.agy_command, lambda: watch.ask_local(watch.READ, {}, watch.SEEN)):
+        try:
+            said.append(real())
+        except watch.WatchError as e:
+            said.append(str(e))
+    return said == ["a test may not start the real agy", "a test may not ask the real model"], said
 
 
 # --- 3. Does the note fit the picture? ---
@@ -682,7 +689,7 @@ def no_good_idea_today_is_an_answer():
     with Day(notes={c: {"payoff": 5} for c in ("001", "002", "003")}) as d:
         state = d.run()
         calls, text = len(d.lines("calls.txt")), page_of(d)
-    return state["ideas"] == [] and calls == 1 and "No good idea today" in text and "<section" not in text, (state["ideas"], calls)
+    return state["ideas"] == [] and calls == 1 and "No good idea today" in text and "<section" not in text and "nothing you must do" in text, (state["ideas"], calls)
 
 
 @check
