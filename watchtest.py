@@ -1,7 +1,8 @@
 """Checks for watch.py (Dec 23): which seconds it lets Gemini watch, when it starts a call, what it does with a note, and the page.
 
 Everything is made up, in temporary folders: tiny videos, a made-up bank and records, a stand-in for agy (a small program that
-writes notes and a trace) and for the local model. The real agy is never started here: watch.AGY is taken away below.
+writes notes and a trace) and for the local model. The real agy is never started here: watch.agy_command
+refuses while the test guard is on.
 
 Usage:  .venv\\Scripts\\python.exe watchtest.py
 """
@@ -10,12 +11,17 @@ import contextlib
 import hashlib
 import io
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import heavy
 import index
 import testkit
 import watch
@@ -262,7 +268,288 @@ def the_record_is_by_file_and_seconds_and_a_damaged_one_stops_the_run():
     return ok, (added, rows, got, stopped)
 
 
+# --- 2. Gemini, played by a small program ---
+
+FAKE = VIDEOS / "fake_agy.py"
+FAKE.write_text(r'''"""A stand-in for agy: plan.json in FAKE_AGY says what it does; what it was asked and opened goes in files there."""
+import json, os, re, sys, time
+from pathlib import Path
+box = Path(os.environ["FAKE_AGY"])
+plan = json.loads((box / "plan.json").read_text(encoding="utf-8"))
+def put(name, text):
+    with open(box / name, "a", encoding="utf-8") as f:
+        f.write(text + "\n")
+if sys.argv[1] == "usage":
+    five, week = plan.get("quota", [100, 100])
+    print(plan.get("usage") or f"Gemini Models\tWeekly Limit Remaining\t{week}%\t2026-12-29T06:33:43Z\n"
+          f"Gemini Models\tFive Hour Limit Remaining\t{five}%\t\nClaude and GPT models\tFive Hour Limit Remaining\t100%\t")
+    sys.exit()
+prompt, here = sys.argv[sys.argv.index("-p") + 1], Path.cwd()
+put("prompts.txt", json.dumps(prompt)); put("calls.txt", " ".join(sys.argv[3:]))
+put("heavy.txt", str(Path(os.environ["FAKE_HEAVY"]).exists()))
+say = lambda d: print(json.dumps(d), flush=True)
+def step(tool, state="DONE", **given):
+    say({"event": "step_update", "step_update": {"state": state, "step_type": "tool", "tool_name": tool, "tool_info": {"name": tool, "parameters": given}}})
+say({"event": "init", "init": {"cwd": plan.get("cwd") or str(here), "tools": ["run_command"]}})
+step("read_file", Path=str(here / "brief.md"))
+(here / "brief.md").read_text(encoding="utf-8")
+if "ranking.json" in prompt:
+    for p in sorted((here / "notes").glob("*.md")):
+        step("read_file", Path=str(p))
+    (here / "ranking.json").write_text(json.dumps(plan.get("ranking", [])), encoding="utf-8")
+    step("write_file", Path=str(here / "ranking.json"))
+for n, clip in enumerate(re.findall(r"clips.(\d{3})\.mp4: [\d.]+ s long", prompt), 1):
+    path = str(here / "clips" / f"{clip}.mp4")
+    if plan.get("die_before") == n:
+        os._exit(1)
+    if clip not in plan.get("unopened", []):
+        put("opened.txt", clip)
+        step("read_file", "ACTIVE", Path=path)
+        time.sleep(plan.get("slow", 0))
+        if plan.get("die_at") == n:
+            sys.stdout.write('{"event": "step_up'); sys.stdout.flush(); os._exit(1)
+        step("read_file", Path=path, VideoOptions={"ContentLayers": ["frames", "audio"]})
+    for tool, given in plan.get("extra", []):
+        step(tool, **given)
+    if "step_type" in plan:
+        say({"event": "step_update", "step_update": {"state": "DONE", "step_type": plan["step_type"]}})
+    if plan.get("garbage"):
+        print("{half a line", flush=True)
+    f = {"second": 5, "kind": "npc", "stop": 6, "payoff": 7, "story": "no - none seen", **plan.get("notes", {}).get(clip, {})}
+    (here / "notes" / f"{clip}.md").write_text(f.get("text") or f"- **What happens:** A man in clip {clip} waves at 5s.\n- **The payoff:** At 5s he falls over.\n"
+        f"- **First line of voice:** \"Line {clip}\"\n- **Problems:** none\nPAYOFF SECOND: {f['second']}\nKIND: {f['kind']}\n"
+        f"STOP SCORE: {f['stop']}\nPAYOFF SCORE: {f['payoff']}\nMAIN STORY: {f['story']}\n", encoding="utf-8")
+    step("write_file", Path=str(here / "notes" / f"{clip}.md"))
+say({"event": "result", "result": {"status": "SUCCESS"}})
+''', encoding="utf-8")
+AGY = [sys.executable, str(FAKE)]
+heavy.LOCK = VIDEOS / "heavy.json"
+os.environ["FAKE_HEAVY"] = str(heavy.LOCK)
+NOW = datetime(2026, 12, 23, 9, 30, tzinfo=timezone.utc)
+
+
+class Day(World):
+    """A world with three saved clips free to watch, and what the stand-in for agy should do."""
+
+    def __init__(self, saved=(CUT, NEW, FREE), known=True, moments=(), **plan):
+        super().__init__(saved=saved, moments=list(moments), watched=[])
+        if known:
+            data = self.read("bank/content_bank.json")
+            data["recordings"] += [{"stem": P + NEW, "duration_s": 30.0}]
+            self.json("bank/content_bank.json", data)
+        self.fake = Path(self.box.name) / "fake"
+        self.fake.mkdir()
+        self.plan(**plan)
+
+    def plan(self, **plan):
+        (self.fake / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+
+    def read_clip(self, clip):
+        return next(c for c in watch.read_state(self.folder)["clips"] if c["clip"] == clip)
+
+    def lines(self, name):
+        path = self.fake / name
+        return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+
+    def run(self, **more):
+        """watch.run with the stand-in; its folder's state, or the WatchError's text."""
+        os.environ["FAKE_AGY"] = str(self.fake)
+        self.said = []
+        try:
+            self.folder = watch.run(root=self.root, agy=AGY, now=NOW, sleep=lambda s: time.sleep(0.05), log=self.said.append,
+                                    examples=self.root / "examples", **more)
+        except watch.WatchError as e:
+            return str(e)
+        return watch.read_state(self.folder)
+
+
+def results(state):
+    return {c["clip"]: c.get("result") for c in state["clips"]} if isinstance(state, dict) else state
+
+
+@check
+def no_batch_starts_under_40_percent_of_the_5_hours():
+    """39 % left: no call, nothing chosen and nothing cut; 40 %: one call; a usage answer that can't be read, or that has only Claude's
+    lines: no call, and it says so"""
+    out = {}
+    for name, plan in (("39", {"quota": [39, 90]}), ("40", {"quota": [40, 90]}), ("odd", {"usage": "Please sign in"}),
+                       ("claude", {"usage": "Claude and GPT models\tFive Hour Limit Remaining\t100%\t\nClaude and GPT models\tWeekly Limit Remaining\t100%\t"})):
+        with Day(**plan) as d:
+            got = d.run()
+            out[name] = (results(got), len(d.lines("calls.txt")), len(list((d.root / "review").rglob("*.mp4"))))
+    ok = (out["39"] == ({}, 0, 0) and out["40"][0] == {"001": "note", "002": "note", "003": "note"} and out["40"][1] == 1
+          and all("nothing was started" in out[k][0] and out[k][1:] == (0, 0) for k in ("odd", "claude")))
+    return ok, out
+
+
+@check
+def the_week_is_spread_over_its_days():
+    """at most 10 a day; 52 % of the week with 6 days to go gives 6 clips, and none more once 6 were watched that day; what is left on the
+    last day may all be used; the 5 hours keep room for the ranking call"""
+    left = lambda five, week, days, today: watch.may_watch({"five": five, "week": week, "week_reset": NOW + timedelta(days=days)}, today, NOW)[0]
+    got = [left(100, 100, 7, 0), left(100, 100, 3, 0), left(100, 100, 3, 7), left(100, 52, 5.9, 0), left(100, 45.4, 5.9, 6), left(100, 12, 0.5, 0),
+           left(40, 100, 3, 0), left(100, 3, 5, 0)]
+    return got == [10, 10, 3, 6, 0, 9, 6, 0], got
+
+
+@check
+def a_stopped_run_goes_on_and_watches_no_clip_twice():
+    """the call dies while it watches the second of three clips: the first note counts, the second clip is spent and never asked for
+    again, and the same command goes on with the third; one more run finds nothing left to do"""
+    with Day(die_at=2) as d:
+        first = results(d.run())
+        d.plan()
+        second = results(d.run())
+        again = d.run()
+        opened, record = d.lines("opened.txt"), {r["clip"][-3:]: r["result"] for r in d.read("watched.json")["watched"]}
+    ok = (first == {"001": "note", "002": "no note", "003": None} and second == {"001": "note", "002": "no note", "003": "note"}
+          and results(again) == second and opened == ["001", "002", "003"] and record == second)
+    return ok, (first, second, opened, record)
+
+
+@check
+def a_call_that_outlives_the_program_is_waited_for():
+    """this program is killed while agy works: the next run waits for that same call, takes its notes, and starts no second one"""
+    with Day(slow=0.8) as d:
+        os.environ["FAKE_AGY"] = str(d.fake)
+        child = subprocess.Popen([sys.executable, __file__, "--child", str(d.root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end = time.monotonic() + 60
+        while not d.lines("opened.txt") and time.monotonic() < end:
+            time.sleep(0.1)
+        child.kill()
+        child.wait()
+        working = len(d.lines("opened.txt")) < 3
+        got = results(d.run())
+        opened, calls = d.lines("opened.txt"), len(d.lines("calls.txt"))
+    ok = working and got == {"001": "note", "002": "note", "003": "note"} and opened == ["001", "002", "003"] and calls == 1
+    return ok, (working, got, opened, calls, d.said)
+
+
+def call(**plan):
+    """One call for two clips, of which the stand-in stops before it opens the second: (results, whether it said REJECTED, rows in the record)."""
+    with Day(saved=(), known=False, die_before=2, **plan) as d:
+        os.environ["FAKE_AGY"] = str(d.fake)
+        folder, said = d.root / "review" / "2026-12-23" / "watch", []
+        (folder / "gemini" / "clips").mkdir(parents=True)
+        clips = [{"clip": c, "video": P + CUT, "start_s": a, "end_s": a + 15.0, "length_s": 15.0} for c, a in (("001", 0.0), ("002", 15.0))]
+        state = {"clips": clips, "batches": [], "finished": False}
+        watch.watch_batch(folder, state, clips, d.root, AGY, "2026-12-23", said.append, lambda s: time.sleep(0.02))
+        return results(state), any("REJECTED" in m for m in said), len(d.read("watched.json")["watched"])
+
+
+@check
+def a_call_that_did_what_it_may_not_is_rejected():
+    """a command, the browser, a sub-agent (as a tool or as a step), a tool nobody knows, a file outside its folder (straight, with ..,
+    as a file: address or inside another setting), a clip written over, another folder to start in, a line that can't be read: every
+    note of that call is refused, it says why, and all its clips count as watched; without any of these the first note counts"""
+    bad = {"command": [["run_command", {"CommandLine": "dir"}]], "browser": [["open_browser_url", {"Url": "https://example.com"}]],
+           "agent": [["invoke_subagent", {"Prompt": "help"}]], "new tool": [["view_everything", {"Path": "notes\\001.md"}]],
+           "outside": [["read_file", {"Path": "C:\\AI\\gta\\marks.txt"}]], "dots": [["read_file", {"Path": str(Path("..") / "watch.json")}]],
+           "address": [["read_file", {"Path": "file:///C:/AI/gta/marks.txt"}]], "no file": [["read_file", {}]],
+           "hidden": [["read_file", {"Path": "brief.md", "Also": {"list": ["C:\\AI\\gta\\marks.txt"]}}]],
+           "over": [["write_file", {"Path": "clips\\001.mp4"}]], "brief": [["edit_file", {"Path": "brief.md"}]]}
+    fine = [["read_file", {"Path": "notes\\001.md"}], ["update_steps", {"steps": [{"title": "see C:\\x"}]}]]
+    got = {name: call(extra=extra) for name, extra in bad.items()}
+    got |= {"elsewhere": call(cwd="C:\\AI"), "agent step": call(step_type="subagent_update"), "half read": call(garbage=True)}
+    with Day(saved=(CUT,), extra=bad["command"]) as d:                                  # and once as the whole program does it
+        whole = (results(d.run()), any("REJECTED" in m for m in d.said), len(d.read("watched.json")["watched"]))
+    ok = all(v == ({"001": "rejected", "002": "rejected"}, True, 2) for v in got.values()) and whole == ({"001": "rejected"}, True, 1)
+    return ok and call(extra=fine)[0] == {"001": "note", "002": None}, (got, whole)
+
+
+@check
+@testkit.needs("gta")
+def the_nine_real_traces_of_dec_22_pass():
+    """the traces of the nine calls of Dec 22, which were read by hand and clean, have no problem, and all their notes are found"""
+    home = Path("C:/AI/gta/review/2026-12-22/factory")
+    names = {f"notes/{n:03d}.md" for n in range(1, 49)} | {"top10.md", "stranger/verdict.md"}
+    got = {p.stem: watch.judge_trace(p, home, names) for p in (home / "scratch" / "agy").glob("*.jsonl")}
+    notes = {n for v in got.values() for n in v["written"] if n.startswith("notes/")}
+    return len(got) == 9 and not any(v["problems"] for v in got.values()) and len(notes) == 48, {k: v["problems"] for k, v in got.items()}
+
+
+@check
+def a_note_about_a_clip_it_never_opened_is_refused():
+    """the call writes a note for the second clip without opening it: that note is refused, the others count"""
+    with Day(unopened=["002"]) as d:
+        got = d.run()
+    return results(got) == {"001": "note", "002": "rejected", "003": "note"} and "without opening" in got["clips"][1]["why_not"], got["clips"]
+
+
+@check
+def a_file_that_can_not_be_cut_does_not_stop_the_others():
+    """one saved clip is damaged after the choice: it is left out and says why, isn't counted as watched, and the others are watched"""
+    with Day(saved=(CUT, FREE)) as d:
+        real = watch.cut
+
+        def damaged(rows, *more):
+            Path(rows[0]["source"]).write_bytes(b"not a video")
+            return real(rows, *more)
+        watch.cut = damaged
+        try:
+            got = d.run()
+        finally:
+            watch.cut = real
+        record = [r["clip"][-3:] for r in d.read("watched.json")["watched"]]
+    return results(got) == {"001": "left out", "002": "note"} and "couldn't be cut" in got["clips"][0]["why_not"] and record == ["002"], (got, record)
+
+
+@check
+def the_prompt_has_each_clips_length_and_the_laptop_stays_free():
+    """the prompt names every clip with its length, never longer than the file; the brief is the owner's; the model and mode are Dec 22's;
+    heavy.py's lock is not held while agy works"""
+    with Day() as d:
+        got = d.run()
+        prompt, call, held = json.loads(d.lines("prompts.txt")[0]), d.lines("calls.txt")[0], d.lines("heavy.txt")
+        brief = (d.folder / "gemini" / "brief.md").read_bytes() == watch.BRIEF.read_bytes()
+        told = {c: float(s) for c, s in re.findall(r"clips.(\d{3})\.mp4: ([\d.]+) s long", prompt)}
+        real = {p.stem: watch.saved_clips.duration_of(p) for p in (d.folder / "gemini" / "clips").iterdir()}
+    ok = (set(told) == set(real) == {"001", "002", "003"} and all(0 <= real[c] - told[c] < 0.11 for c in told) and brief and held == ["False"]
+          and "--model gemini-4-carbon-high" in call and "--mode accept-edits" in call and "--output-format stream-json" in call)
+    return ok, (told, real, call, held, results(got))
+
+
+@check
+def a_clip_posted_while_it_waited_is_not_watched():
+    """the run waits for quota after its choice, and the owner posts one of the clips meanwhile: that one is left out, the others are watched"""
+    with Day(die_at=1) as d:
+        d.run()
+        name = d.read_clip("002")["video"]
+        d.json("shorts/_used_footage.json", {"shorts": [{"name": "new one", "status": "posted", "spans": [[name, 3.0, 9.0]]}]})
+        d.plan()
+        got = d.run()
+    return results(got) == {"001": "no note", "002": "left out", "003": "note"} and "posted" in got["clips"][1]["why_not"], got["clips"]
+
+
+@check
+def a_note_is_read_by_its_five_lines_or_its_own_words():
+    """the five fixed lines win over the words; without them Dec 22's way of writing is read; a missing score, a payoff past the clip's
+    end and a kind that isn't one are faults; a story line that is missing is "unsure" """
+    fixed = watch.read_note("- What happens: He runs.\n- The payoff: At 9s he falls.\nPAYOFF SECOND: 12.5\nKIND: npc\nSTOP SCORE: 6\nPAYOFF SCORE: 7\nMAIN STORY: no - a street")
+    old = watch.read_note("# Clip 040\n- **What happens:** He runs.\n- **The payoff:** Starting at `31s`, he falls (22s before).\n- **Kind:** car\n"
+                          "- **Stop score:** 3/10 \u2014 dark\n- **Payoff score:** 8/10\n- **Problems:** not a main-story scene")
+    broken = [watch.note_fault(watch.read_note(t), 20.0) for t in (
+        "- What happens: x\nPAYOFF SECOND: 25\nKIND: npc\nSTOP SCORE: 6\nPAYOFF SCORE: 7", "- What happens: x\nPAYOFF SECOND: 5\nKIND: npc\nSTOP SCORE: 6",
+        "- What happens: x\nPAYOFF SECOND: 5\nKIND: great\nSTOP SCORE: 6\nPAYOFF SCORE: 7", "")]
+    ok = ((fixed["payoff_s"], fixed["kind"], fixed["stop"], fixed["payoff"], fixed["story"]) == (12.5, "npc", 6, 7, "no") and watch.note_fault(fixed, 20.0) is None
+          and (old["payoff_s"], old["kind"], old["stop"], old["payoff"], old["story"]) == (31.0, "car", 3, 8, "unsure")
+          and "20.0 s long" in broken[0] and "payoff score" in broken[1] and "kind" in broken[2] and bool(broken[3]))
+    return ok, (fixed, old, broken)
+
+
+@check
+def a_test_can_not_start_the_real_agy():
+    """without a stand-in, watch.py refuses to run while the tests' guard is on: a forgotten one would spend the owner's quota"""
+    try:
+        return False, watch.agy_command()
+    except watch.WatchError as e:
+        return "real agy" in str(e), str(e)
+
+
 def main():
+    if sys.argv[1:2] == ["--child"]:                     # a_call_that_outlives_the_program_is_waited_for starts this
+        watch.run(root=Path(sys.argv[2]), agy=AGY, now=NOW, log=lambda m: None, examples=Path(sys.argv[2]) / "examples")
+        return True
     return testkit.run(CHECKS)
 
 
