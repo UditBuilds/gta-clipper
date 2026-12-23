@@ -250,11 +250,12 @@ def repeats_and_plain_crashes_and_drives_go_last():
 
 @check
 def a_long_save_is_cut_around_its_best_free_moment():
-    """a save of 100 s whose picture freezes at 1:30, with moments at 0:22, 0:52 and, the best by far, in the frozen end: the run takes one
+    """a save of 100 s whose picture freezes at 1:30, with moments at 0:22, 0:52 and, the best by far, one that begins before the freeze and has
+    its peak in it (12 s of it still move, so only its peak tells): the run takes one
     clip of it, the best moment that moves with 10 s on each side; the next run takes the other, the third says why there is none left,
     and never falls back on the last 75 s; a posted moment is passed over; a save shorter than 75 s is still watched whole; a save cut
     from a recording has that recording's moments"""
-    best = [moment(1, FREE, 20, 26, 22, score=8.0), moment(2, FREE, 50, 56, 52, score=5.0), moment(3, FREE, 93, 97, 95, score=20.0),
+    best = [moment(1, FREE, 20, 26, 22, score=8.0), moment(2, FREE, 50, 56, 52, score=5.0), moment(3, FREE, 88, 97, 95, score=20.0),
             moment(4, CUT, 5, 9, 7, score=30.0)]
     got = []
     with World(saved=(FREE, CUT), watched=[], moments=best) as w:
@@ -276,7 +277,8 @@ def a_long_save_is_cut_around_its_best_free_moment():
         cut = [(r["video"][len(P):], r["start_s"], r["end_s"]) for r in w.choose()[0]]
     ok = (got[0] == [(CUT, 0.0, 30.0, "your saved clip"), (FREE, 10.0, 36.0, "your saved clip, bank m1: moment 1")] or
           got[0] == [(FREE, 10.0, 36.0, "your saved clip, bank m1: moment 1"), (CUT, 0.0, 30.0, "your saved clip")])
-    ok = ok and [r[:3] for r in got[1]] == [(FREE, 40.0, 66.0)] and got[2] == [] and any(r["video"] == P + FREE and "already watched" in r["why"] for r in out)
+    why = next((r["why"] for r in out if r["video"] == P + FREE), "")
+    ok = ok and [r[:3] for r in got[1]] == [(FREE, 40.0, 66.0)] and got[2] == [] and "already watched" in why and "the picture stands still from 1:30" in why
     return ok and posted == (40.0, 66.0) and cut == [(FREE, 60.0, 86.0), (long, 150.0, 180.0)], (got, out, posted, cut)
 
 

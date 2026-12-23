@@ -1042,7 +1042,7 @@ def read_ranking(path):
 
 
 def rank(folder, state, taken, agy, quota, log=print, sleep=time.sleep):
-    """Sets state["ideas"], best first, from the notes that passed. Gemini puts them in order, from the notes alone; with fewer than two,
+    """Sets state["ideas"], best first, from the notes that can be used. Gemini puts them in order, from the notes alone; with fewer than two,
     without quota, or when that call fails or did something it may not, their own scores do."""
     folder = Path(folder)
     notes = {c["clip"]: note_of(folder, c) for c in state["clips"] if why_not(folder, c, taken) is None}
