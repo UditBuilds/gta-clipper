@@ -14,12 +14,17 @@ C:\\AI\\gta\\review\\<day>\\watch\\, and one record says which seconds were watc
 
 It only reads the recordings and the owner's records. Standard library only.
 """
+import argparse
+import base64
+import hashlib
+import html
 import json
 import math
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -28,12 +33,14 @@ from pathlib import Path
 
 import bank
 import clip
+import fastff
 import footage_short
 import heavy
 import index
 import make_short
 import repeats
 import saved_clips
+import vlm
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path(r"C:\AI\gta")
@@ -685,8 +692,361 @@ def alone(folder):
         heavy.release(token, lock, env={})
 
 
-def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.sleep, log=print, examples=None):
-    """The whole run, or the rest of one that was stopped. Returns the day's folder."""
+# --- Does the note fit the picture? ---
+# On Dec 22 one of 49 notes described another clip altogether (008): Gemini can mix two up. So a local model says what 3 frames
+# around the payoff show, without the note; a second question, without the frames, says what the note claims for those seconds;
+# a third compares the two, topic by topic; and the rule below decides, in code. The model is never asked "is this note right?".
+
+READER = index.MODEL
+READ, CLAIM, COMPARE = "watch_read_v1", "watch_claim_v1", "watch_compare_v1"         # prompts/<name>.txt
+PROOF = HERE / "prompts" / "watch_check_proof.json"                                 # how well this did on Dec 22's notes (watch_proof.py)
+FRAMES_AT = (-1.0, 0.5, 2.0)             # seconds from the payoff
+TOPICS = ("place", "people", "vehicles", "event")
+MIN_MATCHES, MIN_SCORE = 2, 1            # topics that match, and matches less clashes
+SAME_WORDS, LONG_WORDS, LONG_LETTERS = 4, 3, 15       # words in a row, read in the picture and quoted in the note: the same moment
+LIGHTS = ["bright day", "cloudy day", "sunset or dawn", "night", "indoors", "unclear"]
+LINE = {"type": "string"}
+SEEN = {"place": LINE, "light": {"type": "string", "enum": LIGHTS}, "main_person": LINE, "others": LINE, "vehicles": LINE, "happening": LINE,
+        "stands_out": LINE, "words": {"type": "array", "items": LINE, "maxItems": 8}}
+CLAIMED = {"place": LINE, "light": SEEN["light"], "people": LINE, "vehicles": LINE, "event": LINE}
+TOPIC = {"type": "object", "properties": {"why": LINE, "verdict": {"type": "string", "enum": ["match", "clash", "unsaid"]}}, "required": ["why", "verdict"]}
+NOTHING = {"", "none", "unclear", "nothing", "n/a", "no one", "nobody"}
+
+
+def ask_local(name, fill, properties, jpeg=None):
+    """One question to the local model (prompts/<name>.txt, its {PLACES} filled in), with a picture or without. The answer as a
+    dict with every one of properties, or None after two answers that can't be used."""
+    if os.environ.get("GTA_TEST_GUARD"):
+        raise WatchError("a test may not ask the real model")
+    text = vlm.load_prompt(name)[0]
+    for k, v in fill.items():
+        text = text.replace("{" + k + "}", v)
+    schema = {"type": "object", "properties": properties, "required": list(properties)}
+    for seed in (42, 43):
+        body = index.build_request(READER, text, base64.b64encode(Path(jpeg).read_bytes()).decode("ascii") if jpeg else None, [], schema,
+                                   {"temperature": 0, "seed": seed, "num_ctx": 6144, "num_predict": 500})
+        if not jpeg:
+            del body["messages"][0]["images"]
+        try:
+            said = vlm.http_json(vlm.OLLAMA_URL + "/api/chat", body, timeout=index.CALL_TIMEOUT)
+        except OSError as e:
+            raise WatchError(f"Ollama stopped answering ({e}). Start it and run the same command again: nothing is lost") from None
+        try:
+            got = json.loads(said["message"]["content"])
+            if isinstance(got, dict) and set(properties) <= set(got):
+                return got
+        except (KeyError, TypeError, ValueError):
+            pass
+    return None
+
+
+def payoff_frames(mp4, payoff_s, length_s, out):
+    """3 frames of the cut clip around its payoff, one above the other."""
+    times = [max(0.0, min(length_s - 0.15, payoff_s + d)) for d in FRAMES_AT]
+    inputs = [x for t in times for x in ("-ss", f"{t:.3f}", "-i", str(mp4))]
+    each = "".join(f"[{n}:v]trim=end_frame=1,scale=960:540[f{n}];" for n in range(len(times)))
+    done = subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", each + "[f0][f1][f2]vstack=3", "-frames:v", "1", "-q:v", "3", str(out)],
+                          capture_output=True, text=True, errors="replace")
+    return Path(out) if done.returncode == 0 and Path(out).is_file() else None
+
+
+def nothing(text):
+    return str(text).strip().lower().strip(". ") in NOTHING
+
+
+def seen_side(seen):
+    """What the reader saw, in the topics of the comparison."""
+    main = "" if "vehicle" in seen["main_person"].lower()[:16] else seen["main_person"]
+    people = "; ".join(x for x in (main, seen["others"]) if not nothing(x))
+    return {"place": seen["place"], "people": people or "none", "vehicles": seen["vehicles"], "event": f"{seen['happening']} {seen['stands_out']}"}
+
+
+def plain_words(text):
+    return re.sub(r"[^a-z0-9' ]+", " ", text.lower().replace("\u2019", "'")).split()
+
+
+def quoted_words(seen, note_text):
+    """A run of words that the reader read in the picture (a subtitle, a sign) and the note quotes too, or None."""
+    note = " " + " ".join(plain_words(note_text)) + " "
+    for line in seen["words"]:
+        words = plain_words(line)
+        for size in range(len(words), LONG_WORDS - 1, -1):
+            for n in range(len(words) - size + 1):
+                run = " ".join(words[n:n + size])
+                if (size >= SAME_WORDS or len(run.replace(" ", "")) >= LONG_LETTERS) and f" {run} " in note:
+                    return run
+    return None
+
+
+def fits(claim, seen, topics, note_text):
+    """(whether the note and the picture can be the same moment, why). topics: the comparer's {topic: {"why", "verdict"}}; a topic that
+    one side says nothing about never counts."""
+    words = quoted_words(seen, note_text)
+    if words:
+        return True, f'both have the words "{words}"'
+    side = seen_side(seen)
+    said = {t: "unsaid" if nothing(claim[t]) or nothing(side[t]) else topics[t]["verdict"] for t in TOPICS}
+    day = ("bright day", "cloudy day")
+    dark = claim["light"] in day and seen["light"] == "night" or claim["light"] == "night" and seen["light"] in day
+    match, clash = [t for t in TOPICS if said[t] == "match"], [t for t in TOPICS if said[t] == "clash"] + ["day or night"] * dark
+    ok = len(match) >= MIN_MATCHES and len(match) - len(clash) >= MIN_SCORE
+    return ok, f"the same: {', '.join(match) or 'nothing'}; different: {', '.join(clash) or 'nothing'}"
+
+
+def check_note(text, mp4, length_s, sheet, ask=ask_local):
+    """{"fits": True, False, or None when it couldn't be checked, "why", "seen", "claim", "topics"} for one note and its clip. The
+    reader is asked first, and gets nothing of the note but the second to look at."""
+    note = read_note(text)
+    out = {"fits": None, "why": note_fault(note, length_s), "seen": None, "claim": None, "topics": None}
+    if out["why"]:
+        return out
+    picture = payoff_frames(mp4, note["payoff_s"], length_s, sheet)
+    out["seen"] = picture and ask(READ, {}, SEEN, picture)
+    told = f"{note['what']}\nTHE BIG MOMENT: {note['payoff_text']}"
+    told = re.sub(r"\bJason\b", "the player (a man)", re.sub(r"\bLucia\b", "the player (a woman)", told))       # a picture shows no names
+    out["claim"] = out["seen"] and ask(CLAIM, {"NOTE": told, "SECOND": f"{note['payoff_s']:g}"}, CLAIMED)
+    if out["claim"]:
+        table = lambda side: "\n".join(f"{t}: {side[t]}" for t in TOPICS)
+        out["topics"] = ask(COMPARE, {"NOTE": table(out["claim"]), "FRAMES": table(seen_side(out["seen"]))}, dict.fromkeys(TOPICS, TOPIC))
+    if not out["topics"]:
+        out["why"] = "the local model gave no usable answer"
+        return out
+    out["fits"], out["why"] = fits(out["claim"], out["seen"], out["topics"], text)
+    return out
+
+
+def reader_ready():
+    """Stops the run before any quota is spent when the local model can't be asked: notes nobody can check are never ranked."""
+    try:
+        vlm.check_ollama(READER)
+    except vlm.VlmError as e:
+        raise WatchError(f"{e}. Nothing was started: without it no note can be checked. Start Ollama and run the same command again") from None
+
+
+def room_for_reader(log=print):
+    """Lets the model go when memory runs low, and stops when that doesn't help (index.py's limits)."""
+    free = index.free_ram_gb()
+    if free is not None and free < index.MIN_FREE_RAM_GB:
+        vlm.unload(READER)
+        free = index.free_ram_gb()
+        if free is not None and free < index.MIN_FREE_RAM_GB:
+            raise WatchError(f"only {free:.1f} GB of memory is free. Close something and run the same command again: nothing is lost")
+        log("  memory was low: the local model was let go, and loads again")
+
+
+def check_notes(folder, state, ask=ask_local, log=print):
+    """Checks each new note against its clip's frames, and keeps what came out with the clip."""
+    folder = Path(folder)
+    (folder / "frames").mkdir(exist_ok=True)
+    for c in state["clips"]:
+        if c.get("result") != "note" or c.get("check"):
+            continue
+        if ask is ask_local:
+            room_for_reader(log)
+        text = (folder / "gemini" / "notes" / f"{c['clip']}.md").read_text(encoding="utf-8", errors="replace")
+        c["check"] = check_note(text, folder / "gemini" / "clips" / f"{c['clip']}.mp4", c["length_s"], folder / "frames" / f"{c['clip']}.jpg", ask)
+        write_state(folder, state)
+        log(f"  {c['clip']}: " + {True: "the frames fit the note", False: "THE FRAMES DON'T FIT THE NOTE", None: "NOT CHECKED"}[c["check"]["fits"]] + f" ({c['check']['why']})")
+
+
+def prompts_hash():
+    """What the check is made of: another prompt or rule is another check, whose results nobody has measured."""
+    rule = [READER, FRAMES_AT, TOPICS, MIN_MATCHES, MIN_SCORE, SAME_WORDS, LONG_WORDS, LONG_LETTERS]
+    return hashlib.sha256(json.dumps([*(vlm.load_prompt(n)[1] for n in (READ, CLAIM, COMPARE)), rule]).encode()).hexdigest()[:16]
+
+
+def reliable(proof=None):
+    """(whether the check may be trusted, its numbers in words). The owner's bar, on Dec 22's notes: at most 6 of 48 good notes flagged, at
+    least 16 of 20 wrong pairs caught, and the note that really was wrong (008) caught."""
+    got = proof or index.read_json(PROOF)
+    if not isinstance(got, dict) or got.get("check") != prompts_hash():
+        return False, "this version of the check was never measured"
+    ok = got["flagged"] <= 6 and got["good"] == 48 and got["caught"] >= 16 and got["wrong"] == 20 and got["known_wrong_caught"] is True
+    return ok, (f"it flagged {got['flagged']} of {got['good']} good notes and caught {got['caught']} of {got['wrong']} wrong ones"
+                + ("" if got["known_wrong_caught"] else ", and missed the one real wrong note"))
+
+
+# --- Ranking ---
+
+TOP, CARS, A_KIND, PAYOFF_FROM = 5, 1, 2, 6        # ideas on the page, of them cars, of one kind; the lowest payoff score
+TOO_LITTLE = "too little Gemini quota"
+RANK_PROMPT = """Read brief.md in this folder, then every note in notes\\. Each note is about one clip that somebody watched; its number is its file name.
+Choose the clips that would make the best Shorts for this channel, best first: at most {top}, at most {cars} of the kind car, at most {kind} of
+any one kind. Fewer is fine, and so is none. Judge by the brief, not by the scores alone.
+Write ranking.json in this folder, a JSON list and nothing else:
+[{{"clip": "001", "title": "<the idea in at most 8 plain words>", "why": "<one short sentence: why a stranger would stay>",
+   "first_line": "<the first line of voice, or the caption>", "risk": "<the biggest risk, one short sentence>"}}]
+Work alone: no sub-agents, no commands, no browser, nothing outside this folder. Write only ranking.json, then stop."""
+
+
+def note_of(folder, c):
+    return read_note((Path(folder) / "gemini" / "notes" / f"{c['clip']}.md").read_text(encoding="utf-8", errors="replace"))
+
+
+def why_not(folder, c, taken):
+    """Why a clip is no idea, in plain words, or None. Asked anew each time the page is made: the owner may have posted since."""
+    if c.get("result") != "note":
+        return {None: "not watched yet"}.get(c.get("result")) or c.get("why_not") or c["result"]
+    held = reasons(on_file(taken["spans"], c["video"], c.get("place")), c["start_s"], c["end_s"]).replace("already watched", "").strip(", ")
+    check, note = c.get("check") or {}, note_of(folder, c)
+    if held:
+        return f"its seconds are {held} now"
+    if check.get("fits") is None:
+        return f"its note couldn't be checked: {check.get('why') or 'not done yet'}"
+    if check["fits"] is not True:
+        return f"the frames at the payoff don't fit its note ({check['why']})"
+    if note["payoff"] < PAYOFF_FROM:
+        return f"payoff score {note['payoff']} of 10: nothing under {PAYOFF_FROM} is an idea"
+    return None
+
+
+def pick(order, kinds):
+    """The first clips of order that keep the owner's limits: TOP in all, CARS cars, A_KIND of one kind. kinds: {clip: kind} of the
+    clips that may be ideas at all; any other name, or one twice, is passed over."""
+    out = []
+    for clip in order:
+        kind = kinds.get(clip)
+        same = sum(1 for c in out if kinds[c] == kind)
+        if kind and clip not in out and len(out) < TOP and same < (CARS if kind == "car" else A_KIND):
+            out.append(clip)
+    return out
+
+
+def read_ranking(path):
+    """{clip: its row}, best first, of a ranking.json; {} when it can't be read."""
+    got = index.read_json(path) if Path(path).is_file() else None
+    rows = [r for r in got if isinstance(r, dict) and isinstance(r.get("clip"), str)] if isinstance(got, list) else []
+    return {r["clip"]: {k: str(r.get(k) or "") for k in ("title", "why", "first_line", "risk")} for r in rows}
+
+
+def rank(folder, state, taken, agy, quota, log=print, sleep=time.sleep):
+    """Sets state["ideas"], best first, from the notes that passed. Gemini puts them in order, from the notes alone; with fewer than two,
+    without quota, or when that call fails or did something it may not, their own scores do."""
+    folder = Path(folder)
+    notes = {c["clip"]: note_of(folder, c) for c in state["clips"] if why_not(folder, c, taken) is None}
+    by_score, kinds = sorted(notes, key=lambda c: (-notes[c]["payoff"], -notes[c]["stop"], c)), {c: n["kind"] for c, n in notes.items()}
+    last = state.get("ranking") or {}
+    of = sorted(notes)
+    if last and set(notes) <= set(last["of"]) and TOO_LITTLE not in last["how"]:       # a clip less needs no new call
+        of, ranked, how = last["of"], last["rows"], last["how"]
+    elif len(notes) < 2 or quota["five"] < RANK_5H or quota["week"] < RANK_WEEK:
+        ranked, how = {}, "by their scores" + ("" if len(notes) < 2 else f": {TOO_LITTLE} was left to rank them")
+    else:
+        home = folder / "ranking" / f"{len(state.get('rankings', [])) + 1}"
+        (home / "notes").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(BRIEF, home / "brief.md")
+        for c in notes:
+            shutil.copyfile(folder / "gemini" / "notes" / f"{c}.md", home / "notes" / f"{c}.md")
+        state.setdefault("rankings", []).append(sorted(notes))
+        write_state(folder, state)
+        log(f"Gemini ranks {len(notes)} note(s), about 4 minutes")
+        trace = folder / "agy" / f"ranking{home.name}.jsonl"
+        run_agy(agy, RANK_PROMPT.format(top=TOP, cars=CARS, kind=A_KIND), home, trace, WAIT_S, sleep=sleep)
+        verdict, ranked, how = judge_trace(trace, home, {"ranking.json"}), read_ranking(home / "ranking.json"), "by Gemini"
+        if verdict["problems"] or not ranked and not isinstance(index.read_json(home / "ranking.json"), list):
+            ranked, how = {}, "by their scores: the ranking call " + (f"was rejected ({verdict['problems'][0]})" if verdict["problems"] else "failed")
+            log(f"  {how}")
+    state["ranking"] = {"of": of, "rows": ranked, "how": how}
+    state["ideas"] = pick(list(ranked) if how == "by Gemini" else by_score, kinds)
+    write_state(folder, state)
+    return state["ideas"]
+
+
+# --- The page ---
+
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Short ideas, {day}</title>
+<style>
+:root {{ color-scheme: light dark; --line: #8886; --soft: #8881; }}
+body {{ font: 17px/1.5 system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }}
+h1 {{ font-size: 28px; margin: 0 0 4px; }} h2 {{ font-size: 22px; margin: 0 0 12px; }}
+.idea {{ border-top: 1px solid var(--line); padding: 28px 0; }}
+.media {{ display: flex; gap: 12px; flex-wrap: wrap; }} .media > * {{ flex: 1 1 360px; min-width: 0; }}
+video, img {{ width: 100%; aspect-ratio: 16/9; border-radius: 6px; background: #000; display: block; }}
+figure {{ margin: 0; }} figcaption {{ font-size: 14px; opacity: .75; margin-top: 4px; }}
+dl {{ display: grid; grid-template-columns: 130px 1fr; gap: 8px 16px; margin: 16px 0 0; }} dt {{ font-weight: 600; }} dd {{ margin: 0; }}
+.status {{ font-weight: 700; }} .warn {{ border: 2px solid #c60; padding: 10px 14px; border-radius: 6px; }}
+li {{ margin: 6px 0; }} .small {{ font-size: 15px; }} @media (max-width: 520px) {{ dl {{ grid-template-columns: 1fr; gap: 2px; }} dd {{ margin-bottom: 10px; }} }}
+</style></head><body>
+<h1>{title}</h1>
+<p>{summary}</p>
+{warning}
+<ol class="small"><li>Play each clip.</li><li>If you like one, tell Claude its number and this page's date.</li>
+<li>Nothing here is posted, rendered or locked, and no recording was changed.</li></ol>
+{ideas}
+<h2>Watched, but no idea</h2>
+{others}
+<h2>Your saved clips that weren't watched</h2>
+{left_out}
+</body></html>
+"""
+
+
+def still_of(folder, c, payoff_s):
+    out = Path(folder) / "stills" / f"{c['clip']}.jpg"
+    out.parent.mkdir(exist_ok=True)
+    if not out.is_file():
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(0.0, min(payoff_s, c['length_s'] - 0.15)):.3f}", "-i",
+                        str(Path(folder) / "gemini" / "clips" / f"{c['clip']}.mp4"), "-frames:v", "1", "-q:v", "3", str(out)], capture_output=True)
+    return out
+
+
+def status_of(c, note, taken):
+    """free, a draft that shows some of it, and MAYBE STORY, in words."""
+    out, a, b = [], c["start_s"], c["end_s"]
+    drafts = {name: sum(max(0.0, min(b, y) - max(a, x)) for x, y, n in on_file(taken["drafts"], c["video"], c.get("place")) if n == name)
+              for _, _, name in on_file(taken["drafts"], c["video"], c.get("place"))}
+    out += [f"draft exists: {name} shows {s:.1f} s of this clip" for name, s in drafts.items() if s > 0] or ["free: not posted, no draft"]
+    if note["story"] != "no" or c.get("story"):
+        out.append(f"MAYBE STORY, ask the owner ({'; '.join(x for x in (note['story_why'] if note['story'] != 'no' else '', c.get('story')) if x)})")
+    return out
+
+
+def tidy(text):
+    return html.escape(" ".join(re.sub(r"[*`]", "", str(text)).split()))
+
+
+def write_page(folder, state, taken, quota=None):
+    """ideas.html, from what is in the folder: it opens without the internet, as every path in it is inside the folder."""
+    folder, day, ideas = Path(folder), Path(folder).parent.name, []
+    by = {c["clip"]: c for c in state["clips"]}
+    chosen = [c for c in state.get("ideas") or [] if why_not(folder, by[c], taken) is None]
+    quota = quota or dict(zip(("five", "week"), (state.get("quota") or [[None, None, None]])[-1][1:]))
+    said = (state.get("ranking") or {}).get("rows") or {}
+    for n, clip in enumerate(chosen, 1):
+        c, note = by[clip], note_of(folder, by[clip])
+        row, status = said.get(clip) or {}, status_of(c, note, taken)
+        still_of(folder, c, note["payoff_s"])
+        at = make_short.clock(c["start_s"] + note["payoff_s"])
+        facts = [("What happens", note["what"]), ("Why it could work", row.get("why")), ("First line", row.get("first_line") or note["first_line"]),
+                 ("Payoff", f"second {note['payoff_s']:g} of this clip ({at} in {c['video']}): {note['payoff_text']}"),
+                 ("Biggest risk", row.get("risk") or note["problems"]), ("Kind", f"{note['kind']}; payoff {note['payoff']} of 10, stop scrolling {note['stop']} of 10")]
+        ideas.append(f'<section class="idea" id="idea-{n}"><h2>{n}. {tidy(row.get("title") or note["first_line"] or "Idea " + clip)}</h2>\n<div class="media">'
+                     f'<figure><video controls preload="metadata" poster="stills/{clip}.jpg" src="gemini/clips/{clip}.mp4"></video><figcaption>Clip {clip}</figcaption></figure>'
+                     f'<figure><img src="stills/{clip}.jpg" alt="The payoff, second {note["payoff_s"]:g}"><figcaption>The payoff, second {note["payoff_s"]:g}</figcaption></figure></div>\n<dl>'
+                     + "".join(f"<dt>{k}</dt><dd>{tidy(v)}</dd>" for k, v in facts if v)
+                     + f'<dt>Status</dt><dd class="status">{"<br>".join(tidy(s) for s in status)}</dd></dl></section>')
+    trusted, numbers = reliable()
+    items = lambda rows: "<ul class=\"small\">" + "".join(f"<li>{tidy(r)}</li>" for r in rows) + "</ul>" if rows else "<p class=\"small\">None.</p>"
+    others = [f"Clip {c['clip']} ({c['video']} at {make_short.clock(c['start_s'])}): {why_not(folder, c, taken) or 'good enough, but the better ones or the limit of a kind came first'}"
+              for c in state["clips"] if c["clip"] not in chosen]
+    watched = sum(1 for c in state["clips"] if c.get("result") in ("note", "no note", "rejected"))
+    left = f" Gemini quota left: {quota['five']} % of the 5 hours, {quota['week']} % of the week, when this run ended." if quota.get("five") is not None else ""
+    page = PAGE.format(day=day, title=f"{len(chosen)} Short idea{'s' * (len(chosen) != 1)}, {day}" if chosen else f"No good idea today, {day}",
+                       summary=tidy(f"Gemini watched {watched} clip(s)." + (f" Ranked {state['ranking']['how']}." if chosen else "") + left),
+                       warning="" if trusted else f'<p class="warn">The check of the notes against the picture is <b>not reliable yet</b>: {tidy(numbers)}. Watch each clip yourself before you believe its text.</p>',
+                       ideas="\n".join(ideas), others=items(others), left_out=items([f"{r['video']}: {r['why']}" for r in state.get("left_out") or []]))
+    part = folder / "ideas.html.part"
+    part.write_text(page, encoding="utf-8", newline="\n")
+    part.replace(folder / "ideas.html")
+    return folder / "ideas.html"
+
+
+# --- The command ---
+
+def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.sleep, log=print, examples=None, ask=ask_local):
+    """The whole run, or the rest of one that was stopped. Returns the day's folder; its ideas.html is made anew each time."""
     root, now = Path(root), now or datetime.now(timezone.utc)
     today, agy = now.astimezone().strftime("%Y-%m-%d"), agy or agy_command()
     folder = day_folder(root, now)
@@ -694,11 +1054,14 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
     with alone(folder):
         state = read_state(folder)
         finish_open(folder, state, root, today, sleep=sleep, log=log)
+        if ask is ask_local:
+            reader_ready()
         seen_today = lambda: sum(1 for r in read_watched(root) if r["day"] == today)
         quota = quota_now(agy)
+        state.setdefault("quota", []).append([datetime.now().strftime("%H:%M"), quota["five"], quota["week"]])
         n, why = may_watch(quota, seen_today(), now)
         n = min(n, A_DAY if count is None else count)
-        log(f"Gemini quota: {quota['five']} % of the 5 hours, {quota['week']} % of the week. Up to {n} clip(s) now.")
+        log(f"Gemini quota: {quota['five']} % of the 5 hours, {quota['week']} % of the week. Up to {n} clip(s) now{'' if n else ': ' + why}.")
         if state["finished"] and n:
             chosen, out = choose(n, root, taken=read_taken(root, examples=examples), still=still, log=log)
             for k, c in enumerate(chosen, len(state["clips"]) + 1):
@@ -717,12 +1080,94 @@ def run(count=None, root=ROOT, agy=None, now=None, still=still_from, sleep=time.
                 break
             verdict = watch_batch(folder, state, batch, root, agy, today, log, sleep)
             quota = quota_now(agy)
+            state["quota"].append([datetime.now().strftime("%H:%M"), quota["five"], quota["week"]])
             log(f"Gemini quota: {quota['five']} % of the 5 hours, {quota['week']} % of the week.")
             if verdict["problems"] or not verdict["ended"]:
+                why = "the last call was rejected" if verdict["problems"] else "the last call stopped"
                 break
-            n = min(n - len(batch), may_watch(quota, seen_today(), now)[0])
+            left, why = may_watch(quota, seen_today(), now)
+            n = min(n - len(batch), left)
+        if any(c.get("result") == "note" and not c.get("check") for c in state["clips"]):
+            log("Checking the notes against the picture:")
+            with heavy.job("watch.py: the frame check", log=None):
+                try:
+                    check_notes(folder, state, ask, log)
+                finally:
+                    if ask is ask_local:
+                        vlm.unload(READER)
+        taken = read_taken(root, examples=examples)
+        if state["clips"]:
+            rank(folder, state, taken, agy, quota, log, sleep)
+            quota = quota_now(agy)
+            state["quota"].append([datetime.now().strftime("%H:%M"), quota["five"], quota["week"]])
+        page = write_page(folder, state, taken, quota)
         if pending(state):
-            log(f"{len(pending(state))} clip(s) still wait: {why if not n else 'the last call stopped'}. Run the same command again later.")
+            log(f"{len(pending(state))} clip(s) still wait ({why}). Run the same command again later: it goes on from there.")
         state["finished"] = not pending(state)
         write_state(folder, state)
+        log(f"{len(state.get('ideas') or [])} idea(s). Open {page}")
     return folder
+
+
+def remake_page(root=ROOT, log=print, examples=None):
+    """The newest run's page once more, with today's locks and drafts and the check's latest numbers. No call, no choice."""
+    folder = max((p.parent for p in (Path(root) / "review").glob("????-??-??/watch/watch.json")), default=None)
+    if not folder:
+        raise WatchError("there is no run yet, so there is no page")
+    with alone(folder):
+        log(f"Open {write_page(folder, read_state(folder), read_taken(root, examples=examples))}")
+
+
+def dry_run(count, root=ROOT, log=print):
+    """Lists what a run would watch. Nothing is cut, written, or asked of Gemini or the local model."""
+    folder, now = day_folder(root, datetime.now(timezone.utc)), datetime.now(timezone.utc)
+    state = read_state(folder)
+    if not state["finished"]:
+        log(f"A run isn't finished: {folder}. The next one goes on with it:")
+        for c in pending(state):
+            log(f"  {c['clip']}  {chosen_line(c)}")
+        return
+    try:
+        quota = quota_now(agy_command())
+        n, why = may_watch(quota, sum(1 for r in read_watched(root) if r["day"] == now.astimezone().strftime("%Y-%m-%d")), now)
+        log(f"Gemini quota: {quota['five']} % of the 5 hours, {quota['week']} % of the week: up to {n} clip(s) now ({why}).")
+    except WatchError as e:
+        n = A_DAY
+        log(f"The Gemini quota isn't known ({e}). This lists {n}.")
+    chosen, out = choose(min(n or A_DAY, count or A_DAY), root, log=log)
+    log(f"{len(chosen)} clip(s), {sum(c['end_s'] - c['start_s'] for c in chosen) / 60:.1f} min. Left out of your saved clips:")
+    for r in out:
+        log(f"  {r['video']}: {r['why']}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="From footage on disk to a short ranked list of Short ideas (docs/watch.md).")
+    ap.add_argument("--dry-run", action="store_true", help="only list what it would watch: nothing is cut, written or watched")
+    ap.add_argument("--clips", type=int, metavar="N", help=f"watch at most N clips now (never more than {A_DAY} a day)")
+    ap.add_argument("--page", action="store_true", help="only make the last run's ideas.html again: what you posted since leaves it")
+    ap.add_argument("--seed", metavar="CLIPS_JSON", help="put an earlier hand-made run's clips in the watched record, and stop")
+    args = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace", line_buffering=True)
+    fastff.use()
+    try:
+        if args.clips is not None and args.clips < 1:
+            raise WatchError("--clips needs a number from 1 up")
+        if args.seed:
+            print(f"{seed(args.seed)} clip(s) added to {ROOT / RECORD}")
+        elif args.page:
+            remake_page()
+        elif args.dry_run:
+            dry_run(args.clips)
+        else:
+            run(args.clips)
+        return 0
+    except heavy.Busy as e:
+        print(f"ERROR: {e}\nRun the same command again when that is done: nothing is lost.")
+    except (WatchError, index.StateError) as e:
+        print(f"ERROR: {e}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

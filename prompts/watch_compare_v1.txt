@@ -1,0 +1,16 @@
+A and B each describe a moment in a GTA 6 video. I need to know whether it can be the same moment.
+
+A, from someone who watched the whole clip:
+{NOTE}
+
+B, from someone who saw 3 still frames of 3 seconds:
+{FRAMES}
+
+B sees only stills, so B often misses a hit, a jump or a joke, names things loosely (a sedan for a sports car, a lab for a garage, a camera for a gun) and lists more in the background. That is no clash.
+
+For each topic write "why" in a few words, then "verdict", exactly one of:
+- match: both speak of the same thing, even loosely
+- clash: both can't be true of the same 3 seconds (a kitchen and a highway, a helicopter and a fist fight, a crowd and an empty road)
+- unsaid: one of them doesn't speak of it
+
+The topics: "place" (match if one spot can be part of the other, or beside it), "people" (who is there and what they do), "vehicles", "event" (what happens). Answer with JSON only.

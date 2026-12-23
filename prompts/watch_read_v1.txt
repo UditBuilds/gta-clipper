@@ -1,0 +1,13 @@
+These are 3 frames, one above the other, from about 3 seconds of a GTA 6 gameplay clip, in time order. Say only what you can see. Don't guess at a story, and write "none" or "unclear" where that is the truth.
+
+Ignore the game's own overlay: the small map at the bottom left, icons and button hints. But copy any subtitle (a line of speech near the bottom, often "Name: words") exactly into "words", and also words on signs, trucks and shop fronts.
+
+Answer with JSON only:
+- "place": where this is, in a few words (a highway, a kitchen, a parking lot, a boat on open water, a beach, a map screen...)
+- "light": exactly one of: bright day, cloudy day, sunset or dawn, night, indoors, unclear
+- "main_person": the person the camera follows, with clothes and what they are doing, or "in a vehicle"
+- "others": the other people or animals you can see, how they look and what they are doing
+- "vehicles": each vehicle that stands out, with its colour and kind (a red pickup, a white helicopter...)
+- "happening": what changes from the first frame to the last, in one or two sentences
+- "stands_out": the one thing in these frames that a viewer would remember
+- "words": a list of the words you can read, each line once

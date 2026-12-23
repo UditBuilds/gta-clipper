@@ -25,6 +25,7 @@ import heavy
 import index
 import testkit
 import watch
+import watch_proof
 
 CHECKS = []
 P = "Grand Theft Auto VI_"
@@ -296,6 +297,8 @@ step("read_file", Path=str(here / "brief.md"))
 if "ranking.json" in prompt:
     for p in sorted((here / "notes").glob("*.md")):
         step("read_file", Path=str(p))
+    for tool, given in plan.get("rank_extra", []):
+        step(tool, **given)
     (here / "ranking.json").write_text(json.dumps(plan.get("ranking", [])), encoding="utf-8")
     step("write_file", Path=str(here / "ranking.json"))
 for n, clip in enumerate(re.findall(r"clips.(\d{3})\.mp4: [\d.]+ s long", prompt), 1):
@@ -351,13 +354,17 @@ class Day(World):
         path = self.fake / name
         return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
 
+    def batches(self):
+        """How many calls watched clips (the others rank)."""
+        return sum("ranking.json" not in p for p in self.lines("prompts.txt"))
+
     def run(self, **more):
         """watch.run with the stand-in; its folder's state, or the WatchError's text."""
         os.environ["FAKE_AGY"] = str(self.fake)
         self.said = []
         try:
             self.folder = watch.run(root=self.root, agy=AGY, now=NOW, sleep=lambda s: time.sleep(0.05), log=self.said.append,
-                                    examples=self.root / "examples", **more)
+                                    examples=self.root / "examples", **{"ask": model(), **more})
         except watch.WatchError as e:
             return str(e)
         return watch.read_state(self.folder)
@@ -376,7 +383,7 @@ def no_batch_starts_under_40_percent_of_the_5_hours():
                        ("claude", {"usage": "Claude and GPT models\tFive Hour Limit Remaining\t100%\t\nClaude and GPT models\tWeekly Limit Remaining\t100%\t"})):
         with Day(**plan) as d:
             got = d.run()
-            out[name] = (results(got), len(d.lines("calls.txt")), len(list((d.root / "review").rglob("*.mp4"))))
+            out[name] = (results(got), d.batches(), len(list((d.root / "review").rglob("*.mp4"))))
     ok = (out["39"] == ({}, 0, 0) and out["40"][0] == {"001": "note", "002": "note", "003": "note"} and out["40"][1] == 1
           and all("nothing was started" in out[k][0] and out[k][1:] == (0, 0) for k in ("odd", "claude")))
     return ok, out
@@ -420,7 +427,7 @@ def a_call_that_outlives_the_program_is_waited_for():
         child.wait()
         working = len(d.lines("opened.txt")) < 3
         got = results(d.run())
-        opened, calls = d.lines("opened.txt"), len(d.lines("calls.txt"))
+        opened, calls = d.lines("opened.txt"), d.batches()
     ok = working and got == {"001": "note", "002": "note", "003": "note"} and opened == ["001", "002", "003"] and calls == 1
     return ok, (working, got, opened, calls, d.said)
 
@@ -504,7 +511,7 @@ def the_prompt_has_each_clips_length_and_the_laptop_stays_free():
         brief = (d.folder / "gemini" / "brief.md").read_bytes() == watch.BRIEF.read_bytes()
         told = {c: float(s) for c, s in re.findall(r"clips.(\d{3})\.mp4: ([\d.]+) s long", prompt)}
         real = {p.stem: watch.saved_clips.duration_of(p) for p in (d.folder / "gemini" / "clips").iterdir()}
-    ok = (set(told) == set(real) == {"001", "002", "003"} and all(0 <= real[c] - told[c] < 0.11 for c in told) and brief and held == ["False"]
+    ok = (set(told) == set(real) == {"001", "002", "003"} and all(0 <= real[c] - told[c] < 0.11 for c in told) and brief and set(held) == {"False"}
           and "--model gemini-4-carbon-high" in call and "--mode accept-edits" in call and "--output-format stream-json" in call)
     return ok, (told, real, call, held, results(got))
 
@@ -546,9 +553,206 @@ def a_test_can_not_start_the_real_agy():
         return "real agy" in str(e), str(e)
 
 
+# --- 3. Does the note fit the picture? ---
+
+BEACH = {"place": "a beach", "light": "bright day", "main_person": "a man in red shorts, waving", "others": "a dog", "vehicles": "none",
+         "happening": "The man falls over.", "stands_out": "the dog", "words": ["Local: Get off my beach, man!"]}
+CLAIM = {"place": "a beach", "light": "bright day", "people": "a man waving", "vehicles": "none", "event": "a man falls over"}
+
+
+def model(seen=BEACH, claim=CLAIM, topics=("match", "match", "unsaid", "match"), asked=None):
+    """A stand-in for the local model, which keeps what it was asked."""
+    def ask(name, fill, properties, jpeg=None):
+        if asked is not None:
+            asked.append((name, dict(fill), jpeg))
+        return {watch.READ: seen, watch.CLAIM: claim}.get(name, {t: {"why": "x", "verdict": v} for t, v in zip(watch.TOPICS, topics)})
+    return ask
+
+
+NOTE = ("- **What happens:** Jason waves at 3s.\n- **What is said or heard:** \"Get off my beach, man\" (4s)\n- **The payoff:** At 5s he falls over.\n"
+        "PAYOFF SECOND: 5\nKIND: npc\nSTOP SCORE: 6\nPAYOFF SCORE: 7\nMAIN STORY: no - none")
+
+
+@check
+def the_reader_never_sees_the_note():
+    """the first question goes out with the picture and nothing else: no word of the note is in it, not even filled into the prompt; the
+    note goes only to the second question, which gets no picture, and there Jason is "a man", as a picture shows no names"""
+    asked = []
+    with tempfile.TemporaryDirectory() as box:
+        got = watch.check_note(NOTE, video(30), 30.0, Path(box) / "f.jpg", model(asked=asked))
+        size = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(Path(box) / "f.jpg")],
+                              capture_output=True, text=True).stdout.strip()
+    names, fills, pictures = zip(*asked)
+    ok = (names == (watch.READ, watch.CLAIM, watch.COMPARE) and fills[0] == {} and pictures[0] and pictures[1] is None and pictures[2] is None
+          and "a man" in fills[1]["NOTE"] and "Jason" not in fills[1]["NOTE"] and "{" not in watch.vlm.load_prompt(watch.READ)[0]
+          and got["fits"] is True and size == "960,1620")
+    return ok, (names, fills[0], fills[1], size, got["why"])
+
+
+@check
+def a_note_that_does_not_fit_its_frames_is_caught():
+    """most topics clash, or too little matches, or it is day in one and night in the other: it doesn't fit; what one side says nothing
+    about never counts as a match, whatever the comparer answers; words that were read in the picture and are quoted in the note
+    settle it, but only 4 in a row or 3 long ones"""
+    verdict = lambda text=NOTE.replace("beach", "street"), **more: watch.check_note(text, video(30), 30.0, VIDEOS / "f.jpg", model(**more))["fits"]
+    night = {**BEACH, "light": "night"}
+    got = {"fits": verdict(), "clash": verdict(topics=("clash", "clash", "unsaid", "match")), "one match": verdict(topics=("match", "unsaid", "unsaid", "unsaid")),
+           "even": verdict(topics=("match", "clash", "unsaid", "match")), "tie": verdict(topics=("match", "clash", "clash", "match"), claim={**CLAIM, "vehicles": "a bus"},
+                                                                                         seen={**BEACH, "vehicles": "a boat"}),
+           "nothing said": verdict(topics=("match", "match", "match", "unsaid"), claim={**CLAIM, "people": "none"}), "night": verdict(seen=night, topics=("match", "unsaid", "unsaid", "match")),
+           "same words": verdict(NOTE, topics=("clash",) * 4), "few words": verdict(NOTE.replace("Get off my beach, man", "off my"), topics=("clash",) * 4)}
+    want = {"fits": True, "clash": False, "one match": False, "even": True, "tie": False, "nothing said": False, "night": True, "same words": True, "few words": False}
+    return got == want, got
+
+
+@check
+def what_can_not_be_checked_is_never_called_right():
+    """a payoff past the clip's end, a note without its fields and an answer the model can't give: "not checked", never True"""
+    dead = lambda name: (lambda n, *a: None if n == name else model()(n, *a))
+    with tempfile.TemporaryDirectory() as box:
+        frames = Path(box) / "f.jpg"
+        got = [watch.check_note(NOTE.replace("SECOND: 5", "SECOND: 35"), video(30), 30.0, frames, model()), watch.check_note("nothing here", video(30), 30.0, frames, model()),
+               *(watch.check_note(NOTE, video(30), 30.0, frames, dead(n)) for n in (watch.READ, watch.CLAIM, watch.COMPARE)),
+               watch.check_note(NOTE, Path(box) / "gone.mp4", 30.0, frames, model())]
+    return all(g["fits"] is None and g["why"] for g in got), got
+
+
+@check
+def the_label_comes_from_the_measured_numbers():
+    """at most 6 of 48 good notes flagged, at least 16 of 20 wrong pairs caught, and 008 caught: reliable; one short of any of them, or a
+    prompt changed since the numbers were taken: not reliable yet"""
+    good = {"check": watch.prompts_hash(), "good": 48, "flagged": 6, "wrong": 20, "caught": 16, "known_wrong_caught": True}
+    got = [watch.reliable({**good, **more})[0] for more in ({}, {"flagged": 7}, {"caught": 15}, {"known_wrong_caught": False}, {"check": "another"}, {"good": 40, "flagged": 0})]
+    return got == [True, False, False, False, False, False], got
+
+
+@check
+def the_proofs_wrong_pairs_are_fair():
+    """the 20 pairs are the committed ones: 20 notes, 20 clips, none its own, and the same again from the same seed; the payoff second is
+    inside the wrong clip"""
+    day = {f"{n:03d}": (NOTE.replace("SECOND: 5", f"SECOND: {n}"), None, 30.0 + n) for n in range(1, 49)}
+    first, again = watch_proof.choose_pairs(day), watch_proof.choose_pairs(day)
+    kept = json.loads(watch_proof.PAIRS.read_text(encoding="utf-8"))["pairs"]
+    fair = lambda pairs: len(pairs) == len({n for n, _ in pairs}) == len({c for _, c in pairs}) == 20 and all(n != c for n, c in pairs)
+    return first == again and fair(first) and fair(kept) and all(int(n) + 2 <= day[c][2] for n, c in first), (first, kept)
+
+
+# --- 4. Ranking and the page ---
+
+def page_of(day):
+    return (day.folder / "ideas.html").read_text(encoding="utf-8")
+
+
+def idea(clip, **more):
+    return {"clip": clip, "title": f"Title {clip}", "why": "w", "first_line": f"Say {clip}", "risk": "r", **more}
+
+
+@check
+def a_note_that_disagrees_with_its_frames_is_not_ranked():
+    """three clips watched, and the picture of the second doesn't fit its note: the ranking call never gets that note, and although it
+    names the clip first, it is no idea and the page says why; a clip that couldn't be checked is no idea either"""
+    def ask(name, fill, properties, jpeg=None):
+        if name == watch.COMPARE and "liar" in fill["NOTE"]:
+            return model(topics=("clash",) * 4)(name, fill, properties)
+        if name == watch.CLAIM:
+            return None if "clip 003" in fill["NOTE"] else {**CLAIM, "people": "liar" if "clip 002" in fill["NOTE"] else "a man"}
+        return model()(name, fill, properties)
+    with Day(saved=(CUT, NEW, FREE, PART), ranking=[idea("002"), idea("003"), idea("004"), idea("001")]) as d:
+        state = d.run(ask=ask)
+        given = sorted(p.name for p in (d.folder / "ranking").rglob("notes/*.md"))
+        text = page_of(d)
+    ok = (state["ideas"] == ["004", "001"] and given == ["001.md", "004.md"] and "don&#x27;t fit its note" in text and "couldn&#x27;t be checked" in text
+          and "Title 002" not in text and text.index("Title 004") < text.index("Title 001"))
+    return ok, (state["ideas"], given, [c.get("check", {}).get("why") for c in state["clips"]])
+
+
+@check
+def the_owners_limits_hold_whatever_the_ranking_says():
+    """at most 5 ideas, 1 car, 2 of a kind, and no clip twice or that isn't in the list; a payoff score of 5 is never an idea"""
+    kinds = {"a": "car", "b": "car", "c": "npc", "d": "npc", "e": "npc", "f": "test", "g": "meme", "h": "story"}
+    got = watch.pick(["b", "a", "zz", "c", "c", "d", "e", "f", "g", "h"], kinds)
+    with Day(notes={"001": {"payoff": 5}, "002": {"kind": "car"}, "003": {"kind": "car", "payoff": 6}}, ranking=[idea("001"), idea("003"), idea("002")]) as d:
+        ideas, text = d.run()["ideas"], page_of(d)
+    return got == ["b", "c", "d", "f", "g"] and ideas == ["003"] and "payoff score 5 of 10" in text, (got, ideas)
+
+
+@check
+def no_good_idea_today_is_an_answer():
+    """every payoff is 5: no ranking call is made, and the page says so"""
+    with Day(notes={c: {"payoff": 5} for c in ("001", "002", "003")}) as d:
+        state = d.run()
+        calls, text = len(d.lines("calls.txt")), page_of(d)
+    return state["ideas"] == [] and calls == 1 and "No good idea today" in text and "<section" not in text, (state["ideas"], calls)
+
+
+@check
+def without_a_ranking_the_scores_decide():
+    """the ranking call used a tool it may not, or the quota is too low for it: the clips go by payoff, then stop score, and the page says so"""
+    scores = {"001": {"payoff": 7}, "002": {"payoff": 9, "kind": "meme"}, "003": {"payoff": 7, "stop": 9}}
+    with Day(notes=scores, ranking=[idea("001")], rank_extra=[["run_command", {"CommandLine": "dir"}]]) as d:
+        bad, said = d.run()["ideas"], page_of(d)
+    with Day(notes=scores, ranking=[idea("001")], die_at=3) as d:                  # two notes, then little quota is left
+        d.run()
+        d.plan(quota=[8, 90])
+        state = watch.read_state(d.folder)
+        state.pop("ranking")
+        low = watch.rank(d.folder, state, watch.read_taken(d.root), AGY, {"five": 8, "week": 90}, lambda m: None), state["ranking"]["how"]
+    return bad == ["002", "003", "001"] and "was rejected" in said and low[0] == ["002", "001"] and "too little" in low[1], (bad, low)
+
+
+@check
+def the_page_opens_offline_and_says_what_it_must():
+    """every picture and video of the page is a file beside it, nothing comes from the internet, there is no button; what a note says is
+    text, not code; each idea has its first line, its payoff second here and in the recording, its risk and its status"""
+    script = {"title": "t", "lines": [{"say": "x", "beats": [{"file": f"marked/{P}{FREE}.mp4", "at": "0:40", "seconds": 1}]}]}
+    sly = "<script>alert(1)</script>"
+    with Day(notes={"002": {"story": "unsure - a mission partner", "kind": "meme"}, "003": {"kind": "test"}},
+             ranking=[idea("001", title=sly), idea("003"), idea("002")]) as d:
+        d.json("examples/small-draft.json", script)
+        state, text = d.run(), page_of(d)
+        files = re.findall(r'(?:src|poster|href)="([^"]+)"', text)
+        there = all((d.folder / f).is_file() for f in files)
+    first = text[text.index('id="idea-1"'):text.index('id="idea-2"')]
+    ok = (len(files) == 9 and there and not re.search(r"https?://|<button|<script", text) and "&lt;script&gt;" in text
+          and "draft exists: small-draft shows 1.0 s" in first and re.search(r"second 5 of this clip \(0:20\.\d in", first) and "Say 001" in first and "Biggest risk" in first
+          and text.count("free: not posted, no draft") == 2 and text.count("MAYBE STORY, ask the owner (a mission partner)") == 1)
+    return ok, (files, there, state["ideas"], first)
+
+
+@check
+def an_idea_that_was_posted_since_leaves_the_page():
+    """the page is made again (--page, or by the next run) after the owner posted one of its clips: that one is gone from the ideas, the
+    page says it is posted, and no new ranking call is made for it"""
+    with Day(ranking=[idea("001"), idea("002")], notes={"002": {"kind": "meme"}}) as d:
+        before = d.run()["ideas"]
+        name = d.read_clip("001")["video"]
+        d.json("shorts/_used_footage.json", {"shorts": [{"name": "new one", "status": "posted", "spans": [[name, 40.0, 49.0]]}]})
+        watch.remake_page(d.root, lambda m: None, d.root / "examples")
+        text, calls = page_of(d), len(d.lines("calls.txt"))
+        d.plan(quota=[30, 90])
+        after, again = d.run()["ideas"], len(d.lines("calls.txt"))
+    gone = 'src="gemini/clips/001.mp4"' not in text and 'src="gemini/clips/002.mp4"' in text and "its seconds are posted now" in text
+    return before == ["001", "002"] and gone and after == ["002"] and calls == again == 2, (before, after, calls, again)
+
+
+@check
+def a_whole_run_changes_nothing_of_the_owners():
+    """after a whole run every recording and record is as it was, byte for byte: only review and the watched record are new; a dry run
+    writes nothing at all, and asks nobody"""
+    mine = lambda d: {k: v for k, v in tree(d.root).items() if not k.startswith("review/") and k != "watched.json"}
+    with Day(moments=[moment(1, REC, 20, 30, 25)]) as d:
+        before, said = tree(d.root), []
+        watch.dry_run(2, d.root, said.append)
+        dry = tree(d.root) == before and not d.lines("calls.txt") and sum(m.endswith("  your saved clip") for m in said) == 2
+        first = mine(d)
+        state = d.run()
+        same = mine(d) == first
+    return dry and same and len(state["clips"]) == 4, (dry, same, said)
+
+
 def main():
     if sys.argv[1:2] == ["--child"]:                     # a_call_that_outlives_the_program_is_waited_for starts this
-        watch.run(root=Path(sys.argv[2]), agy=AGY, now=NOW, log=lambda m: None, examples=Path(sys.argv[2]) / "examples")
+        watch.run(root=Path(sys.argv[2]), agy=AGY, now=NOW, log=lambda m: None, examples=Path(sys.argv[2]) / "examples", ask=model())
         return True
     return testkit.run(CHECKS)
 
