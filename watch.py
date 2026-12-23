@@ -457,6 +457,7 @@ MODEL = "gemini-4-carbon-high"
 WRITES = ("write_file", "edit_file")
 LISTS = ("list_dir", "find_by_name", "grep_search")                      # agy says it has these; no real trace has shown one yet (Dec 23)
 TOOLS = ("read_file", "view_file", *LISTS, *WRITES, "update_steps")      # the ten real traces used four of them; anything else is refused
+NO_WORK = ("user_input", "error_message")                                # the trace's steps that Gemini had no part in: our prompt, an error
 CALLS = 2                                                                # a clip goes into no more calls than this, opened or not
 WAIT_S, WAIT_CLIP_S = 900, 300                                           # 8 clips took 12.6 minutes: this only ends a call that hangs
 PATHLIKE = re.compile(r"^(?:[A-Za-z]:|~|\.\.|[\\/]|\w{2,}://)|[\\/]\.\.(?:[\\/]|$)")
@@ -517,7 +518,8 @@ def judge_trace(path, folder, may_write):
     files as "clips/001.mp4". A problem is a tool that isn't in TOOLS, a sub-agent's step, a file outside its folder, a file written that it
     wasn't asked for, or a trace that can't be read or was made somewhere else: then nothing the call wrote can be trusted. "unseen": the
     trace can't show which clips were opened (a sub-agent's own steps aren't in it, a line can't be read, or it is of another folder). A
-    clip that a refused tool names counts as begun. A last line cut short is a stopped call, no problem."""
+    clip that a refused tool names counts as begun. A last line cut short is a stopped call, no problem. "steps": every line but the start,
+    the end and NO_WORK, one that can't be read too: 0 only when the call never reached Gemini, and so cost nothing."""
     home = os.path.normcase(os.path.realpath(folder))
     out = {"problems": [], "unseen": False, "opened": {}, "started": {}, "written": {}, "ended": False, "steps": 0}
 
@@ -543,6 +545,7 @@ def judge_trace(path, folder, may_write):
             if not isinstance(events[-1], dict):
                 raise ValueError
         except ValueError:
+            out["steps"] += 1
             if n < len(lines) - 1:
                 bad(f"line {n + 1} of its trace can't be read", unseen=True)
     events = [e for e in events if isinstance(e, dict)]
@@ -555,11 +558,11 @@ def judge_trace(path, folder, may_write):
         out["ended"] |= e.get("event") == "result"
         step = e.get("step_update") or {}
         kind = str(step.get("step_type"))
+        out["steps"] += e.get("event") not in ("init", "result") and kind not in NO_WORK
         if kind != "tool" and not step.get("tool_name"):
             if kind != "agent_response" and re.search("agent|command|browser", kind):
                 bad(f"it did a step of the kind {kind}", unseen="agent" in kind)
             continue
-        out["steps"] += 1
         tool, given = str(step.get("tool_name")), (step.get("tool_info") or {}).get("parameters") or {}
         if tool not in TOOLS:
             bad(f"it used the tool {tool}", unseen=bool(re.search("agent|workflow", tool)))

@@ -438,8 +438,15 @@ say = lambda d: print(json.dumps(d), flush=True)
 def step(tool, state="DONE", **given):
     say({"event": "step_update", "step_update": {"state": state, "step_type": "tool", "tool_name": tool, "tool_info": {"name": tool, "parameters": given}}})
 say({"event": "init", "init": {"cwd": plan.get("cwd") or str(here), "tools": ["run_command"]}})
-if plan.get("dead"):                                             # it never reached Gemini
-    if plan["dead"] == "ended":
+if plan.get("dead"):                                             # it never reached Gemini ...
+    if plan["dead"] == "garbled":                                # ... or it did, and only the trace doesn't show a tool
+        print("{half a line\n{and another", flush=True)
+    if plan["dead"] in ("subagent_update", "agent_response"):
+        say({"event": "step_update", "step_update": {"state": "DONE", "step_type": plan["dead"]}})
+    if plan["dead"] == "error":                                  # a real trace has the prompt in it, and an error, without Gemini
+        for kind in ("user_input", "error_message"):
+            say({"event": "step_update", "step_update": {"state": "DONE", "step_type": kind}})
+    if plan["dead"] != True:
         say({"event": "result", "result": {"status": "ERROR"}})
     sys.exit(1)
 step("read_file", Path=str(here / "brief.md"))
@@ -651,7 +658,8 @@ def a_harmless_step_rejects_nothing():
 def a_clip_goes_into_at_most_two_calls():
     """two calls stop before they open a clip (the first one's state was written before calls were counted): it is left out and says why, it
     isn't called watched, and neither the next run nor the next day's gives it to Gemini again; calls that never reached Gemini don't
-    count, and are one a run, not a loop"""
+    count, and are one a run, not a loop. A call that did something counts, also when its trace shows no tool: lines that can't be read or a
+    sub-agent spend the clip at once, a call that only answers in words is one of its two"""
     with Day(saved=(CUT,), die_before=1) as d:
         got = [(results(d.run()), d.batches())]
         state = watch.read_state(d.folder)
@@ -663,15 +671,20 @@ def a_clip_goes_into_at_most_two_calls():
             got.append((results(state), d.batches()))
         why, text, record = state["left_out"], (d.root / "review" / "2026-12-23" / "watch" / "ideas.html").read_text(encoding="utf-8"), d.read("watched.json")["watched"]
     dead = []
-    for plan in (True, "ended"):
+    for plan in (True, "ended", "error"):
         with Day(saved=(CUT,), dead=plan) as d:
             calls = [(results(d.run()), d.batches()) for _ in range(3)]
             d.plan()
             dead.append((calls, results(d.run())))
+    paid = {}
+    for plan in ("garbled", "subagent_update", "agent_response"):
+        with Day(saved=(CUT,), dead=plan) as d:
+            paid[plan] = [(results(d.run()), d.batches()) for _ in range(3)]
     ok = (got == [({"001": None}, 1), ({"001": "left out"}, 2), ({"001": "left out"}, 2), ({}, 2)] and record == []
           and "it was in 2 calls, and Gemini never opened it" in text and "given to Gemini in 2 calls already" in why[0]["why"]
-          and dead == [([({"001": None}, n) for n in (1, 2, 3)], {"001": "note"})] * 2)
-    return ok, (got, why, record, dead)
+          and dead == [([({"001": None}, n) for n in (1, 2, 3)], {"001": "note"})] * 3)
+    ok = ok and paid == {"garbled": [({"001": "rejected"}, 1)] * 3, "subagent_update": [({"001": "rejected"}, 1)] * 3, "agent_response": [({"001": "left out"}, 2)] * 3}
+    return ok, (paid, got, why, record, dead)
 
 
 @check
