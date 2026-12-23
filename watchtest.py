@@ -223,6 +223,31 @@ def a_clip_is_the_last_75_seconds_before_the_picture_freezes():
 
 
 @check
+def a_long_pause_at_the_end_is_never_watched():
+    """the picture freezes 100 s before the end of a 200 s clip: 0:25 to 1:40 is chosen, all of it moving; 170 s before the end, longer than
+    two looks: the 30 s that moved; one that is a still picture from its first second is left out and says so; a clip that only froze for
+    10 s is looked at once"""
+    looks, real, got, out = [], subprocess.run, {}, {}
+    for name, seconds, still in (("100", 200, 100), ("170", 200, 170), ("all", 200, 199), ("10", 200, 10)):
+        with World(saved=(), watched=[], moments=[]) as w:
+            shutil.copy(video(seconds, still), w.root / "marked" / f"{P}{FREE}.mp4")
+            data = w.read("bank/content_bank.json")
+            data["recordings"].append({"stem": P + FREE, "duration_s": 30.0})
+            w.json("bank/content_bank.json", data)
+            count = []
+            watch.subprocess.run = lambda args, *a, **k: (count.append(1) if "freezedetect" in " ".join(map(str, args)) else None, real(args, *a, **k))[1]
+            try:
+                rows, left = w.choose()
+            finally:
+                watch.subprocess.run = real
+            got[name], out[name] = spans(rows).get(FREE), [r["why"] for r in left]
+            looks.append(len(count))
+    near = lambda span, a, b: span is not None and abs(span[0] - a) < 0.6 and abs(span[1] - b) < 0.6
+    ok = near(got["100"], 25, 100) and near(got["170"], 0, 30) and got["all"] is None and "stands still" in out["all"][0] and near(got["10"], 115, 190)
+    return ok and looks[3] == 1, (got, out, looks)
+
+
+@check
 def what_a_draft_already_shows_is_left_out():
     """a script in examples that shows 6 s of a saved clip: the clip is left out and names the draft; one that shows 1 s of it doesn't
     count; neither does a render that was never posted lock it, but it is a draft too"""

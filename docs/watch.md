@@ -11,7 +11,7 @@ If it stops (quota, a closed window, a restart), run the same command again: it 
 
 **What it does**
 1. **Chooses and cuts.** Your saved clips in `marked` first, newest first, then the bank's best "new" moments (at most 2 of a category). At most
-   75 s each, counted back from where the picture freezes. Never a posted, rejected, never-shown or watched second, under any file name of
+   75 s each, counted back from where the picture freezes, however long it has been frozen. Never a posted, rejected, never-shown or watched second, under any file name of
    that gameplay, nor a clip a draft already shows for 2 s or more (each second counted once, as it is, without a lock's half second of room).
    A clip whose origin or never-shown seconds aren't known is left out.
 2. **Gemini watches** (`agy`, 8 clips a call). It gets the brief, the clips and nothing else. No call starts under 40 % of the 5-hour quota; the

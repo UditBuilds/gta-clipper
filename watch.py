@@ -187,17 +187,19 @@ def graphics():
 
 def still_from(path, length):
     """The second from which the picture stands still to the end of the file, or its length. The PS5 goes on saving after the
-    game is paused: 23 of the last 75 seconds of one clip were one picture (Dec 22), and Gemini is paid for by the second."""
-    at = max(0.0, length - MAX_S - 5.0)
-    said = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", *(["-hwaccel", "cuda"] if graphics() else []), "-ss", f"{at:.3f}", "-i", str(path),
-                           "-an", "-vf", STILL, "-f", "null", "-"], capture_output=True, text=True, errors="replace").stderr
-    starts = [at + float(x) for x in re.findall(r"freeze_start: ([\d.]+)", said)]
-    ends = [at + float(x) for x in re.findall(r"freeze_end: ([\d.]+)", said)]
-    start = length
-    for a, b in reversed(list(zip(starts, ends + [length] * (len(starts) - len(ends))))):
-        if start - b > STILL_GAP_S:
-            break
-        start = a
+    game is paused: 23 of the last 75 seconds of one clip were one picture (Dec 22), and Gemini is paid for by the second. It looks at
+    the end first, and further back for as long as the picture already stood still where it began to look."""
+    at = start = length
+    while at > 0 and start <= at + STILL_GAP_S:
+        end, at = min(length, at + 1.0), max(0.0, at - MAX_S - 5.0)            # a second of the last look again, so that no freeze falls between two
+        said = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", *(["-hwaccel", "cuda"] if graphics() else []), "-ss", f"{at:.3f}", "-t", f"{end - at:.3f}",
+                               "-i", str(path), "-an", "-vf", STILL, "-f", "null", "-"], capture_output=True, text=True, errors="replace").stderr
+        starts = [at + float(x) for x in re.findall(r"freeze_start: ([\d.]+)", said)]
+        ends = [at + float(x) for x in re.findall(r"freeze_end: ([\d.]+)", said)]
+        for a, b in reversed(list(zip(starts, ends + [end] * (len(starts) - len(ends))))):
+            if start - b > STILL_GAP_S:
+                break
+            start = min(start, a)
     return min(length, start + STILL_KEEP_S)
 
 
