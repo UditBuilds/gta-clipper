@@ -75,7 +75,7 @@ class World:
             shutil.copy(video(*SAVED[s]), root / "marked" / f"{P}{s}.mp4")
         moments = moments if moments is not None else [moment(1, REC, 20, 30, 25)]
         for m in moments:
-            m["path"] = str(root / "input" / f"{m['video']}.mp4")
+            m["path"] = m["path"] or str(root / "input" / f"{m['video']}.mp4")
         stems = [P + s for s in (REC, *saved) if s != NEW]
         self.json("bank/content_bank.json", {
             "moments": moments, "recordings": [{"stem": s, "duration_s": 30.0} for s in stems],
@@ -220,6 +220,38 @@ def a_clip_is_the_last_75_seconds_before_the_picture_freezes():
     why = {r["video"]: r["why"] for r in out}
     ok = abs(b - 90.0) < 0.6 and abs(b - a - 75.0) < 0.01 and "isn't known" in why["holiday"] and "bank.py build" in why[P + NEW]
     return ok, (spans(got), why)
+
+
+@check
+def a_long_save_is_cut_around_its_best_free_moment():
+    """a save of 100 s whose picture freezes at 1:30, with moments at 0:22, 0:52 and, the best by far, in the frozen end: the run takes one
+    clip of it, the best moment that moves with 10 s on each side; the next run takes the other, the third says why there is none left,
+    and never falls back on the last 75 s; a posted moment is passed over; a save shorter than 75 s is still watched whole; a save cut
+    from a recording has that recording's moments"""
+    best = [moment(1, FREE, 20, 26, 22, score=8.0), moment(2, FREE, 50, 56, 52, score=5.0), moment(3, FREE, 93, 97, 95, score=20.0),
+            moment(4, CUT, 5, 9, 7, score=30.0)]
+    got = []
+    with World(saved=(FREE, CUT), watched=[], moments=best) as w:
+        w.json("shorts/_used_footage.json", {"shorts": []})
+        for _ in range(3):
+            rows, out = w.choose()
+            got.append([(r["video"][len(P):], r["start_s"], r["end_s"], r["why"]) for r in rows])
+            w.json("watched.json", {"watched": w.read("watched.json")["watched"] + [seen(r["video"][len(P):], r["start_s"], r["end_s"]) for r in rows]})
+        w.json("watched.json", {"watched": []})
+        w.json("shorts/_used_footage.json", {"shorts": [{"name": "one", "status": "posted", "spans": [[P + FREE, 21.0, 24.0]]}]})
+        posted = spans(w.choose()[0]).get(FREE)
+    long = "20261207100000"
+    with World(saved=(FREE,), watched=[], moments=[moment(1, long, 120, 126, 122), moment(2, long, 160, 170, 165)]) as w:
+        shutil.copy(video(200), w.root / "input" / f"{P}{long}.mp4")
+        data = w.read("bank/content_bank.json")
+        data["recordings"].append({"stem": P + long, "duration_s": 200.0})
+        w.json("bank/content_bank.json", data)
+        w.json("marked/_sources.json", {f"{P}{FREE}.mp4": {"recording": P + long, "from_s": 50}})
+        cut = [(r["video"][len(P):], r["start_s"], r["end_s"]) for r in w.choose()[0]]
+    ok = (got[0] == [(CUT, 0.0, 30.0, "your saved clip"), (FREE, 10.0, 36.0, "your saved clip, bank m1: moment 1")] or
+          got[0] == [(FREE, 10.0, 36.0, "your saved clip, bank m1: moment 1"), (CUT, 0.0, 30.0, "your saved clip")])
+    ok = ok and [r[:3] for r in got[1]] == [(FREE, 40.0, 66.0)] and got[2] == [] and any(r["video"] == P + FREE and "already watched" in r["why"] for r in out)
+    return ok and posted == (40.0, 66.0) and cut == [(FREE, 60.0, 86.0), (long, 150.0, 180.0)], (got, out, posted, cut)
 
 
 @check

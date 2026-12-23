@@ -228,9 +228,26 @@ def story_hint(idx, a, b):
     return None
 
 
-def saved_candidates(root, lib, taken):
+def bank_moments(root, taken):
+    """Every moment of the bank, its statuses read fresh, best first (bank.rank_key)."""
+    return sorted(bank.refresh(taken["bank"], Path(root) / "shorts")["moments"], key=bank.rank_key)
+
+
+def moments_in(row, moments):
+    """The bank's moments inside a saved clip, in the clip's own seconds: its own, and those of the recording it was cut from."""
+    out = []
+    for m in moments:
+        at = 0.0 if m["video"] == row["clip"] else row["from_s"] if m["video"] == row["recording"] else None
+        if at is not None and 0 <= m["peak_s"] - at < row["duration_s"]:
+            out.append({"start_s": max(0.0, m["start_s"] - at), "end_s": min(row["duration_s"], m["end_s"] - at), "peak": m["peak_s"] - at,
+                        "status": m["status"], "why": f"your saved clip, bank {m['id']}: {m['label']['text']}"})
+    return out
+
+
+def saved_candidates(root, lib, taken, moments):
     """(candidates, left out) of the owner's saved clips, newest first, what is left of one that was watched in part after the
-    others: what can be said without opening a video."""
+    others: what can be said without opening a video. A clip longer than MAX_S has one candidate for each of its new moments in the
+    bank, best first, of which a run takes one; one that the bank found no moment in has its last MAX_S."""
     known, good, out = {r["stem"] for r in taken["bank"]["recordings"]}, [], []
     for row in reversed(saved_clips.survey(root, lib, MIN_S)):
         no = lambda why: out.append({"video": row["clip"], "from": "saved", "why": why})
@@ -244,25 +261,28 @@ def saved_candidates(root, lib, taken):
         elif row["duration_s"] < MIN_S:
             no(f"only {row['duration_s']:.1f} s long")
         else:
-            good.append({"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None,
-                         "place": {k: row[k] for k in ("recording", "from_s", "pad_s")}, "why": "your saved clip"})
+            clip_ = {"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None,
+                     "place": {k: row[k] for k in ("recording", "from_s", "pad_s")}, "why": "your saved clip"}
+            inside = moments_in(row, moments) if row["duration_s"] > MAX_S else []
+            if inside and not any(m["status"] == "new" for m in inside):
+                no(f"none of its {len(inside)} moment(s) in the bank is new")
+            good += [{**clip_, **m} for m in inside if m["status"] == "new"] if inside else [clip_]
     seen = [s for s in taken["spans"] if s[3] == "already watched"]
-    return sorted(good, key=lambda c: bool(reasons(on_file(seen, c["video"], c["place"]), c["length"] - MAX_S, c["length"]))), out
+    return sorted(good, key=lambda c: bool(reasons(on_file(seen, c["video"], c["place"]), 0.0, c["length"]))), out
 
 
-def bank_candidates(root, taken):
-    """The bank's "new" moments, best first (bank.rank_key), with their statuses read fresh."""
-    found = bank.refresh(taken["bank"], Path(root) / "shorts")
+def bank_candidates(taken, moments):
+    """The bank's "new" moments."""
     lengths = {f["stem"]: f["length"] for f in taken["files"]}
     return [{"video": m["video"], "source": m["path"], "length": lengths.get(m["video"]), "from": "bank", "peak": float(m["peak_s"]),
              "start_s": float(m["start_s"]), "end_s": float(m["end_s"]), "category": m["category"], "place": None,
-             "why": f"bank {m['id']}: {m['label']['text']}"} for m in sorted(found["moments"], key=bank.rank_key) if m["status"] == "new"]
+             "why": f"bank {m['id']}: {m['label']['text']}"} for m in moments if m["status"] == "new"]
 
 
 def window_of(c, taken, still=still_from):
-    """(from_s, to_s, None) of the seconds of a candidate to watch, or (None, None, why not). A saved clip: its last MAX_S before
-    the picture freezes, without the seconds that are taken; of what is left, the part nearest the end, as he pressed save
-    right after it happened. A bank moment: itself with BANK_ROOM_S around it, and the free part must hold its peak."""
+    """(from_s, to_s, None) of the seconds of a candidate to watch, or (None, None, why not). A moment: itself with BANK_ROOM_S around
+    it, and the free part must hold its peak. A saved clip without one: its last MAX_S before the picture freezes, without the seconds
+    that are taken; of what is left, the part nearest the end, as he pressed save right after it happened."""
     held = on_file(taken["spans"], c["video"], c["place"])
     length = c["length"]
     if c["peak"] is None:
@@ -273,11 +293,12 @@ def window_of(c, taken, still=still_from):
             a = max(a, min(c["peak"] - MAX_S / 2, b - MAX_S))
             b = a + MAX_S
     pick = lambda a, b: [p for p in free_parts(a, b, held) if c["peak"] is None or p[0] <= c["peak"] < p[1]]
-    if pick(a, b) and b > length - 1.0:                  # only now is the video opened
-        b = min(b, still(c["source"], length))
+    if pick(a, b) and (b > length - 1.0 or c["from"] == "saved"):        # only now is the video opened
+        end = still(c["source"], length)
+        b = min(b, end)
         a = max(0.0, b - MAX_S) if c["peak"] is None else a
-        if b - a < MIN_S:
-            return None, None, f"the picture stands still from {make_short.clock(b)}: too little is left"
+        if b - a < MIN_S or c["peak"] is not None and c["peak"] >= end:
+            return None, None, f"the picture stands still from {make_short.clock(end)}: too little is left"
     parts = pick(a, b)
     if not parts:
         return None, None, reasons(held, a, b) or "too short"
@@ -290,7 +311,7 @@ def window_of(c, taken, still=still_from):
 
 def ahead(still, candidates, at_once=3):
     """still, looking at the next saved clips at the same time: each takes seconds, and most of them are asked for."""
-    rows, known = [(c["source"], c["length"]) for c in candidates if c["from"] == "saved"], {}
+    rows, known = list(dict.fromkeys((c["source"], c["length"]) for c in candidates if c["from"] == "saved")), {}
 
     def look(source, length):
         if source not in known:
@@ -303,16 +324,19 @@ def ahead(still, candidates, at_once=3):
 
 
 def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
-    """(chosen, left out): up to count clips, the owner's saved ones first, then the bank's best new moments. A chosen row:
-    {"video", "source", "start_s", "end_s", "from", "why", "story"}."""
+    """(chosen, left out): up to count clips, the owner's saved ones first, then the bank's best new moments. A saved clip gives one a run;
+    its other moments stay free for later ones. A chosen row: {"video", "source", "start_s", "end_s", "from", "why", "story"}."""
     root, lib = Path(root), Path(lib) if lib else Path(root) / "library"
     taken = taken or read_taken(root, lib)
-    saved, out = saved_candidates(root, lib, taken)
-    chosen, tally, every = [], {}, saved + bank_candidates(root, taken)
+    moments = bank_moments(root, taken)
+    saved, out = saved_candidates(root, lib, taken, moments)
+    chosen, tally, done, failed, every = [], {}, set(), {}, saved + bank_candidates(taken, moments)
     still = ahead(still, [c for c in every if c["length"] and Path(c["source"]).is_file()])
     for c in every:
         if len(chosen) >= count:
             break
+        if c["video"] in done:
+            continue
         key = [("recording", c["video"]), ("category", c.get("category"))]
         if c["from"] == "bank" and (tally.get(key[0], 0) >= PER_RECORDING or tally.get(key[1], 0) >= PER_CATEGORY):
             continue
@@ -321,8 +345,10 @@ def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
         a, b, why = window_of(c, taken, still)
         if why:
             if c["from"] == "saved":
-                out.append({"video": c["video"], "from": "saved", "why": why})
+                failed.setdefault(c["video"], {})[why] = True            # every reason once: its moments may each have another one
             continue
+        if c["from"] == "saved":
+            done.add(c["video"])
         for k in key if c["from"] == "bank" else ():
             tally[k] = tally.get(k, 0) + 1
         place = c["place"] or {"recording": c["video"], "from_s": 0.0}
@@ -331,7 +357,7 @@ def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
                        "place": c["place"]})
         taken["spans"] += [(*s, "chosen already") for s in under_every_name(c, a, b, taken["files"])]
         log(f"  {len(chosen):>2}. {chosen_line(chosen[-1])}")
-    return chosen, out
+    return chosen, out + [{"video": v, "from": "saved", "why": "; ".join(whys)} for v, whys in failed.items() if v not in done]
 
 
 def chosen_line(row):
