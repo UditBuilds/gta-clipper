@@ -13,9 +13,10 @@ Only one watch.py runs at a time, also across midnight.
 **What it does**
 1. **Chooses and cuts,** at most 75 s of each.
    - Your saved clips in `marked` first, newest first, then the bank's best "new" moments (at most 2 of a category). What repeats a posted
-     topic, and plain crashes and drives, go last of all, in a save too. A topic that fits more than 1 % of the bank's new moments
+     topic, and plain crashes and drives, go last of all, in a long save too. A topic that fits more than 1 % of the bank's new moments
      ("wanted stars", "stand in the road") is too broad to hold anything back; the page still says "May repeat". A moment whose text only
      says that somebody drives is a plain drive, unless police or a cop is in it.
+   - A save of 75 s or less is watched whole and never goes last, whatever the bank says of it: you pressed save yourself.
    - A save longer than 75 s is cut around its best free moment in the bank, 10 s on each side, one a run: the others stay free for later
      runs. Only a save in which the bank found no moment is watched at its end: the last 75 s before the picture freezes, however long it
      has been frozen.

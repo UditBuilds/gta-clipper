@@ -53,7 +53,7 @@ Slowest checks:
 <!-- /quick -->
 
 <!-- full -->
-## --full: 1086 checks in 16.7 min (Dec 23, 2026)
+## --full: 1100 checks in 19.0 min (Dec 23, 2026)
 
 | suite | interpreter | checks | seconds | slowest check |
 |---|---|---:|---:|---|
@@ -62,43 +62,43 @@ Slowest checks:
 | spreadtest | .venv | 8/8 | 0.2 | short_wall_splits_v9_not_v10 (0.1 s) |
 | vlmtest | .venv | 39/39 | 0.7 | stars_options_stop_clip_py_at_once (0.5 s) |
 | varietytest | .venv | 14/14 | 0.6 | repick_runs_on_cached_data_and_leaves_the_run_alone (0.4 s) |
-| banktest | .venv | 106/106 | 44.3 | the_new_payoffs_go_all_the_way_to_a_pick (11.6 s) |
-| memetest | .venv | 101/101 | 68.9 | a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4 (13.2 s) |
-| indextest | .venv | 64/64 | 5.9 | e2e_sheets_are_cut_at_the_right_times (1.3 s) |
-| shorttest | .venv | 101/101 | 112.0 | make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed (7.7 s) |
-| calibtest | .venv | 40/40 | 30.0 | gta6_stars_on_real_frames_and_the_robbery_camera_icon (6.7 s) |
+| banktest | .venv | 106/106 | 43.0 | the_new_payoffs_go_all_the_way_to_a_pick (11.1 s) |
+| memetest | .venv | 101/101 | 74.7 | a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4 (14.1 s) |
+| indextest | .venv | 64/64 | 6.0 | e2e_sheets_are_cut_at_the_right_times (1.3 s) |
+| shorttest | .venv | 101/101 | 118.3 | make_short_asks_the_safety_question_and_whisper_about_gameplay_and_fails_closed (8.2 s) |
+| calibtest | .venv | 40/40 | 31.2 | gta6_stars_on_real_frames_and_the_robbery_camera_icon (6.9 s) |
 | hooktest | .venv | 3/3 | 0.2 | a_normal_clip_run_still_needs_a_video (0.1 s) |
-| importtest | .venv | 11/11 | 0.7 | r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed (0.2 s) |
-| backuptest | .venv | 8/8 | 0.9 | it_keeps_the_14_newest_and_the_last_good_copy_and_touches_nothing_else (0.6 s) |
-| guardtest | .venv | 29/29 | 5.4 | the_dec_15_case_is_refused_before_any_file_changes (0.5 s) |
-| cutpacktest | .venv-tts | 17/17 | 16.2 | a_pack_holds_every_file_and_pack_md_says_what_they_are (3.2 s) |
-| scouttest | .venv-tts | 19/19 | 8.9 | a_day_picks_its_files_by_the_time_in_their_names (3.2 s) |
-| hudtest | .venv | 9/9 | 2.4 | test1 3 (0.5 s) |
-| footagetest | .venv-tts | 34/34 | 18.9 | bars_are_found_with_no_hint_and_the_hud_on_under_half_the_time (8.6 s) |
-| launchtest | .venv-tts | 47/47 | 25.8 | a_failed_calibration_runs_the_whole_night_without_hud (11.0 s) |
-| topictest | .venv-tts | 21/21 | 16.0 | hud6_reads_a_made_up_recording_and_finds_the_changes (5.6 s) |
-| editortest | .venv-tts | 83/83 | 150.4 | end_to_end_a_v4_short_with_its_replay (43.0 s) |
-| checktest | .venv-tts | 10/10 | 7.5 | a_locked_shot_fails_the_check (1.8 s) |
-| seriestest | .venv-tts | 82/82 | 70.5 | a_real_render_lets_the_game_speak (13.0 s) |
-| previewtest | .venv-tts | 13/13 | 23.2 | what_the_safety_question_and_the_banks_list_say_is_listed_too (6.3 s) |
-| checkpacktest | .venv-tts | 8/8 | 15.2 | the_frames_are_720_wide_ten_a_second_then_two (3.8 s) |
-| stopstest | .venv-tts | 16/16 | 44.9 | a_blurred_subtitle_band_you_can_see_stops (5.6 s) |
-| tagtest | .venv-tts | 10/10 | 6.5 | night_gameplay_is_not_a_loading_or_black_screen (1.9 s) |
-| watchtest | .venv | 40/40 | 101.9 | a_long_pause_at_the_end_is_never_watched (7.5 s) |
-| explainertest | .venv-tts | 115/115 | 210.8 | payoff_first_opens_on_the_payoff_on_real_frames (30.3 s) |
-| selftest | .venv | 3/3 | 14.4 | 40.0 s -> clip 1 34.80-49.80 s, peak 40.00 s (off by +0.00 s) (13.9 s) |
-| **all** | | **1086** | **1004.6** | |
+| importtest | .venv | 11/11 | 0.6 | r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed (0.2 s) |
+| backuptest | .venv | 8/8 | 1.0 | it_keeps_the_14_newest_and_the_last_good_copy_and_touches_nothing_else (0.6 s) |
+| guardtest | .venv | 29/29 | 5.4 | in_the_real_folders_only_heavy_py_s_own_lock_is_let_through (0.5 s) |
+| cutpacktest | .venv-tts | 17/17 | 17.6 | a_pack_holds_every_file_and_pack_md_says_what_they_are (3.7 s) |
+| scouttest | .venv-tts | 19/19 | 9.7 | a_day_picks_its_files_by_the_time_in_their_names (3.8 s) |
+| hudtest | .venv | 9/9 | 2.5 | test1 3 (0.5 s) |
+| footagetest | .venv-tts | 34/34 | 19.7 | bars_are_found_with_no_hint_and_the_hud_on_under_half_the_time (8.5 s) |
+| launchtest | .venv-tts | 47/47 | 26.1 | a_failed_calibration_runs_the_whole_night_without_hud (10.1 s) |
+| topictest | .venv-tts | 21/21 | 16.7 | hud6_reads_a_made_up_recording_and_finds_the_changes (5.7 s) |
+| editortest | .venv-tts | 83/83 | 162.4 | end_to_end_a_v4_short_with_its_replay (46.0 s) |
+| checktest | .venv-tts | 10/10 | 8.5 | a_locked_shot_fails_the_check (2.1 s) |
+| seriestest | .venv-tts | 82/82 | 75.4 | a_real_render_lets_the_game_speak (14.6 s) |
+| previewtest | .venv-tts | 13/13 | 24.5 | what_the_safety_question_and_the_banks_list_say_is_listed_too (7.0 s) |
+| checkpacktest | .venv-tts | 8/8 | 17.3 | the_frames_are_720_wide_ten_a_second_then_two (4.2 s) |
+| stopstest | .venv-tts | 16/16 | 48.5 | no_posted_short_starts_too_dark (6.1 s) |
+| tagtest | .venv-tts | 10/10 | 6.8 | night_gameplay_is_not_a_loading_or_black_screen (2.0 s) |
+| watchtest | .venv | 54/54 | 179.3 | a_clip_goes_into_at_most_two_calls (14.2 s) |
+| explainertest | .venv-tts | 115/115 | 226.3 | payoff_first_opens_on_the_payoff_on_real_frames (32.8 s) |
+| selftest | .venv | 3/3 | 14.9 | 40.0 s -> clip 1 34.80-49.80 s, peak 40.00 s (off by +0.00 s) (14.4 s) |
+| **all** | | **1100** | **1139.3** | |
 
 Slowest checks:
 
-- 43.0 s editortest: end_to_end_a_v4_short_with_its_replay
-- 41.8 s editortest: end_to_end_a_v4_short_names_its_payoff
-- 30.3 s explainertest: payoff_first_opens_on_the_payoff_on_real_frames
-- 19.2 s explainertest: look_render_has_no_black_screen
-- 17.8 s editortest: a_short_whose_hook_is_misheard_fails_and_one_heard_right_is_ready
-- 17.5 s editortest: the_render_fails_on_the_clean_voice_and_only_flags_the_mix
-- 14.8 s explainertest: beats_render_lock_on_follows_the_zoom
-- 13.9 s selftest: 40.0 s -> clip 1 34.80-49.80 s, peak 40.00 s (off by +0.00 s)
-- 13.2 s memetest: a_render_that_fails_a_check_on_the_finished_file_leaves_no_short_mp4
-- 13.0 s seriestest: a_real_render_lets_the_game_speak
+- 46.0 s editortest: end_to_end_a_v4_short_with_its_replay
+- 45.1 s editortest: end_to_end_a_v4_short_names_its_payoff
+- 32.8 s explainertest: payoff_first_opens_on_the_payoff_on_real_frames
+- 20.8 s explainertest: look_render_has_no_black_screen
+- 19.7 s editortest: a_short_whose_hook_is_misheard_fails_and_one_heard_right_is_ready
+- 19.3 s editortest: the_render_fails_on_the_clean_voice_and_only_flags_the_mix
+- 17.1 s explainertest: beats_render_lock_on_follows_the_zoom
+- 14.6 s seriestest: a_real_render_lets_the_game_speak
+- 14.4 s selftest: 40.0 s -> clip 1 34.80-49.80 s, peak 40.00 s (off by +0.00 s)
+- 14.2 s watchtest: a_clip_goes_into_at_most_two_calls
 <!-- /full -->
