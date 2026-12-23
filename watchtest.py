@@ -812,22 +812,30 @@ def idea(clip, **more):
 
 
 @check
-def a_note_that_disagrees_with_its_frames_is_not_ranked():
-    """three clips watched, and the picture of the second doesn't fit its note: the ranking call never gets that note, and although it
-    names the clip first, it is no idea and the page says why; a clip that couldn't be checked is no idea either"""
+def a_note_that_disagrees_with_its_frames_gets_a_badge():
+    """four clips watched; the picture of the second doesn't fit its note, and the third couldn't be checked: both notes are ranked like the
+    others and stay on the page, the one with "The picture may not match this note" and why, the other with "Not checked"; the two that
+    passed have no badge. A note that can't be used at all (no payoff score) still is no idea"""
     def ask(name, fill, properties, jpeg=None):
         if name == watch.COMPARE and "liar" in fill["NOTE"]:
             return model(topics=("clash",) * 4)(name, fill, properties)
         if name == watch.CLAIM:
             return None if "clip 003" in fill["NOTE"] else {**CLAIM, "people": "liar" if "clip 002" in fill["NOTE"] else "a man"}
         return model()(name, fill, properties)
-    with Day(saved=(CUT, NEW, FREE, PART), ranking=[idea("002"), idea("003"), idea("004"), idea("001")]) as d:
+    kinds = {"001": {"kind": "test"}, "002": {"kind": "meme"}, "003": {"kind": "test"}, "004": {"kind": "meme"}}
+    order = [idea("002"), idea("003"), idea("004"), idea("001")]
+    with Day(saved=(CUT, NEW, FREE, PART), notes=kinds, ranking=order) as d:
         state = d.run(ask=ask)
         given = sorted(p.name for p in (d.folder / "ranking").rglob("notes/*.md"))
         text = page_of(d)
-    ok = (state["ideas"] == ["004", "001"] and given == ["001.md", "004.md"] and "don&#x27;t fit its note" in text and "couldn&#x27;t be checked" in text
-          and "Title 002" not in text and text.index("Title 004") < text.index("Title 001"))
-    return ok, (state["ideas"], given, [c.get("check", {}).get("why") for c in state["clips"]])
+    parts = {c: next(p for p in text.split("<section")[1:] if f"Title {c}" in p) for c in state["ideas"]}
+    badge = {c: re.findall(r'class="badge">([^<]*)<', p) for c, p in parts.items()}
+    with Day(saved=(CUT, NEW), notes={"001": {"text": "- What happens: x\nPAYOFF SECOND: 5\nKIND: npc\nSTOP SCORE: 6"}}, ranking=[idea("001"), idea("002")]) as d:
+        unusable, said = d.run()["ideas"], page_of(d)
+    ok = (state["ideas"] == ["002", "003", "004", "001"] and given == [f"{c}.md" for c in ("001", "002", "003", "004")]
+          and len(badge["002"]) == 1 and badge["002"][0].startswith("The picture may not match this note") and "different: place, people, event" in badge["002"][0]
+          and len(badge["003"]) == 1 and badge["003"][0].startswith("Not checked") and badge["004"] == badge["001"] == [])
+    return ok and unusable == ["002"] and "no payoff score" in said, (state["ideas"], given, badge, unusable)
 
 
 @check

@@ -869,7 +869,7 @@ def check_note(text, mp4, length_s, sheet, ask=ask_local):
 
 
 def reader_ready():
-    """Stops the run before any quota is spent when the local model can't be asked: notes nobody can check are never ranked."""
+    """Stops the run before any quota is spent when the local model can't be asked: then no idea could say whether its note was checked."""
     try:
         vlm.check_ollama(READER)
     except vlm.VlmError as e:
@@ -943,16 +943,25 @@ def why_not(folder, c, taken):
     if c.get("result") != "note":
         return {None: "not watched yet"}.get(c.get("result")) or c.get("why_not") or c["result"]
     held = reasons(on_file(taken["spans"], c["video"], c.get("place")), c["start_s"], c["end_s"]).replace("already watched", "").strip(", ")
-    check, note = c.get("check") or {}, note_of(folder, c)
+    note = note_of(folder, c)
     if held:
         return f"its seconds are {held} now"
-    if check.get("fits") is None:
-        return f"its note couldn't be checked: {check.get('why') or 'not done yet'}"
-    if check["fits"] is not True:
-        return f"the frames at the payoff don't fit its note ({check['why']})"
+    if note_fault(note, c["length_s"]):
+        return f"its note can't be used: {note_fault(note, c['length_s'])}"
     if note["payoff"] < PAYOFF_FROM:
         return f"payoff score {note['payoff']} of 10: nothing under {PAYOFF_FROM} is an idea"
     return None
+
+
+def badge_of(c):
+    """What to say on an idea whose note the frame check doesn't stand behind, or None. The check only warns: on Dec 22 it flagged 8 of 48
+    good notes, and the owner sees in two seconds of video what it can't."""
+    check = c.get("check") or {}
+    if check.get("fits") is True:
+        return None
+    if check.get("fits") is False:
+        return f"The picture may not match this note. Watch the clip before you believe its text. (The check found {check['why']}.)"
+    return f"Not checked: nobody compared this note with the picture ({check.get('why') or 'the check was not done yet'}). Watch the clip before you believe its text."
 
 
 def pick(order, kinds):
@@ -1021,7 +1030,7 @@ h1 {{ font-size: 28px; margin: 0 0 4px; }} h2 {{ font-size: 22px; margin: 0 0 12
 video, img {{ width: 100%; aspect-ratio: 16/9; border-radius: 6px; background: #000; display: block; }}
 figure {{ margin: 0; }} figcaption {{ font-size: 14px; opacity: .75; margin-top: 4px; }}
 dl {{ display: grid; grid-template-columns: 130px 1fr; gap: 8px 16px; margin: 16px 0 0; }} dt {{ font-weight: 600; }} dd {{ margin: 0; }}
-.status {{ font-weight: 700; }} .warn {{ border: 2px solid #c60; padding: 10px 14px; border-radius: 6px; }}
+.status {{ font-weight: 700; }} .warn, .badge {{ border: 2px solid #c60; padding: 10px 14px; border-radius: 6px; }} .badge {{ font-weight: 700; margin: 0 0 12px; }}
 li {{ margin: 6px 0; }} .small {{ font-size: 15px; }} @media (max-width: 520px) {{ dl {{ grid-template-columns: 1fr; gap: 2px; }} dd {{ margin-bottom: 10px; }} }}
 </style></head><body>
 <h1>{title}</h1>
@@ -1073,7 +1082,9 @@ def write_page(folder, state, taken, quota=None):
         facts = [("What happens", note["what"]), ("Why it could work", row.get("why")), ("First line", row.get("first_line") or note["first_line"]),
                  ("Payoff", f"second {note['payoff_s']:g} of this clip ({at} in {c['video']}): {note['payoff_text']}"),
                  ("Biggest risk", row.get("risk") or note["problems"]), ("Kind", f"{note['kind']}; payoff {note['payoff']} of 10, stop scrolling {note['stop']} of 10")]
-        ideas.append(f'<section class="idea" id="idea-{n}"><h2>{n}. {tidy(row.get("title") or note["first_line"] or "Idea " + clip)}</h2>\n<div class="media">'
+        badge = badge_of(c)
+        ideas.append(f'<section class="idea" id="idea-{n}"><h2>{n}. {tidy(row.get("title") or note["first_line"] or "Idea " + clip)}</h2>\n'
+                     + (f'<p class="badge">{tidy(badge)}</p>\n' if badge else "") + '<div class="media">'
                      f'<figure><video controls preload="metadata" poster="stills/{clip}.jpg" src="gemini/clips/{clip}.mp4"></video><figcaption>Clip {clip}</figcaption></figure>'
                      f'<figure><img src="stills/{clip}.jpg" alt="The payoff, second {note["payoff_s"]:g}"><figcaption>The payoff, second {note["payoff_s"]:g}</figcaption></figure></div>\n<dl>'
                      + "".join(f"<dt>{k}</dt><dd>{tidy(v)}</dd>" for k, v in facts if v)

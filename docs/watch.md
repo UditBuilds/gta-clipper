@@ -19,7 +19,7 @@ If it stops (quota, a closed window, a restart), run the same command again: it 
    shows anything else (a command, the browser, a sub-agent, a file outside its folder) is rejected: none of its notes counts. Only the clips
    it opened are spent then; the others wait for one more call, unless the trace can't show what was opened. A clip goes into 2 calls at most.
 3. **The picture is checked against the note.** A local model that hasn't seen the note says what 3 frames around the payoff show. If the
-   two don't fit, the clip is no idea.
+   two don't fit, the idea stays on the page with a clear badge: "The picture may not match this note", or "Not checked".
 4. **Ranks** what is left: at most 5 ideas, 1 car, 2 of a kind, no payoff under 6. "No good idea today" is a valid answer.
 
 **Yours to change:** `docs/watch-brief.md`, what Gemini is told. The next run uses it.
@@ -27,7 +27,7 @@ If it stops (quota, a closed window, a restart), run the same command again: it 
 **MAYBE STORY** means that Gemini or the index saw something of a mission. No tool can tell main story from a side quest: you decide.
 
 **How good is the frame check?** **Not reliable yet.** It caught 18 of 20 notes paired with a wrong clip (the aim: 16 or more), and the one note that
-really was wrong. But it also flagged 8 of 48 good notes (the aim: 6 or fewer), so about one good idea in six is lost to it. The page says so.
+really was wrong. But it also flagged 8 of 48 good notes (the aim: 6 or fewer), so it only warns and never removes an idea (since Dec 23 b).
 Measured by `watch_proof.py` on Dec 22's notes. When a prompt (`prompts/watch_*.txt`) or the rule changes, the page says "not reliable yet"
 until it is measured again.
 
