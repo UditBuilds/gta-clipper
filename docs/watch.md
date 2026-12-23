@@ -12,7 +12,9 @@ If it stops (quota, a closed window, a restart), run the same command again: it 
 **What it does**
 1. **Chooses and cuts,** at most 75 s of each.
    - Your saved clips in `marked` first, newest first, then the bank's best "new" moments (at most 2 of a category). What repeats a posted
-     topic, and plain crashes and drives, go last of all, in a save too.
+     topic, and plain crashes and drives, go last of all, in a save too. A topic that fits more than 1 % of the bank's new moments
+     ("wanted stars", "stand in the road") is too broad to hold anything back; the page still says "May repeat". A moment whose text only
+     says that somebody drives is a plain drive, unless police or a cop is in it.
    - A save longer than 75 s is cut around its best free moment in the bank, 10 s on each side, one a run: the others stay free for later
      runs. Only a save in which the bank found no moment is watched at its end: the last 75 s before the picture freezes, however long it
      has been frozen.
@@ -26,7 +28,8 @@ If it stops (quota, a closed window, a restart), run the same command again: it 
    wait for one more call, unless the trace can't show what was opened. A clip goes into 2 calls at most.
 3. **The picture is checked against the note.** A local model that hasn't seen the note says what 3 frames around the payoff show. If the
    two don't fit, the idea stays on the page with a clear badge: "The picture may not match this note", or "Not checked".
-4. **Ranks** what is left: at most 5 ideas, 1 car, 2 of a kind, no payoff under 6. "No good idea today" is a valid answer. An idea that shares
+4. **Ranks** what is left: at most 5 ideas, 1 car, 2 of a kind, no payoff under 6, and nothing that Gemini calls already obvious (what nearly
+   every GTA player knows). Each idea says what a viewer learns from it. "No good idea today" is a valid answer. An idea that shares
    its words with a posted topic or a draft says "May repeat" and which words; words can't tell meaning, so you decide.
 
 **Yours to change:** `docs/watch-brief.md`, what Gemini is told. The next run uses it.

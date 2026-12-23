@@ -638,8 +638,9 @@ SECOND = r"(\d+(?:\.\d+)?)"
 
 def read_note(text):
     """{"payoff_s", "kind", "stop", "payoff", "story" ("yes", "no", "unsure"), "story_why", "what", "first_line", "problems",
-    "payoff_text"}. The five fixed lines count; where one is missing, the same thing in the note's own words (Dec 22's notes have
-    no fixed lines). A number it can't find is None, and MAIN STORY it can't find is "unsure"."""
+    "payoff_text", "takeaway", "obvious" ("yes", "no", "unsure", or None: it doesn't say), "obvious_why"}. The five fixed lines count; where
+    one is missing, the same thing in the note's own words (Dec 22's notes have no fixed lines). A number it can't find is None, and MAIN
+    STORY it can't find is "unsure"."""
     plain = re.sub(r"[*`]", "", text)
     last = lambda pattern: (re.findall(pattern, plain, re.IGNORECASE | re.MULTILINE) or [None])[-1]
     part = lambda name: next((" ".join(m.split()) for m in re.findall(rf"^[-\s]*{name}[^:\n]*:[ \t]*(.*(?:\n[ \t]+[-\w].*)*)", plain, re.IGNORECASE | re.MULTILINE)
@@ -652,9 +653,11 @@ def read_note(text):
     kind = str(last(r"^[-\s]*kind:\s*([a-z]+)") or "").lower()
     score = lambda name: (lambda s: int(s) if s and 1 <= int(s) <= 10 else None)(last(rf"^[-\s]*{name} score[^:\n]*:\s*(\d+)"))
     story = last(r"^[-\s]*main story:\s*(yes|no|unsure)\b[ \t]*[-\u2013\u2014:.,]*[ \t]*(.*)$") or ("unsure", "its note doesn't say")
+    obvious = last(r"^[-\s]*already obvious\b(?:[?: \t\u2013\u2014-]*|[^:\n]*:[ \t]*)\b(yes|no|unsure)\b[ \t]*[-\u2013\u2014:.,;]*[ \t]*(.*)$") or (None, "")
     return {"payoff_s": float(second) if second is not None else None, "kind": kind if kind in KINDS else None, "stop": score("stop"),
             "payoff": score("payoff"), "story": story[0].lower(), "story_why": story[1].strip(), "what": part("what happens"),
-            "first_line": part("first line"), "problems": part("problems"), "payoff_text": payoff_text}
+            "first_line": part("first line"), "problems": part("problems"), "payoff_text": payoff_text, "takeaway": part("viewer takeaway"),
+            "obvious": obvious[0] and obvious[0].lower(), "obvious_why": obvious[1].strip()}
 
 
 def note_fault(note, length_s):
@@ -999,6 +1002,7 @@ def reliable(proof=None):
 
 TOP, CARS, A_KIND, PAYOFF_FROM = 5, 1, 2, 6        # ideas on the page, of them cars, of one kind; the lowest payoff score
 TOO_LITTLE = "too little Gemini quota"
+UNSAID = "its note doesn't say"
 RANK_PROMPT = """Read brief.md in this folder first, then these {n} notes, and no other file: {notes}.
 Each note is about one clip that somebody watched; its number is its file name.
 Choose the clips that would make the best Shorts for this channel, best first: at most {top}, at most {cars} of the kind car, at most {kind} of
@@ -1023,6 +1027,8 @@ def why_not(folder, c, taken):
         return f"its seconds are {held} now"
     if note_fault(note, c["length_s"]):
         return f"its note can't be used: {note_fault(note, c['length_s'])}"
+    if note["obvious"] == "yes":                         # before the score: the brief caps such a clip at 4, and that isn't why
+        return f"already obvious: {note['obvious_why'] or 'nearly every GTA player knows it'}"
     if note["payoff"] < PAYOFF_FROM:
         return f"payoff score {note['payoff']} of 10: nothing under {PAYOFF_FROM} is an idea"
     return None
@@ -1170,7 +1176,8 @@ def write_page(folder, state, taken, quota=None):
         row, status = said.get(clip) or {}, status_of(c, note, taken)
         still_of(folder, c, note["payoff_s"])
         at = make_short.clock(c["start_s"] + note["payoff_s"])
-        facts = [("What happens", note["what"]), ("May repeat", "; ".join(repeated(row, note, taken["topics"]))), ("Why it could work", row.get("why")), ("First line", row.get("first_line") or note["first_line"]),
+        obvious = f"{note['obvious']}{': ' if note['obvious_why'] else ''}{note['obvious_why']}" if note["obvious"] else UNSAID
+        facts = [("What happens", note["what"]), ("Viewer takeaway", note["takeaway"] or UNSAID), ("Already obvious", obvious), ("May repeat", "; ".join(repeated(row, note, taken["topics"]))), ("Why it could work", row.get("why")), ("First line", row.get("first_line") or note["first_line"]),
                  ("Payoff", f"second {note['payoff_s']:g} of this clip ({at} in {c['video']}): {note['payoff_text']}"),
                  ("Biggest risk", row.get("risk") or note["problems"]), ("Kind", f"{note['kind']}; payoff {note['payoff']} of 10, stop scrolling {note['stop']} of 10")]
         badge = badge_of(c)

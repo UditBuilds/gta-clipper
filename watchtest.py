@@ -515,6 +515,7 @@ for n, clip in enumerate(re.findall(r"clips.(\d{3})\.mp4: [\d.]+ s long", prompt
         print("{half a line", flush=True)
     f = {"second": 5, "kind": "npc", "stop": 6, "payoff": 7, "story": "no - none seen", **plan.get("notes", {}).get(clip, {})}
     (here / "notes" / f"{clip}.md").write_text(f.get("text") or f"- **What happens:** A man in clip {clip} waves at 5s.\n- **The payoff:** At 5s he falls over.\n"
+        + "".join(f"- **{name}:** {f[key]}\n" for name, key in (("Viewer takeaway", "takeaway"), ("Already obvious?", "obvious")) if key in f) +
         f"- **First line of voice:** \"Line {clip}\"\n- **Problems:** none\nPAYOFF SECOND: {f['second']}\nKIND: {f['kind']}\n"
         f"STOP SCORE: {f['stop']}\nPAYOFF SCORE: {f['payoff']}\nMAIN STORY: {f['story']}\n", encoding="utf-8")
     step("write_file", Path=str(here / "notes" / f"{clip}.md"))
@@ -811,6 +812,27 @@ def a_note_is_read_by_its_five_lines_or_its_own_words():
 
 
 @check
+def the_brief_and_the_prompt_ask_for_what_is_read():
+    """a note written word for word as docs/watch-brief.md asks is read whole: its five last lines, the viewer takeaway and "already obvious"; the
+    brief's five last lines are the prompt's, with the same kinds; "already obvious" is read with or without bold, a colon or a reason, and the
+    answer counts, not a "yes" in its reason; "unsure" is unsure, and a note of before Dec 23 c says nothing about it"""
+    brief = watch.BRIEF.read_text(encoding="utf-8")
+    asked = [line[2:].split(":")[0] for line in brief.splitlines() if line.startswith("- ") and ":" in line]
+    said = {"What happens": "He runs at 3s.", "What is said or heard that matters": "\"Yes, officer: no\" (4s)", "The payoff": "At 9s the cop lets him go.",
+            "Viewer takeaway": "Cops let you go if you film them.", "Already obvious?": "no \u2014 yes, players film, but not cops", "Best first frame": "6-9 s, bright",
+            "First line": "Film a cop?", "Problems": "swearing: \"no\" at 5s"}
+    five = lambda text: re.findall(r"^(PAYOFF SECOND|KIND|STOP SCORE|PAYOFF SCORE|MAIN STORY): <(?:one of: ([a-z, ]+))?", text, re.MULTILINE)
+    end = "PAYOFF SECOND: 9.5\nKIND: npc\nSTOP SCORE: 6\nPAYOFF SCORE: 8\nMAIN STORY: no - a street"
+    got = {bold: watch.read_note("".join(f"- {bold}{k}:{bold} {said.get(k, '?')}\n" for k in asked[:8]) + "\n" + end) for bold in ("", "**")}
+    want = {"payoff_s": 9.5, "kind": "npc", "stop": 6, "payoff": 8, "story": "no", "story_why": "a street", "what": said["What happens"], "first_line": said["First line"],
+            "problems": said["Problems"], "payoff_text": said["The payoff"], "takeaway": said["Viewer takeaway"], "obvious": "no", "obvious_why": "yes, players film, but not cops"}
+    ways = ("- **Already obvious?** Yes \u2014 crashes eject you", "Already obvious?: YES", "- Already obvious? (yes or no): yes, all know", "* Already obvious?: unsure", "- Problems: already obvious to me")
+    answers = [watch.read_note(w)["obvious"] for w in ways]
+    ok = set(said) <= set(asked) and got[""] == got["**"] == want and len(five(brief)) == 5 and five(brief) == five(watch.BATCH_PROMPT)
+    return ok and answers == ["yes", "yes", "yes", "unsure", None], (asked, got, five(brief), five(watch.BATCH_PROMPT), answers)
+
+
+@check
 def a_test_can_not_start_the_real_agy():
     """without a stand-in, watch.py refuses to run agy or to ask the local model while the tests' guard is on: a forgotten one would spend
     the owner's quota"""
@@ -972,6 +994,22 @@ def what_the_channel_told_already_is_in_the_brief_and_on_the_page():
           and added[0].lower().count("the tiger in the mansion") == 1 and "for every clip" in added[0])
     return ok and "cops forget you" in said["001"][0] and "2026-11-19" in said["001"][0] and "This Bridge REALLY Opens" in said["002"][0] and "draft" in said["002"][0] and (
         "Gemini says" in said["003"][0] and "The Tiger In The Mansion" in said["003"][0]) and said["004"] == [], (added, said)
+
+
+@check
+def what_every_player_knows_is_no_idea():
+    """a note that answers "already obvious: yes" is no idea, whatever its scores and the ranking say, isn't ranked, and is listed with that
+    reason; an idea shows its viewer takeaway and why it isn't obvious; one whose note says nothing about either stays, and the page says so"""
+    notes = {"001": {"payoff": 9, "obvious": "yes \u2014 crashes throw you out", "takeaway": "none"}, "002": {"kind": "meme", "obvious": "no \u2014 few film cops", "takeaway": "Cops <hate> cameras."},
+             "003": {"kind": "test"}}
+    with Day(notes=notes, ranking=[idea("001"), idea("002"), idea("003")]) as d:
+        ideas, text = d.run()["ideas"], page_of(d)
+    parts = {c: next((p for p in text.split("<section")[1:] if f"Clip {c}" in p.split("</section>")[0]), "") for c in ("002", "003")}
+    row = lambda part, name: (re.findall(rf"<dt>{name}</dt><dd>(.*?)</dd>", part) or [None])[0]
+    got = {c: (row(p, "Viewer takeaway"), row(p, "Already obvious")) for c, p in parts.items()}
+    listed = next((x for x in text.split("<li>") if "Clip 001" in x), "")
+    ok = got == {"002": ("Cops &lt;hate&gt; cameras.", "no: few film cops"), "003": ("its note doesn&#x27;t say", "its note doesn&#x27;t say")}
+    return ok and ideas == ["002", "003"] and "already obvious: crashes throw you out" in listed, (ideas, got, listed)
 
 
 @check
