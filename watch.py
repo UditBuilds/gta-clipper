@@ -7,7 +7,7 @@ docs/watch.md says how to use it, docs/watch-brief.md is what Gemini is told (th
 C:\\AI\\gta\\review\\<day>\\watch\\, and one record says which seconds were watched (RECORD), so no second is paid for twice:
 
   gemini\\     all that Gemini gets to see: the brief, the cut clips and its own notes
-  ranking\\    the same for the call that ranks: only the notes that passed
+  ranking\\    the same for the call that ranks: only the notes that can be used, flagged by the check of the picture or not
   agy\\        what agy did (its trace) and the quota after each call
   watch.json  where the run is: after a stop, the same command goes on from there
   ideas.html  the answer
@@ -228,9 +228,17 @@ def story_hint(idx, a, b):
     return None
 
 
+def goes_last(m):
+    """Whether a moment waits until the others were watched: it repeats a posted topic (the bank's own mark), or it is a plain crash or
+    drive, with nothing else in it that the bank has a name for (a chase, a stunt, a fall, stars ...)."""
+    kinds, plain = set(m.get("kinds") or []), ("crash", "driving")
+    names = m["category"] in plain or m["category"] == "action" and (m["label"].get("kind") in plain or "crash" in kinds)
+    return bool(m.get("repeats")) or names and not kinds - {"crash"}
+
+
 def bank_moments(root, taken):
-    """Every moment of the bank, its statuses read fresh, best first (bank.rank_key)."""
-    return sorted(bank.refresh(taken["bank"], Path(root) / "shorts")["moments"], key=bank.rank_key)
+    """Every moment of the bank, its statuses read fresh, best first (bank.rank_key), and the ones that go last after all the others."""
+    return sorted(bank.refresh(taken["bank"], Path(root) / "shorts")["moments"], key=lambda m: (goes_last(m), bank.rank_key(m)))
 
 
 def moments_in(row, moments):
@@ -240,7 +248,7 @@ def moments_in(row, moments):
         at = 0.0 if m["video"] == row["clip"] else row["from_s"] if m["video"] == row["recording"] else None
         if at is not None and 0 <= m["peak_s"] - at < row["duration_s"]:
             out.append({"start_s": max(0.0, m["start_s"] - at), "end_s": min(row["duration_s"], m["end_s"] - at), "peak": m["peak_s"] - at,
-                        "status": m["status"], "why": f"your saved clip, bank {m['id']}: {m['label']['text']}"})
+                        "status": m["status"], "last": goes_last(m), "why": f"your saved clip, bank {m['id']}: {m['label']['text']}"})
     return out
 
 
@@ -262,7 +270,7 @@ def saved_candidates(root, lib, taken, moments):
             no(f"only {row['duration_s']:.1f} s long")
         else:
             clip_ = {"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None,
-                     "place": {k: row[k] for k in ("recording", "from_s", "pad_s")}, "why": "your saved clip"}
+                     "place": {k: row[k] for k in ("recording", "from_s", "pad_s")}, "last": False, "why": "your saved clip"}
             inside = moments_in(row, moments) if row["duration_s"] > MAX_S else []
             if inside and not any(m["status"] == "new" for m in inside):
                 no(f"none of its {len(inside)} moment(s) in the bank is new")
@@ -275,7 +283,7 @@ def bank_candidates(taken, moments):
     """The bank's "new" moments."""
     lengths = {f["stem"]: f["length"] for f in taken["files"]}
     return [{"video": m["video"], "source": m["path"], "length": lengths.get(m["video"]), "from": "bank", "peak": float(m["peak_s"]),
-             "start_s": float(m["start_s"]), "end_s": float(m["end_s"]), "category": m["category"], "place": None,
+             "start_s": float(m["start_s"]), "end_s": float(m["end_s"]), "category": m["category"], "place": None, "last": goes_last(m),
              "why": f"bank {m['id']}: {m['label']['text']}"} for m in moments if m["status"] == "new"]
 
 
@@ -324,13 +332,13 @@ def ahead(still, candidates, at_once=3):
 
 
 def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
-    """(chosen, left out): up to count clips, the owner's saved ones first, then the bank's best new moments. A saved clip gives one a run;
-    its other moments stay free for later ones. A chosen row: {"video", "source", "start_s", "end_s", "from", "why", "story"}."""
+    """(chosen, left out): up to count clips, the owner's saved ones first, then the bank's best new moments, and after both the moments that
+    go last (goes_last), in the same order. A saved clip gives one a run; its other moments stay free for later ones. A chosen row: {"video", "source", "start_s", "end_s", "from", "why", "story"}."""
     root, lib = Path(root), Path(lib) if lib else Path(root) / "library"
     taken = taken or read_taken(root, lib)
     moments = bank_moments(root, taken)
     saved, out = saved_candidates(root, lib, taken, moments)
-    chosen, tally, done, failed, every = [], {}, set(), {}, saved + bank_candidates(taken, moments)
+    chosen, tally, done, failed, every = [], {}, set(), {}, sorted(saved + bank_candidates(taken, moments), key=lambda c: c["last"])
     still = ahead(still, [c for c in every if c["length"] and Path(c["source"]).is_file()])
     for c in every:
         if len(chosen) >= count:

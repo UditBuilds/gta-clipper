@@ -198,7 +198,7 @@ def the_same_gameplay_is_chosen_once_in_a_run():
 def saved_clips_come_first_then_the_banks_best_new_moments():
     """saved clips newest first, one that was watched in part after the others, then the bank's new moments by its own order; a
     moment that is posted in part (its peak wasn't shown), and one whose peak was watched, are left out"""
-    moments = [moment(1, REC, 2, 8, 7, score=1.0, category="stunt"), moment(2, REC, 28, 34, 31, score=9.0),
+    moments = [moment(1, REC, 2, 8, 7, score=1.0, category="stunt"), moment(2, REC, 28, 34, 31, score=9.0, category="chase"),
                moment(3, REC, 50, 58, 55, score=20.0, category="reaction")]
     with World(moments=moments, watched=[seen(PART, 0.0, 15.0)]) as w:
         first = [r["why"].split(":")[0] + r["video"][-6:] for r in w.choose()[0]]
@@ -220,6 +220,32 @@ def a_clip_is_the_last_75_seconds_before_the_picture_freezes():
     why = {r["video"]: r["why"] for r in out}
     ok = abs(b - 90.0) < 0.6 and abs(b - a - 75.0) < 0.01 and "isn't known" in why["holiday"] and "bank.py build" in why[P + NEW]
     return ok, (spans(got), why)
+
+
+@check
+def repeats_and_plain_crashes_and_drives_go_last():
+    """what repeats a posted topic, a plain crash and a plain drive wait until everything else was chosen, however high they score, in a long
+    save as in the bank: a short save, the save's shootout, the bank's reaction, and only then the save that has only a drive and the bank's
+    crash. A crash with a stunt in it, a chase and a shootout aren't plain; a moment that the bank calls driving, or unsure and
+    mined as a crash, is"""
+    of = lambda category, kinds=(), label="unsure", repeats=(): watch.goes_last({"category": category, "kinds": list(kinds), "label": {"kind": label}, "repeats": list(repeats)})
+    plain = [of("crash", ["crash"], "crash"), of("crash"), of("driving"), of("driving", ["crash"]), of("action", [], "driving"), of("action", ["crash"]),
+             of("shootout", ["shooting"], "shooting", ["wanted stars"])]
+    good = [of("shootout", ["shooting"], "shooting"), of("crash", ["crash", "stunt"], "crash"), of("chase", ["chase", "crash"]), of("driving", ["stunt"]),
+            of("action", [], "on_foot"), of("reaction", ["reaction"]), of("chase", ["crash"]), of("discovery")]
+    drive = "20261211100000"
+    more = lambda **k: {"label": {"text": "x", "sure": True, "kind": k.pop("kind")}, **k}
+    moments = [moment(1, FREE, 20, 26, 22, "driving", 90.0, **more(kind="driving", kinds=[])), moment(2, FREE, 50, 56, 52, "shootout", 1.0, **more(kind="shooting", kinds=["shooting"])),
+               moment(3, drive, 20, 26, 22, "driving", 90.0, **more(kind="driving", kinds=[])), moment(4, REC, 2, 6, 4, "crash", 90.0, **more(kind="crash", kinds=["crash"])),
+               moment(5, REC, 40, 46, 43, "reaction", 1.0, **more(kind="unsure", kinds=["reaction"]))]
+    with World(saved=(FREE, CUT), watched=[], moments=moments) as w:
+        shutil.copy(video(100), w.root / "marked" / f"{P}{drive}.mp4")
+        data = w.read("bank/content_bank.json")
+        data["recordings"].append({"stem": P + drive, "duration_s": 100.0})
+        w.json("bank/content_bank.json", data)
+        w.json("shorts/_used_footage.json", {"shorts": []})
+        order = [(r["video"][len(P):], r["start_s"]) for r in w.choose()[0]]
+    return all(plain) and not any(good) and order == [(FREE, 40.0), (CUT, 0.0), (REC, 30.0), (drive, 10.0), (REC, 0.0)], (plain, good, order)
 
 
 @check

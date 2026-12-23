@@ -10,15 +10,18 @@ In Windows PowerShell, in the repo, with Ollama running:
 If it stops (quota, a closed window, a restart), run the same command again: it goes on, and no clip is watched twice.
 
 **What it does**
-1. **Chooses and cuts.** Your saved clips in `marked` first, newest first, then the bank's best "new" moments (at most 2 of a category). A save
-   longer than 75 s is cut around its best free moment in the bank, 10 s on each side, one a run: the others stay free for later runs. Only a
-   save in which the bank found no moment is watched at its end. At most 75 s each, counted back from where the picture freezes, however long it has been frozen. Never a posted, rejected, never-shown or watched second, under any file name of
-   that gameplay, nor a clip a draft already shows for 2 s or more (each second counted once, as it is, without a lock's half second of room).
-   A clip whose origin or never-shown seconds aren't known is left out.
+1. **Chooses and cuts,** at most 75 s of each.
+   - Your saved clips in `marked` first, newest first, then the bank's best "new" moments (at most 2 of a category). What repeats a posted
+     topic, and plain crashes and drives, go last of all, in a save too.
+   - A save longer than 75 s is cut around its best free moment in the bank, 10 s on each side, one a run: the others stay free for later
+     runs. Only a save in which the bank found no moment is watched at its end: the last 75 s before the picture freezes, however long it
+     has been frozen.
+   - Never a posted, rejected, never-shown or watched second, under any file name of that gameplay, nor a clip a draft already shows for 2 s
+     or more (each second counted once, as it is, without a lock's half second of room). A clip whose origin or never-shown seconds aren't
+     known is left out.
 2. **Gemini watches** (`agy`, 8 clips a call). It gets the brief, the names of your posted topics (`posted_topics.json`) and the titles of the
-   drafts (`examples`), the clips and nothing else. No call starts under 40 % of the 5-hour quota; the
-   week is spread over the days to its reset; 10 clips a day at most. It may read, list and search inside its own folder. A call whose trace
-   shows anything else (a command, the browser, a sub-agent, a file outside its folder) is rejected: none of its notes counts. Only the clips
+   drafts (`examples`), the clips and nothing else. No call starts under 40 % of the 5-hour quota; the week is spread over the days to its
+   reset; 10 clips a day at most. It may read, list and search inside its own folder. A call whose trace shows anything else (a command, the browser, a sub-agent, a file outside its folder) is rejected: none of its notes counts. Only the clips
    it opened are spent then; the others wait for one more call, unless the trace can't show what was opened. A clip goes into 2 calls at most.
 3. **The picture is checked against the note.** A local model that hasn't seen the note says what 3 frames around the payoff show. If the
    two don't fit, the idea stays on the page with a clear badge: "The picture may not match this note", or "Not checked".
