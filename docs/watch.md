@@ -43,4 +43,4 @@ really was wrong. But it also flagged 8 of 48 good notes (the aim: 6 or fewer), 
 Measured by `watch_proof.py` on Dec 22's notes. When a prompt (`prompts/watch_*.txt`) or the rule changes, the page says "not reliable yet"
 until it is measured again.
 
-**What it keeps:** `C:\AI\gta\watched.json` (every second Gemini has watched) and the day's folder. It never changes a recording or a record of yours.
+**What it keeps:** `C:\AI\gta\watched.json` (every second Gemini has watched; in the nightly backup) and the day's folder. It never changes a recording or a record of yours.

@@ -105,7 +105,7 @@ on real data only when the owner says so. Never change, move or delete a recordi
   (`index.read_record`): never delete or empty it to get on, say so. The same for `library\library.json`
   (`index.read_library`). Write one only through `index.write_json` / `write_text`, and a footage, media or bank record
   only inside `heavy.records(shorts_dir, "what")` (a second, short lock; not heavy.py's one-job lock).
-- `backup.py` copies them, `library.json` and `marked\_sources.json` every night at 23:45 (the Windows task "gta-clipper
+- `backup.py` copies them, `library.json`, `marked\_sources.json` and `watched.json` (Dec 23) every night at 23:45 (the Windows task "gta-clipper
   backup") to
   `%OneDrive%\gta-clipper-backups\<date_time>`, keeping the last 14 copies; it only reads them. Its log is
   `backup-log.txt` there. Remove the task: `schtasks /Delete /TN "gta-clipper backup" /F`.
