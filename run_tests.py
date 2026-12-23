@@ -148,3 +148,190 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 31                 # + of Dec 23 (watch.py: watchtest)
     MINIMUM[_tier] += 8                  # + of Dec 23 b (Gemini's review of PR 88: watchtest)
     MINIMUM[_tier] += 14                 # + of Dec 23 c (watch.py finished: watchtest)
+MINIMUM["quick"] += 1                    # + of Dec 23: watchtest's look at Dec 22's nine real traces (needs C:\AI\gta)
+MINIMUM["quick"] += 1                    # + of Dec 17: seriestest's look at the real music folder needs C:\AI\gta (not on GitHub)
+MINIMUM["quick"] += 2                    # + of Dec 22 b: stopstest's looks at real deaths and at the posted Shorts (need C:\AI\gta)
+MINIMUM["quick"] += 1                    # + of Dec 18: the dark limit is measured on the owner's posted Shorts (needs C:\AI\gta)
+
+
+def chosen(tier, only=None, frozen=False):
+    """The suites a run takes, in SUITES' order: those of its tier (and of --only); a frozen one only on GitHub (--ci),
+    with --frozen, or named in --only."""
+    return [s for s in SUITES if tier in s.tiers and (not only or s.name in only)
+            and (not s.frozen or tier == "ci" or frozen or bool(only and s.name in only))]
+
+
+start_seconds = fastff.start_seconds
+
+
+def fast_ffmpeg(log=print):
+    """The folder of the copy of ffmpeg, or None when the installed one starts fast and there is no copy (see the top).
+    The copy is the one production uses (fastff.py); it is made here when it is missing. Which one runs is
+    ffmpeg_for_suites'."""
+    return fastff.make(CACHE, log, start_seconds)
+
+
+def ffmpeg_for_suites(tier, installed=False, log=print, start=None):
+    """(the folder to put first on the suites' PATH or None, what they get in fastff.CHECKED or None). The copy and the
+    installed ffmpeg are timed once for the whole run and the faster is used (fastff.choose, Dec 1: the copy had become
+    the slow one). --installed-ffmpeg: the installed one, untimed. --ci: as before, nothing (GitHub has no copy)."""
+    if tier == "ci":
+        return None, None
+    if installed:
+        log("ffmpeg: the installed one is used (--installed-ffmpeg)")
+        return None, fastff.INSTALLED
+    folder = fast_ffmpeg(log)
+    exe = fastff.installed("ffmpeg", CACHE)
+    if folder is None or exe is None or not (Path(folder) / exe.name).is_file():
+        log("ffmpeg: the installed one is used: it starts fast, so there is no copy")
+        return None, fastff.INSTALLED
+    if fastff.choose(Path(folder) / exe.name, exe, start or start_seconds, log):
+        return folder, str(folder)
+    return None, fastff.INSTALLED
+
+
+def run_suite(s, env, log_file):
+    """Runs one suite; returns its name, interpreter, counts, seconds, the checks with their seconds, and problems."""
+    out = SimpleNamespace(name=s.name, venv=s.venv, passed=0, failed=0, skipped=0, seconds=0.0, checks=[], problems=[],
+                          ok=False)
+    python = VENVS[s.venv]
+    if not python.is_file():
+        out.problems.append(f"{python} is missing (README: how to make {s.venv})")
+        return out
+    t0 = last = time.perf_counter()
+    result, tail = None, []
+    with open(log_file, "w", encoding="utf-8") as log:
+        p = subprocess.Popen([str(python), "-u", f"{s.name}.py"], cwd=HERE, env=env, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT)
+        for raw in p.stdout:
+            line = raw.decode("utf-8", "replace").rstrip()
+            log.write(line + "\n")
+            tail = (tail + [line])[-8:]
+            now = time.perf_counter()
+            m = CHECK_LINE.match(line)
+            if m:
+                word = {"PASS": "passed", "FAIL": "failed", "SKIP": "skipped"}[m.group(1)]
+                setattr(out, word, getattr(out, word) + 1)
+                out.checks.append((now - last, m.group(2).split(":")[0][:90]))
+                last = now
+                if word == "failed":
+                    out.problems.append("FAIL " + m.group(2)[:300])
+            elif line.startswith("RESULT"):
+                result = line
+        p.wait()
+    out.seconds = time.perf_counter() - t0
+    if p.returncode or not (result or "").startswith("RESULT: PASS"):
+        out.problems.append(f"exit code {p.returncode}, {result or 'no RESULT line'}")
+        out.problems += ["  " + line[:200] for line in tail]
+    elif not out.passed:
+        out.problems.append("it checked nothing")
+    out.ok = not out.problems and not out.failed
+    return out
+
+
+def failures(tier, results, only=False, frozen=False):
+    """What makes this run fail, a line each: a suite with a problem; in the full tier a suite with fewer checks passed
+    than SUITES says; fewer checks in all than MINIMUM (unless only some suites were asked for), plus FROZEN_MINIMUM
+    when --frozen added the frozen suites back."""
+    expected = {s.name: s.checks for s in SUITES}
+    out = []
+    for r in results:
+        if tier == "full" and r.passed < expected.get(r.name, 0) and r.ok:
+            r.problems.append(f"{r.passed} checks passed; {expected[r.name]} are expected")
+            r.ok = False
+        if not r.ok:
+            out.append(r.name)
+    n = sum(r.passed for r in results)
+    need = MINIMUM.get(tier, 0) + (FROZEN_MINIMUM.get(tier, 0) if frozen and tier != "ci" else 0)
+    if not only and n < need:
+        out.append(f"only {n} checks passed (--{tier}{' --frozen' if frozen else ''} has at least {need})")
+    return out
+
+
+def unlisted(folder=HERE):
+    """Suites in the repo that SUITES doesn't know: nobody would run them."""
+    return sorted({p.stem for p in folder.glob("*test.py")} - {s.name for s in SUITES})
+
+
+def write_timings(tier, results, total_s, path=TIMINGS):
+    """This tier's part of docs/test-timings-after.md, between its own marks; the other tiers' parts stay."""
+    n = sum(r.passed for r in results)
+    lines = [f"## --{tier}: {n} checks in {total_s / 60:.1f} min ({date.today():%b %d, %Y})", "",
+             "| suite | interpreter | checks | seconds | slowest check |", "|---|---|---:|---:|---|"]
+    for r in results:
+        slow = max(r.checks, default=(0.0, "-"))
+        lines.append(f"| {r.name} | {r.venv} | {r.passed}/{r.passed + r.failed + r.skipped} | {r.seconds:.1f} | "
+                     f"{slow[1]} ({slow[0]:.1f} s) |")
+    lines += [f"| **all** | | **{n}** | **{total_s:.1f}** | |", "", "Slowest checks:", ""]
+    every = sorted(((sec, r.name, name) for r in results for sec, name in r.checks), reverse=True)[:10]
+    lines += [f"- {sec:.1f} s {name}: {check}" for sec, name, check in every]
+    start, end = f"<!-- {tier} -->", f"<!-- /{tier} -->"
+    part = start + "\n" + "\n".join(lines) + "\n" + end
+    text = path.read_text(encoding="utf-8") if path.is_file() else (
+        "# Test timings after PR 31\n\nWritten by run_tests.py: each tier's part is replaced by its latest complete run. "
+        "The seconds of a check that makes something other checks share (a render, a video) hold that too.\n")
+    if start in text and end in text:
+        text = text[:text.index(start)] + part + text[text.index(end) + len(end):]
+    else:
+        text = text.rstrip("\n") + "\n\n" + part + "\n"
+    path.write_text(text, encoding="utf-8")
+
+
+def main():
+    sys.stdout.reconfigure(errors="replace")
+    ap = argparse.ArgumentParser(description="Runs the test suites, one at a time, each under its own Python.")
+    which = ap.add_mutually_exclusive_group(required=True)
+    for t in testkit.TIERS:
+        which.add_argument(f"--{t}", dest="tier", action="store_const", const=t)
+    ap.add_argument("--only", nargs="+", metavar="SUITE", help="just these suites")
+    ap.add_argument("--installed-ffmpeg", action="store_true", help="use the installed ffmpeg, untimed")
+    ap.add_argument("--frozen", action="store_true", help="also run the suites that test only /launch (frozen): "
+                                                          + ", ".join(s.name for s in SUITES if s.frozen))
+    args = ap.parse_args()
+    suites = chosen(args.tier, args.only, args.frozen)
+    unknown = [n for n in args.only or [] if n not in {s.name for s in suites}]
+    left_out = [s.name for s in SUITES if s.frozen and args.tier in s.tiers and s not in suites and not args.only]
+    if unlisted():
+        ap.error(f"add to SUITES: {', '.join(unlisted())}")
+    if unknown:
+        ap.error(f"no such suite in --{args.tier}: {', '.join(unknown)}")
+    if args.tier == "ci":
+        os.environ.setdefault("GTA_HEAVY_LOCK", str(Path(tempfile.gettempdir()) / "gta_heavy_job.json"))
+        heavy.LOCK = Path(os.environ["GTA_HEAVY_LOCK"])
+    testguard.start()                                    # for the whole run; not left to testkit's import, and after --ci's lock
+    heavy.main_guard(f"run_tests.py --{args.tier}")      # one heavy job at a time; the suites inherit it
+    LOGS.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, GTA_TEST_TIER=args.tier, PYTHONIOENCODING="utf-8")
+    folder, checked = ffmpeg_for_suites(args.tier, args.installed_ffmpeg)      # timed once for the whole run (Dec 1)
+    if folder:
+        env["PATH"] = str(folder) + os.pathsep + env.get("PATH", "")
+    if checked:
+        env[fastff.CHECKED] = checked
+    if left_out:
+        print(f"Left out, /launch only (frozen; --frozen runs them, GitHub's --ci always does): {', '.join(left_out)}")
+    t0, results = time.perf_counter(), []
+    for s in suites:
+        r = run_suite(s, env, LOGS / f"{args.tier}_{s.name}.log")
+        results.append(r)
+        failures(args.tier, [r], only=True)
+        total = r.passed + r.failed + r.skipped
+        print(f"{r.name:14s} {r.passed:3d}/{total:<3d} {r.seconds:7.1f} s  {r.venv:9s} {'' if r.ok else 'FAIL'}".rstrip(),
+              flush=True)
+        for line in r.problems:
+            print(f"    {line}", flush=True)
+    total_s = time.perf_counter() - t0
+    n, bad = sum(r.passed for r in results), failures(args.tier, results, bool(args.only), args.frozen)
+    if testguard.clean():                                # (it says each refusal, whatever the suite did with it)
+        print(f"Test guard: nothing was refused ({testguard.State.log})")
+    else:
+        bad.append("the test guard")
+    print(f"TOTAL: {n} checks passed in {len(results)} suites, {total_s / 60:.1f} min ({total_s:.0f} s)"
+          + (f"; FAILED: {', '.join(bad)}" if bad else ""))
+    if not args.only and args.tier != "ci" and not bad and not args.installed_ffmpeg and not args.frozen:
+        write_timings(args.tier, results, total_s)
+    print(f"RESULT: {'FAIL' if bad else 'PASS'} (logs: {LOGS})")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
