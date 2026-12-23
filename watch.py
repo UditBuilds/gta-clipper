@@ -102,35 +102,34 @@ def seed(clips_json, root=ROOT):
 def read_taken(root=ROOT, lib=None, examples=None):
     """{"spans": [(stem, from_s, to_s, why)], "drafts": [(stem, from_s, to_s, name)], "bank", "files"}: every second that is posted,
     rejected, never to be shown or already watched, under every file name of that gameplay (saved_clips.by_time), and the seconds
-    that drafts show. Read fresh each time: the owner may post while a run waits."""
+    that drafts show, as they are: a lock gets half a second more on each side, but a draft only says what was told already. Read fresh
+    each time: the owner may post while a run waits."""
     root = Path(root)
     files, _ = saved_clips.known_files(root, lib)
     found = index.read_record(root / "bank" / "content_bank.json", "moments")
     if found is None or not isinstance(found.get("never_used"), list):
         raise WatchError(f"{root / 'bank' / 'content_bank.json'} isn't there or has no never-shown list: run bank.py build first")
-    used = saved_clips.lock_view(footage_short.load_used(root / "shorts"), root, files=files)
-    spans, drafts = [], []
-    for e in used["shorts"]:
-        locked = footage_short.locked(e)
-        for v, a, b in (s[:3] for s in e.get("spans", [])):
-            (spans if locked else drafts).append((saved_clips.lock_stem(v), float(a), float(b), "posted" if locked else str(e.get("name"))))
+    record = footage_short.load_used(root / "shorts")
+    used = saved_clips.lock_view(record, root, files=files)
+    of = lambda e: [(saved_clips.lock_stem(v), float(a), float(b)) for v, a, b in (s[:3] for s in e.get("spans", []))]
+    spans = [(*s, "posted") for e in used["shorts"] if footage_short.locked(e) for s in of(e)]
+    shown = [(of(e), str(e.get("name"))) for e in record["shorts"] if not footage_short.locked(e)]
     spans += [(saved_clips.lock_stem(s[0]), float(s[1]), float(s[2]), "rejected") for s in footage_short.rejected_spans(used)]
     spans += [(n["video"], float(n["start_s"]), float(n["end_s"]), "never shown")
               for n in saved_clips.never_view(found["never_used"], root, files=files)]
     seen = [(r["video"], float(r["start_s"]), float(r["end_s"])) for r in read_watched(root)]
     spans += [(*s, "already watched") for s in repeats.everywhere(seen, files)]
-    for path, script in repeats.scripts(examples or repeats.EXAMPLES):
-        shown = [(repeats.stem_of(f), a, b) for _, f, a, b in repeats.shots(script)]
-        drafts += [(*s, path.stem) for s in repeats.everywhere(shown, files)]
+    shown += [([(repeats.stem_of(f), a, b) for _, f, a, b in repeats.shots(script)], path.stem) for path, script in repeats.scripts(examples or repeats.EXAMPLES)]
+    drafts = [(*s, name) for own, name in shown for s in [*own, *saved_clips.by_time(own, files, pad_s=0.0)[0]]]
     return {"spans": spans, "drafts": drafts, "bank": found, "files": files}
 
 
-def on_file(rows, stem, place=None):
+def on_file(rows, stem, place=None, padded=True):
     """rows (stem, from_s, to_s, ...) that are on a file, in its own seconds. place: a saved clip's {"recording", "from_s", "pad_s"},
     so that a lock on the recording it was cut from counts too, also where only the owner's own line says so."""
     out = [(a, b, *more) for v, a, b, *more in rows if v == stem]
     if place and place.get("recording") and place["recording"] != stem:
-        pad = float(place.get("pad_s") or 0.0)
+        pad = float(place.get("pad_s") or 0.0) if padded else 0.0
         out += [(a - place["from_s"] - pad, b - place["from_s"] + pad, *more) for v, a, b, *more in rows if v == place["recording"]]
     return out
 
@@ -155,13 +154,19 @@ def free_parts(a, b, held):
     return [(x, y) for x, y in make_short.without([(a, b)], [(x - EDGE_S, y + EDGE_S) for x, y, _ in held]) if y - x >= MIN_S]
 
 
-def drafted(drafts, a, b):
-    """The draft that shows most of a-b, when that is DRAFT_S or more: (name, seconds), or None."""
-    shown = {}
-    for x, y, name in drafts:
-        shown[name] = shown.get(name, 0.0) + max(0.0, min(b, y) - max(a, x))
-    best = max(shown.items(), key=lambda kv: kv[1], default=(None, 0.0))
-    return best if best[1] >= DRAFT_S else None
+def drafted(taken, c, a, b):
+    """{draft: how many of a clip's seconds a-b it shows}, the most first. A second counts once a draft, however many of its shots, or
+    of the names of that gameplay, have it."""
+    parts = {}
+    for x, y, name in on_file(taken["drafts"], c["video"], c.get("place"), padded=False):
+        parts.setdefault(name, []).append((max(a, x), min(b, y)))
+    out = {}
+    for name, rows in parts.items():
+        end = a
+        for x, y in sorted(rows):
+            out[name] = out.get(name, 0.0) + max(0.0, y - max(x, end))
+            end = max(end, y)
+    return dict(sorted(((name, round(s, 2)) for name, s in out.items() if s > 0.05), key=lambda kv: -kv[1]))
 
 
 # --- Choosing ---
@@ -256,9 +261,9 @@ def window_of(c, taken, still=still_from):
     if not parts:
         return None, None, reasons(held, a, b) or "too short"
     a, b = parts[-1]
-    draft = drafted(on_file(taken["drafts"], c["video"], c["place"]), a, b)
-    if draft:
-        return None, None, f"a draft exists: {draft[0]} shows {draft[1]:.0f} s of it"
+    for name, s in drafted(taken, c, a, b).items():
+        if s >= DRAFT_S:
+            return None, None, f"a draft exists: {name} shows {s:.1f} s of it"
     return round(a, 2), round(b, 2), None
 
 
@@ -1007,10 +1012,7 @@ def still_of(folder, c, payoff_s):
 
 def status_of(c, note, taken):
     """free, a draft that shows some of it, and MAYBE STORY, in words."""
-    out, a, b = [], c["start_s"], c["end_s"]
-    drafts = {name: sum(max(0.0, min(b, y) - max(a, x)) for x, y, n in on_file(taken["drafts"], c["video"], c.get("place")) if n == name)
-              for _, _, name in on_file(taken["drafts"], c["video"], c.get("place"))}
-    out += [f"draft exists: {name} shows {s:.1f} s of this clip" for name, s in drafts.items() if s > 0] or ["free: not posted, no draft"]
+    out = [f"draft exists: {name} shows {s:.1f} s of this clip" for name, s in drafted(taken, c, c["start_s"], c["end_s"]).items()] or ["free: not posted, no draft"]
     if note["story"] != "no" or c.get("story"):
         out.append(f"MAYBE STORY, ask the owner ({'; '.join(x for x in (note['story_why'] if note['story'] != 'no' else '', c.get('story')) if x)})")
     return out

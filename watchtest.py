@@ -239,6 +239,40 @@ def what_a_draft_already_shows_is_left_out():
 
 
 @check
+def a_drafts_seconds_are_counted_once_and_as_they_are():
+    """a saved clip that was cut from a recording, and a draft (a script, or a render that was never posted) that shows 0.1 s or 1.0 s of
+    that recording, the same second twice, or two shots of 0.9 s: under 2 s, so the clip is chosen and the page says those very seconds;
+    two shots of 1.1 s, or one of 3 s, by the clip's name or the recording's: left out, with the real number"""
+    clip, out = "20261209095950", {}                     # the recording's 0:20-0:50
+    script = lambda *shots: {"title": "t", "lines": [{"say": "x", "beats": [{"file": f, "at": at, "seconds": s} for f, at, s in shots]}]}
+    rec, mine = f"input/{P}{REC}.mp4", f"marked/{P}{clip}.mp4"
+    cases = {"0.1": [(rec, "0:30", 0.1)], "1.0": [(rec, "0:30", 1.0)], "twice": [(rec, "0:30", 1.5), (rec, "0:30", 1.5), (mine, "0:10", 1.5)],
+             "0.9 and 0.9": [(rec, "0:25", 0.9), (rec, "0:35", 0.9)], "1.1 and 1.1": [(rec, "0:25", 1.1), (rec, "0:35", 1.1)], "3.0": [(rec, "0:30", 3.0)],
+             "3.0 of the clip": [(mine, "0:10", 3.0)]}
+    with World(saved=(), watched=[], moments=[]) as w:
+        shutil.copy(video(30), w.root / "marked" / f"{P}{clip}.mp4")
+
+        def look():
+            """The status line of the chosen clip, or why it was left out."""
+            got, why = w.choose()
+            taken = watch.read_taken(w.root, examples=w.root / "examples")
+            return watch.status_of(got[0], {"story": "no", "story_why": ""}, taken)[0] if got else "OUT " + why[0]["why"]
+        w.json("shorts/_used_footage.json", {"shorts": []})
+        for name, shots in cases.items():
+            w.json("examples/my-draft.json", script(*shots))
+            out[name] = look()
+        (w.root / "examples" / "my-draft.json").unlink()
+        for name, s in (("render 1.0", 1.0), ("render 3.0", 3.0)):
+            w.json("shorts/_used_footage.json", {"shorts": [{"name": "my-draft", "status": "rendered", "spans": [[P + REC, 30.0, 30.0 + s]]}]})
+            out[name] = look()
+    shows = lambda s: f"draft exists: my-draft shows {s} s of this clip"
+    left = lambda s: f"OUT a draft exists: my-draft shows {s} s of it"
+    want = {"0.1": shows("0.1"), "1.0": shows("1.0"), "twice": shows("1.5"), "0.9 and 0.9": shows("1.8"), "1.1 and 1.1": left("2.2"), "3.0": left("3.0"),
+            "3.0 of the clip": left("3.0"), "render 1.0": shows("1.0"), "render 3.0": left("3.0")}
+    return out == want, out
+
+
+@check
 def a_doubtful_clip_says_maybe_story():
     """the index's line near the clip speaks of a mission: the chosen clip says MAYBE STORY, ask the owner; without such a line it
     doesn't"""
