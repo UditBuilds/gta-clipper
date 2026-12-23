@@ -1,5 +1,5 @@
 {
-  "topic": "DRAFT, facts unconfirmed. One point: save the fox the cops surround and he lets you choose $20,000 or his custom gun (the owner's recording _20261207145438). It replaces the six small stories of 2026-12-22-cops-hunting-a-fox.json",
+  "topic": "One point: save the fox the cops surround and he lets you choose $20,000 or his custom gun (the owner's recording _20261207145438). It replaces the six small stories of 2026-12-22-cops-hunting-a-fox.json",
   "topic_score": {
     "score": 4,
     "why": "a strange street event any player can stop for, how to do it step by step, and a clear reward to choose at the end, all in the owner's own footage"
@@ -232,5 +232,37 @@
       "red": []
     }
   ],
-  "grade": false
+  "grade": false,
+  "approved": [
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "2:30.1",
+      "to_s": "2:32.9",
+      "why": "The fox and his friend at the van. Confirmed by the owner on Dec 23."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "5:31.7",
+      "to_s": "5:35.9",
+      "why": "The opening: the fox and his friend in the back of the van. Confirmed by the owner on Dec 23."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "6:52.2",
+      "to_s": "6:56.1",
+      "why": "The choice: the cash, the gun and the $20,000 text. Confirmed by the owner on Dec 23."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "7:04.3",
+      "to_s": "7:07.1",
+      "why": "The fox at the end, by the van. Confirmed by the owner on Dec 23."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "7:52.2",
+      "to_s": "7:54.7",
+      "why": "The gun on Jason's back. Confirmed by the owner on Dec 23."
+    }
+  ]
 }
