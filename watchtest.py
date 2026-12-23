@@ -168,6 +168,26 @@ def a_lock_on_a_recording_counts_on_the_clip_saved_from_it():
 
 
 @check
+def never_shown_seconds_count_under_other_names():
+    """seconds that may never be shown, or were rejected, written down under one save's name, are taken in the other save of that minute, and in
+    the bank's moment of the recording; without them one of the two files is chosen"""
+    other, out = {"a save": "20261208100000", "the recording": "20261209095950"}, {}      # the second is REC's 0:20-0:50
+    for name, stem in other.items():
+        for how in ("never", "rejected", "free"):
+            with World(saved=(), watched=[], moments=[moment(1, REC, 30, 40, 35)] if name == "the recording" else []) as w:
+                data = w.read("bank/content_bank.json")
+                data["never_used"] = [{"id": "n1", "video": P + stem, "start_s": 0.0, "end_s": 30.0, "why": ["a body"]}] if how == "never" else []
+                data["recordings"] += [{"stem": P + s, "duration_s": 30.0} for s in ("20261208100000", "20261208095950")]
+                w.json("bank/content_bank.json", data)
+                w.json("shorts/_used_footage.json", {"shorts": [], "rejected": [{"id": "r1", "spans": [[P + stem, 0.0, 30.0]]}] if how == "rejected" else []})
+                for s in (stem, *(["20261208095950"] if name == "a save" else [])):
+                    shutil.copy(video(30), w.root / "marked" / f"{P}{s}.mp4")
+                out[name, how] = [r["video"][len(P):] for r in w.choose()[0]]
+    want = {("a save", "free"): ["20261208100000"], ("the recording", "free"): ["20261209095950"]}
+    return out == {k: want.get(k, []) for k in out}, out
+
+
+@check
 def the_same_gameplay_is_chosen_once_in_a_run():
     """a saved clip is chosen first; the same gameplay is then taken under every other name of it: the bank's moment in the recording it
     was cut from (placed by the names' times, or only by the owner's line), a second save of that minute, a second cut the owner placed;
@@ -427,6 +447,29 @@ def the_cuts_are_small_have_sound_and_change_no_recording():
 
 
 @check
+def a_cut_starts_at_its_own_second():
+    """a clip that is dark for 15 s, which may never be shown, and light after it: the cut's first picture and its last are light"""
+    with World(saved=(NEVER,), watched=[], moments=[]) as w:
+        source = w.root / "marked" / f"{P}{NEVER}.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=192x108:r=10:d=30", "-f", "lavfi", "-i", "sine=440:d=30",
+                        "-vf", "lutyuv=y=val/4:enable='lt(t,15)',lutyuv=y=190+val/4:enable='gte(t,15)'",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", str(source)], check=True)
+        data = w.read("bank/content_bank.json")
+        data["never_used"][0]["end_s"] = 15.0
+        w.json("bank/content_bank.json", data)
+        rows, _ = w.choose()
+        rows[0]["clip"] = "001"
+        watch.cut(rows, w.root / "cuts", log=lambda m: None)
+
+        def light(path, *at):
+            """How light a picture is, 0 to 255."""
+            return subprocess.run(["ffmpeg", "-v", "error", *at, "-i", str(path), "-frames:v", "1", "-vf", "scale=1:1:flags=area,format=gray", "-f", "rawvideo", "-"],
+                                  capture_output=True).stdout[0]
+        got = [light(source), light(w.root / "cuts" / "001.mp4"), light(w.root / "cuts" / "001.mp4", "-sseof", "-0.3")]
+    return rows[0]["start_s"] == 15.5 and got[0] < 60 and got[1] > 180 and got[2] > 180, (rows, got)
+
+
+@check
 def the_record_is_by_file_and_seconds_and_a_damaged_one_stops_the_run():
     """the clips of an earlier run go in by file name (not by folder: a file is moved from import-unsure to marked) and seconds, once
     however often; a record that is cut short stops everything, and stays as it is"""
@@ -460,7 +503,8 @@ def put(name, text):
     with open(box / name, "a", encoding="utf-8") as f:
         f.write(text + "\n")
 if sys.argv[1] == "usage":
-    five, week = plan.get("quota", [100, 100])
+    calls = (box / "calls.txt").read_text(encoding="utf-8").splitlines() if (box / "calls.txt").exists() else []
+    five, week = plan["quotas"][min(len(calls), len(plan["quotas"]) - 1)] if "quotas" in plan else plan.get("quota", [100, 100])      # quotas: after 0, 1, 2 ... calls
     print(plan.get("usage") or f"Gemini Models\tWeekly Limit Remaining\t{week}%\t2026-12-29T06:33:43Z\n"
           f"Gemini Models\tFive Hour Limit Remaining\t{five}%\t\nClaude and GPT models\tFive Hour Limit Remaining\t100%\t")
     sys.exit()
@@ -490,7 +534,8 @@ watching = re.findall(r"clips.(\d{3})\.mp4: [\d.]+ s long", prompt)
 def write_ranking():
     if not plan.get("no_ranking"):
         (here / "ranking.json").write_text(plan.get("rank_text") or json.dumps(plan.get("ranking", [])), encoding="utf-8")
-        step("write_file", Path=str(here / "ranking.json"))
+        if not plan.get("silent"):
+            step("write_file", Path=str(here / "ranking.json"))
 if not watching:
     named = re.findall(r"notes.(\d{3})\.md", prompt)             # it can't list a folder: it reads what the prompt names
     for c in named:
@@ -562,10 +607,14 @@ class Day(World):
 
     def run(self, **more):
         """watch.run with the stand-in; its folder's state, or the WatchError's text."""
+        return self.run_with(watch.run, **more)
+
+    def run_with(self, real, count=None, **more):
+        """The same, for a check that has put something else in watch.run's place."""
         os.environ["FAKE_AGY"] = str(self.fake)
         self.said = []
         try:
-            self.folder = watch.run(root=self.root, agy=AGY, sleep=lambda s: time.sleep(0.05), log=self.said.append,
+            self.folder = real(count, root=self.root, agy=AGY, sleep=lambda s: time.sleep(0.05), log=self.said.append,
                                     examples=self.root / "examples", posted=self.root / "posted_topics.json", **{"ask": model(), "now": NOW, **more})
         except watch.WatchError as e:
             return str(e)
@@ -609,6 +658,42 @@ def the_week_is_spread_over_its_days():
     got = [left(100, 100, 7, 0), left(100, 100, 3, 0), left(100, 100, 3, 7), left(100, 52, 5.9, 0), left(100, 46.5, 5.9, 5), left(100, 12, 0.5, 0),
            left(40, 100, 3, 0), left(100, 3, 5, 0)]
     return got == [10, 10, 3, 5, 0, 8, 6, 0], got
+
+
+@check
+def the_quota_is_read_again_between_two_calls():
+    """four clips in calls of two: 100 % of the 5 hours is left at first and 35 % after the first call: the second doesn't start, two clips wait and
+    the program says why; with 60 % left it does start"""
+    out = {}
+    for left in (35, 60):
+        with batches_of(2), Day(saved=(CUT, NEW, REJECTED, POSTED), quotas=[[100, 100], [left, 95]]) as d:
+            d.json("shorts/_used_footage.json", {"shorts": []})
+            out[left] = (list(results(d.run()).values()), d.batches(), any("2 clip(s) still wait (35 % of the 5-hour quota is left" in m for m in d.said))
+    return out == {35: (["note", "note", None, None], 1, True), 60: (["note"] * 4, 2, False)}, out
+
+
+@check
+def clips_n_is_a_limit_for_this_run():
+    """"--clips 2" with four clips free: two are chosen and watched, however much quota is left; with four chosen and waiting, "--clips 1" watches
+    one of them, and "--clips 3" in calls of two watches three, not four; "--clips 0" is refused"""
+    real, out = watch.run, {}
+    with batches_of(2), Day(saved=(CUT, NEW, REJECTED, POSTED)) as d:
+        d.json("shorts/_used_footage.json", {"shorts": []})
+        watch.run = lambda count=None: d.run_with(real, count)       # main() only knows the real folders: it may never get to them here
+        try:
+            with contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), encoding="utf-8")):
+                out["refused"] = watch.main(["--clips", "0"]), d.batches()
+                out["2"] = watch.main(["--clips", "2"]), results(watch.read_state(d.folder))
+        finally:
+            watch.run = real
+    for count, want in ((1, 1), (3, 3)):
+        with batches_of(2), Day(saved=(CUT, NEW, REJECTED, POSTED), dead=True) as d:
+            d.json("shorts/_used_footage.json", {"shorts": []})
+            waiting = list(results(d.run()).values())
+            d.plan()
+            out[f"{count} of 4"] = waiting, list(results(d.run(count=count)).values())
+    return out == {"refused": (1, 0), "2": (0, {"001": "note", "002": "note"}), "1 of 4": ([None] * 4, ["note", None, None, None]),
+                   "3 of 4": ([None] * 4, ["note", "note", "note", None])}, out
 
 
 @check
@@ -1014,18 +1099,18 @@ def what_the_channel_told_already_is_in_the_brief_and_on_the_page():
 
 @check
 def what_every_player_knows_is_no_idea():
-    """a note that answers "already obvious: yes" is no idea, whatever its scores and the ranking say, isn't ranked, and is listed with that
-    reason; an idea shows its viewer takeaway and why it isn't obvious; one whose note says nothing about either stays, and the page says so"""
+    """a note that answers "already obvious: yes" is no idea, whatever its scores and the ranking say, and is listed with that reason, also when
+    its score is too low as well; an idea shows its viewer takeaway and why it isn't obvious; one whose note says nothing about either stays, and the page says so"""
     notes = {"001": {"payoff": 9, "obvious": "yes \u2014 crashes throw you out", "takeaway": "none"}, "002": {"kind": "meme", "obvious": "no \u2014 few film cops", "takeaway": "Cops <hate> cameras."},
-             "003": {"kind": "test"}}
-    with Day(notes=notes, ranking=[idea("001"), idea("002"), idea("003")]) as d:
+             "003": {"kind": "test"}, "004": {"payoff": 4, "obvious": "yes: falling kills"}}
+    with Day(saved=(CUT, NEW, FREE, PART), notes=notes, ranking=[idea("001"), idea("002"), idea("003")]) as d:
         ideas, text = d.run()["ideas"], page_of(d)
     parts = {c: next((p for p in text.split("<section")[1:] if f"Clip {c}" in p.split("</section>")[0]), "") for c in ("002", "003")}
     row = lambda part, name: (re.findall(rf"<dt>{name}</dt><dd>(.*?)</dd>", part) or [None])[0]
     got = {c: (row(p, "Viewer takeaway"), row(p, "Already obvious")) for c, p in parts.items()}
-    listed = next((x for x in text.split("<li>") if "Clip 001" in x), "")
+    listed = [next((x for x in text.split("<li>") if f"Clip {c}" in x), "") for c in ("001", "004")]
     ok = got == {"002": ("Cops &lt;hate&gt; cameras.", "no: few film cops"), "003": ("its note doesn&#x27;t say", "its note doesn&#x27;t say")}
-    return ok and ideas == ["002", "003"] and "already obvious: crashes throw you out" in listed, (ideas, got, listed)
+    return ok and ideas == ["002", "003"] and "already obvious: crashes throw you out" in listed[0] and "already obvious: falling kills" in listed[1], (ideas, got, listed)
 
 
 @check
@@ -1086,11 +1171,11 @@ def one_call_watches_and_ranks():
 
 @check
 def a_ranking_that_is_missing_costs_no_second_call():
-    """the call that watched left no ranking.json, one that isn't a list, one cut short, or a list that names none of its clips: the scores decide,
-    the page says so, and neither this run nor the next asks Gemini to rank them"""
+    """the call that watched left no ranking.json, one that isn't a list, one cut short, one that its trace doesn't show, or a list that names none
+    of its clips: the scores decide, the page says so, and neither this run nor the next asks Gemini to rank them"""
     out = {}
     for name, plan in (("missing", {"no_ranking": True}), ("no list", {"rank_text": '{"clip": "002"}'}), ("cut short", {"rank_text": '[{"clip": "002"'}),
-                       ("other names", {"ranking": [idea("2"), "002"]})):
+                       ("other names", {"ranking": [idea("2"), "002"]}), ("not in the trace", {"ranking": [idea("001")], "silent": True})):
         with Day(saved=(CUT, NEW), notes={"002": {"payoff": 9}}, **plan) as d:
             state = d.run()
             again = d.run(count=1) if name == "missing" else state
