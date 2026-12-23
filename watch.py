@@ -51,6 +51,7 @@ MAX_S, MIN_S = 75.0, 10.0                # a clip's length; the owner's limit, a
 EDGE_S = 0.5                             # this much room beside a second that may not be shown
 BANK_ROOM_S = 10.0                       # seconds before and after a bank moment: how it began, how it ended
 DRAFT_S = 2.0                            # a draft that shows this much of a clip has told its story already
+TOO_BROAD = 0.01                         # a posted topic that fits more than this share of the bank's new moments says nothing about one
 PER_CATEGORY, PER_RECORDING = 2, 2       # bank moments a run: nearly all of the best are crashes, and one car idea can be ranked
 NO_SHORT = re.compile(r"\b(demo|sample|test only)\b", re.IGNORECASE)          # scripts in examples that only try something out
 STORY_ROOM_S = 30.0
@@ -228,17 +229,26 @@ def story_hint(idx, a, b):
     return None
 
 
-def goes_last(m):
-    """Whether a moment waits until the others were watched: it repeats a posted topic (the bank's own mark), or it is a plain crash or
-    drive, with nothing else in it that the bank has a name for (a chase, a stunt, a fall, stars ...)."""
+def too_broad(moments):
+    """The posted topics that the bank marks on more than TOO_BROAD of its new moments: "wanted stars" fits almost any rising star and "stand
+    in the road" any road (Dec 23: 4 % and 18 %), so such a mark doesn't say that a moment repeats one."""
+    new = [set(m.get("repeats") or []) for m in moments if m["status"] == "new"]
+    return {t for t in set().union(*new) if sum(t in names for names in new) > TOO_BROAD * len(new)}
+
+
+def goes_last(m, broad=()):
+    """Whether a moment waits until the others were watched: it repeats a posted topic (the bank's own mark; those of broad don't count), or
+    it is a plain crash or drive, with nothing else in it that the bank has a name for (a chase, a stunt, a fall, stars ...)."""
     kinds, plain = set(m.get("kinds") or []), ("crash", "driving")
     names = m["category"] in plain or m["category"] == "action" and (m["label"].get("kind") in plain or "crash" in kinds)
-    return bool(m.get("repeats")) or names and not kinds - {"crash"}
+    return bool(set(m.get("repeats") or []) - set(broad)) or names and not kinds - {"crash"}
 
 
 def bank_moments(root, taken):
-    """Every moment of the bank, its statuses read fresh, best first (bank.rank_key), and the ones that go last after all the others."""
-    return sorted(bank.refresh(taken["bank"], Path(root) / "shorts")["moments"], key=lambda m: (goes_last(m), bank.rank_key(m)))
+    """Every moment of the bank, its statuses read fresh, best first (bank.rank_key), and the ones that go last ("last") after all the others."""
+    moments = bank.refresh(taken["bank"], Path(root) / "shorts")["moments"]
+    broad = too_broad(moments)
+    return sorted(({**m, "last": goes_last(m, broad)} for m in moments), key=lambda m: (m["last"], bank.rank_key(m)))
 
 
 def moments_in(row, moments):
@@ -248,7 +258,7 @@ def moments_in(row, moments):
         at = 0.0 if m["video"] == row["clip"] else row["from_s"] if m["video"] == row["recording"] else None
         if at is not None and 0 <= m["peak_s"] - at < row["duration_s"]:
             out.append({"start_s": max(0.0, m["start_s"] - at), "end_s": min(row["duration_s"], m["end_s"] - at), "peak": m["peak_s"] - at,
-                        "status": m["status"], "last": goes_last(m), "why": f"your saved clip, bank {m['id']}: {m['label']['text']}"})
+                        "status": m["status"], "last": m["last"], "why": f"your saved clip, bank {m['id']}: {m['label']['text']}"})
     return out
 
 
@@ -283,7 +293,7 @@ def bank_candidates(taken, moments):
     """The bank's "new" moments."""
     lengths = {f["stem"]: f["length"] for f in taken["files"]}
     return [{"video": m["video"], "source": m["path"], "length": lengths.get(m["video"]), "from": "bank", "peak": float(m["peak_s"]),
-             "start_s": float(m["start_s"]), "end_s": float(m["end_s"]), "category": m["category"], "place": None, "last": goes_last(m),
+             "start_s": float(m["start_s"]), "end_s": float(m["end_s"]), "category": m["category"], "place": None, "last": m["last"],
              "why": f"bank {m['id']}: {m['label']['text']}"} for m in moments if m["status"] == "new"]
 
 

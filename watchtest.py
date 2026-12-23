@@ -249,6 +249,21 @@ def repeats_and_plain_crashes_and_drives_go_last():
 
 
 @check
+def a_topic_that_fits_nearly_everything_holds_nothing_back():
+    """a bank with 200 new moments: a topic marked on 3 of them (more than 1 %) is too broad and sends none of them last, in the bank and in
+    a long save; one marked on 2 (1 %) does, also when the bank has more of it that are posted; a moment with both goes last for that one"""
+    broad, narrow = "stand in the road", "a man on a roof"
+    moments = [moment(1, REC, 2, 6, 4, "reaction", 1.0, repeats=[broad]), moment(2, REC, 40, 46, 43, "shootout", 90.0, repeats=[narrow]),
+               moment(3, FREE, 20, 26, 22, "shootout", 90.0, repeats=[broad, narrow]), moment(4, FREE, 50, 56, 52, "reaction", 1.0, repeats=[broad]),
+               *(moment(n, POSTED, 2, 6, 4, "reaction", repeats=[narrow]) for n in (5, 6)),
+               *(moment(n, "20261101000000", n, n + 5, n + 2, "reaction") for n in range(10, 206))]
+    with World(saved=(FREE,), watched=[], moments=moments) as w:
+        order = [r["why"].split("bank ")[1].split(":")[0] for r in w.choose()[0]]
+        last = {m["id"] for m in watch.bank_moments(w.root, watch.read_taken(w.root, examples=w.root / "examples", posted=w.root / "posted_topics.json")) if m.get("last")}
+    return order == ["m4", "m1", "m2"] and last == {"m2", "m3", "m5", "m6"}, (order, last)
+
+
+@check
 def a_long_save_is_cut_around_its_best_free_moment():
     """a save of 100 s whose picture freezes at 1:30, with moments at 0:22, 0:52 and, the best by far, one that begins before the freeze and has
     its peak in it (12 s of it still move, so only its peak tells): the run takes one
