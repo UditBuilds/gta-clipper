@@ -1,0 +1,244 @@
+{
+  "topic": "DRAFT (Dec 24), by the edit recipe. One point: this cop tells you to interrupt him with a button, and the second time he calls it obstruction. Every shot ends above the game's subtitles. Never say \"for nothing\" or \"every cop\"",
+  "topic_score": {
+    "score": 4,
+    "why": "a police stop any player can meet in Capri, a button that looks harmless, and the cop's own words"
+  },
+  "title": "Don't INTERRUPT This Cop In GTA 6",
+  "description": "A cop in Capri stopped me in GTA 6, and the game gave me a button to interrupt him. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "length_s": [
+    18,
+    24
+  ],
+  "closing_line": null,
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.15,
+  "sfx": "lines+hit",
+  "grade": false,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "A cop in Capri stops me.",
+      "facts": [
+        "own-capri-cop-interrupt"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "0:53.2",
+          "focus": [
+            0.5,
+            0.42
+          ],
+          "tighter": 1.6,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:12.35",
+          "focus": [
+            0.47,
+            0.38
+          ],
+          "tighter": 2.0,
+          "hide_subtitles": true,
+          "seconds": 1.5,
+          "audio": "game",
+          "caption": "\"That's a lot of *tattoos*|you have there.\""
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:14.4",
+          "focus": [
+            0.47,
+            0.4
+          ],
+          "tighter": 1.7,
+          "hide_subtitles": true,
+          "seconds": 2.15,
+          "audio": "game",
+          "caption": "\"I wonder if any of them|are *gang affiliated.*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "What tattoos? I'm wearing long sleeves.",
+      "facts": [
+        "own-capri-cop-interrupt"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "0:55.6",
+          "focus": [
+            0.42,
+            0.42
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "The game gives me a button to interrupt him.",
+      "facts": [
+        "own-capri-cop-interrupt"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:17.9",
+          "focus": [
+            0.921,
+            0.75
+          ],
+          "tighter": 2.0
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:20.95",
+          "focus": [
+            0.41,
+            0.41
+          ],
+          "tighter": 1.8,
+          "hide_subtitles": true,
+          "seconds": 1.0,
+          "audio": "game",
+          "caption": "\"Dude. *Point taken.*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "So I do it again.",
+      "facts": [
+        "own-capri-cop-interrupt"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:28.05",
+          "focus": [
+            0.906,
+            0.7
+          ],
+          "tighter": 1.7
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:29.75",
+          "focus": [
+            0.42,
+            0.42
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true,
+          "seconds": 1.25,
+          "audio": "game",
+          "caption": "\"What the hell are|you *talking about?*\""
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:31.5",
+          "focus": [
+            0.45,
+            0.39
+          ],
+          "tighter": 2.0,
+          "hide_subtitles": true,
+          "seconds": 1.55,
+          "audio": "game",
+          "caption": "\"That's it! *Gotcha!*\""
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:33.6",
+          "focus": [
+            0.46,
+            0.42
+          ],
+          "tighter": 1.6,
+          "hide_subtitles": true,
+          "seconds": 1.35,
+          "audio": "game",
+          "caption": "\"*Obstructing* an officer|of the law!\""
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:36.4",
+          "focus": [
+            0.45,
+            0.4
+          ],
+          "tighter": 1.9,
+          "hide_subtitles": true,
+          "seconds": 1.2,
+          "audio": "game",
+          "caption": "\"You are *under arrest!*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "I interrupted him twice, and now I'm under arrest. Next time, I let him finish.",
+      "facts": [
+        "own-capri-cop-interrupt"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:38.0",
+          "focus": [
+            0.46,
+            0.42
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261219145516.webm",
+          "at": "1:40.5",
+          "focus": [
+            0.44,
+            0.42
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true,
+          "payoff": true
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}
