@@ -309,6 +309,48 @@ def a_short_save_stands_where_its_moment_does():
 
 
 @check
+def one_place_a_run_is_for_his_newest_save():
+    """every run keeps one place for his newest save that has no watched second, isn't taken (posted, rejected, or a draft shows it) and doesn't
+    repeat a posted topic (the owner, Dec 24); the other places go down the list as always. It stands where the list has it, and counts in the 2
+    of a kind and 2 of a recording. A plain drive is no repeat. Without such a save the place goes to the next in the list. A long save has
+    the place with its best moment that doesn't repeat, and is chosen once"""
+    says = lambda text, **k: {"label": {"text": text, "sure": True, "kind": "unsure"}, **k}
+    day = lambda n: f"202612081{n}0000"                     # saves an hour apart: the highest number is the newest
+    far = [f"2026120912{n}000" for n in range(4)]
+    cops = [moment(20 + n, far[n], 22, 26, 24, k, 9.0 - n, **says("A cop waits.")) for n, k in enumerate(("action", "stunt", "crash", "action"))]
+    many = [moment(n, "20261101000000", n, n + 5, n + 2, "discovery", **says("A statue.")) for n in range(100, 300)]
+    out = {}
+
+    def run_(count, saves, moments=(), watched=(), spans_=(), drafts=(), length=30):
+        with World(saved=(), watched=[seen(day(n), a, b) for n, a, b in watched], moments=[dict(m) for m in (*cops, *many, *moments)]) as w:
+            data = w.read("bank/content_bank.json")
+            for s in far:
+                shutil.copy(video(60), w.root / "input" / f"{P}{s}.mp4")
+            for n in saves:
+                shutil.copy(video(length), w.root / "marked" / f"{P}{day(n)}.mp4")
+                data["recordings"].append({"stem": P + day(n), "duration_s": float(length)})
+            w.json("bank/content_bank.json", data)
+            w.json("shorts/_used_footage.json", {"shorts": [{"name": "one", "status": "posted", "spans": [[P + day(n), a, b] for n, a, b in spans_]},
+                                                            {"name": "draft", "status": "rendered", "spans": [[P + day(n), a, b] for n, a, b in drafts]}]})
+            rows = w.choose(count)[0]
+        return [r["video"][len(P):] for r in rows], rows
+    out["newest first"] = run_(3, (5, 6, 7))[0] == [far[0], far[1], day(7)]
+    out["one place"] = run_(1, (5, 6, 7))[0] == [day(7)]
+    out["none"] = run_(3, ())[0] == far[:3]
+    fox = moment(1, day(9), 10, 16, 13, "discovery", 90.0, **says("A fox.", repeats=["a fox"]))
+    drive = moment(2, day(5), 10, 16, 13, "driving", 90.0, **says("A car drives on."))
+    out["the next one"] = run_(2, (5, 6, 7, 8, 9), [fox, drive], [(8, 20.0, 29.0)], [(7, 0.0, 30.0)], [(6, 2.0, 28.0)])[0] == [far[0], day(5)]
+    out["none is free"] = run_(2, (6, 7, 8, 9), [fox], [(8, 20.0, 29.0)], [(7, 0.0, 30.0)], [(6, 2.0, 28.0)])[0] == far[:2]
+    out["limits"] = run_(5, (5,), [moment(3, day(5), 10, 16, 13, "action", 1.0, **says("A statue."))])[0] == [*far[:3], day(5)]
+    long = [moment(4, day(5), 10, 16, 13, "discovery", 90.0, **says("A fox.", repeats=["a fox"])), moment(5, day(5), 60, 66, 63, "stunt", 2.0, **says("A jump.")),
+            moment(6, day(5), 80, 86, 83, "stunt", 1.0, **says("A jump."))]
+    got, rows = run_(2, (5,), long, length=100)
+    out["a long one"] = got == [far[0], day(5)] and rows[1]["start_s"] <= 63 < rows[1]["end_s"] and "bank m5" in rows[1]["why"]
+    out["chosen once"] = run_(20, (5,), long, length=100)[0] == [*far, day(5)]
+    return all(out.values()) and len(out) == 8, out
+
+
+@check
 def two_of_a_kind_and_two_of_a_recording_in_the_whole_list():
     """a run has at most 2 clips of a category and 2 of a recording, his saves counted with the bank's moments (one list, Dec 24): of four
     reactions, two saved and two not, the best two; of three cuts of one recording, two. What had to wait says so when he saved it. Saves without
@@ -362,7 +404,7 @@ def a_save_that_was_left_out_does_not_come_back_as_a_bank_moment():
 
 @check
 def a_save_that_has_to_wait_is_not_cut_short_as_a_bank_moment():
-    """two better reactions fill the run's places for that kind, so a short save with a reaction waits. The bank also has a police chase and a jump
+    """two better reactions fill the run's places for that kind and a newer save has the kept place, so a short save with a reaction waits. The bank also has a police chase and a jump
     in that save, of other kinds: none of them comes in its place as a cut of 10 s round it, and neither when a draft shows the save"""
     says = lambda text, **k: {"label": {"text": text, "sure": True, "kind": "unsure"}, **k}
     far, out = ["20261209120000", "20261209130000"], {}
@@ -370,7 +412,7 @@ def a_save_that_has_to_wait_is_not_cut_short_as_a_bank_moment():
                moment(3, CUT, 2, 6, 4, "reaction", 7.0, **says("A man yells.")), moment(4, CUT, 20, 26, 23, "chase", 6.0, **says("Police chase.")),
                moment(5, CUT, 12, 16, 14, "stunt", 5.0, **says("A jump."))]
     for name in ("waits", "draft"):
-        with World(saved=(CUT,), watched=[], moments=[dict(m) for m in (moments if name == "waits" else moments[2:])]) as w:
+        with World(saved=(FREE, CUT) if name == "waits" else (CUT,), watched=[], moments=[dict(m) for m in (moments if name == "waits" else moments[2:])]) as w:
             for s in far:
                 shutil.copy(video(60), w.root / "input" / f"{P}{s}.mp4")
             data = w.read("bank/content_bank.json")
@@ -381,7 +423,7 @@ def a_save_that_has_to_wait_is_not_cut_short_as_a_bank_moment():
                 w.json("examples/my-draft.json", {"title": "t", "lines": [{"say": "x", "beats": [{"file": f"marked/{P}{CUT}.mp4", "at": "0:02", "seconds": 3}]}]})
             got, left = w.choose()
             out[name] = [r["video"][len(P):] for r in got], [r["why"] for r in left if r["video"] == P + CUT]
-    return (out["waits"][0] == far and "it waits: this run has 2 clips of its kind (reaction)" in out["waits"][1][0]
+    return (out["waits"][0] == [*far, FREE] and "it waits: this run has 2 clips of its kind (reaction)" in out["waits"][1][0]
             and out["draft"][0] == [] and "a draft exists" in out["draft"][1][0]), out
 
 

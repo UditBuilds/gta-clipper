@@ -269,7 +269,7 @@ def bank_moments(root, taken):
     with its group ("group")."""
     moments = bank.refresh(taken["bank"], Path(root) / "shorts")["moments"]
     broad = too_broad(moments)
-    rows = [{**m, "group": group_of(m, broad)} for m in moments]
+    rows = [{**m, "group": group_of(m, broad), "repeat": bool(set(m.get("repeats") or []) - set(broad))} for m in moments]
     return sorted(({**m, "rank": (talk_of(m) if m["group"] == FIRST else 0, *bank.rank_key(m))} for m in rows), key=lambda m: m["rank"])
 
 
@@ -281,6 +281,7 @@ def moments_in(row, moments):
         if at is not None and 0 <= m["peak_s"] - at < row["duration_s"]:
             out.append({"start_s": max(0.0, m["start_s"] - at), "end_s": min(row["duration_s"], m["end_s"] - at), "peak": m["peak_s"] - at,
                         "status": m["status"], "group": SAVES if m["group"] == OTHERS else m["group"], "rank": m["rank"], "category": m["category"],
+                        "repeat": m["repeat"],
                         "why": f"your saved clip, bank {m['id']}: {m['label']['text']}"})
     return out
 
@@ -303,14 +304,15 @@ def saved_candidates(root, lib, taken, moments):
         elif row["duration_s"] < MIN_S:
             no(f"only {row['duration_s']:.1f} s long")
         else:
-            clip_ = {"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None, "best": None, "category": None,
+            clip_ = {"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None, "best": None, "category": None, "repeat": False,
                      "place": {k: row[k] for k in ("recording", "from_s", "pad_s")}, "group": SAVES, "rank": (), "why": "your saved clip"}
             inside = moments_in(row, moments)
             if row["duration_s"] <= MAX_S:                      # watched whole: its best moment that is still free only says where it stands
                 held = on_file(taken["spans"], row["clip"], clip_["place"])
                 free = [m for m in inside if m["status"] == "new" and not reasons(held, m["peak"], m["peak"])]
                 for m in sorted(free, key=lambda m: (m["group"], m["rank"]))[:1]:
-                    clip_ = {**clip_, "best": m["peak"], **{k: m[k] for k in ("group", "rank", "category", "why")}}
+                    clip_ = {**clip_, "best": m["peak"], **{k: m[k] for k in ("group", "rank", "category", "why")},
+                             "repeat": m["group"] == LAST and any(f["repeat"] for f in free)}
                 good.append(clip_)
                 continue
             if inside and not any(m["status"] == "new" for m in inside):
@@ -378,23 +380,34 @@ def turn(c):
     return (c["group"], *((0, c["rank"], c["from"] != "saved") if c["group"] == FIRST else (0,) if c["from"] == "saved" else (1, c["rank"])))
 
 
+def newest_saves(saved, taken):
+    """The saves that may have the one place that every run keeps for his newest one (the owner, Dec 24), newest first, and each one's moments
+    best first: no second of it was watched, and it doesn't repeat a posted topic. What is taken shows when its seconds are chosen (window_of)."""
+    seen = [s for s in taken["spans"] if s[3] == "already watched"]
+    fresh = [c for c in saved if not c["repeat"] and not reasons(on_file(seen, c["video"], c["place"]), 0.0, c["length"])]
+    order = list(dict.fromkeys(c["video"] for c in fresh))
+    return sorted(fresh, key=lambda c: (order.index(c["video"]), turn(c)))
+
+
 def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
     """(chosen, left out): up to count clips of the one list (turn, group_of): police and reactions, the owner's other saves, the bank's other
-    new moments, and last what repeats a posted topic or is a plain crash or drive. At most PER_CATEGORY of a kind and PER_RECORDING of a
-    recording, saved or not. A saved clip gives one a run; its other moments stay free for later ones. A chosen row: {"video", "source",
-    "start_s", "end_s", "from", "why", "story"}."""
+    new moments, and last what repeats a posted topic or is a plain crash or drive. One place is kept for his newest save that is free
+    (newest_saves): it is chosen before the others and stands where the list has it; without one the place goes to the next in the list. At
+    most PER_CATEGORY of a kind and PER_RECORDING of a recording, saved or not, that one counted. A saved clip gives one a run; its other
+    moments stay free for later ones. A chosen row: {"video", "source", "start_s", "end_s", "from", "why", "story"}."""
     root, lib = Path(root), Path(lib) if lib else Path(root) / "library"
     taken = taken or read_taken(root, lib)
     moments = bank_moments(root, taken)
     saved, out = saved_candidates(root, lib, taken, moments)
     mine = {c["video"] for c in saved + out}                  # the bank has these files' moments too: a save that waits or is left out stays out
     every = sorted(saved + [c for c in bank_candidates(taken, moments) if c["video"] not in mine], key=turn)
-    chosen, tally, done, failed = [], {}, set(), {}
-    still = ahead(still, [c for c in every if c["length"] and Path(c["source"]).is_file()])
-    for c in every:
+    chosen, stands, tally, done, failed = [], [], {}, set(), {}
+    newest = newest_saves(saved, taken)
+    still = ahead(still, [c for c in newest + every if c["length"] and Path(c["source"]).is_file()])
+    for k, c in enumerate(newest + every):
         if len(chosen) >= count:
             break
-        if c["video"] in done:
+        if c["video"] in done or k < len(newest) and chosen:          # his newest save has its place: the rest is the list
             continue
         limits = [(("recording", (c["place"] or {}).get("recording") or c["video"]), PER_RECORDING, "of its recording"),
                   *([(("category", c["category"]), PER_CATEGORY, f"of its kind ({c['category']})")] if c["category"] else [])]
@@ -418,8 +431,11 @@ def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
         hint = story_hint(index.read_index(lib / place["recording"] / "index.json"), a + place["from_s"], b + place["from_s"])
         chosen.append({"video": c["video"], "source": str(c["source"]), "start_s": a, "end_s": b, "from": c["from"], "why": c["why"], "story": hint,
                        "place": c["place"]})
+        stands.append(next(n for n, x in enumerate(every) if x is c))
         taken["spans"] += [(*s, "chosen already") for s in under_every_name(c, a, b, taken["files"])]
-        log(f"  {len(chosen):>2}. {chosen_line(chosen[-1])}")
+    chosen = [row for _, row in sorted(zip(stands, chosen), key=lambda x: x[0])]
+    for n, row in enumerate(chosen, 1):
+        log(f"  {n:>2}. {chosen_line(row)}")
     return chosen, out + [{"video": v, "from": "saved", "why": "; ".join(whys)} for v, whys in failed.items() if v not in done]
 
 

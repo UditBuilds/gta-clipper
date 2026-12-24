@@ -20,6 +20,10 @@ Only one watch.py runs at a time, also across midnight.
      4. **Last:** what repeats a posted topic, also with police in it, and plain crashes and drives, saved or not. A topic that fits more than
         1 % of the bank's new moments ("wanted stars", "stand in the road") is too broad to hold anything back; the page still says "May
         repeat". A moment whose text only says that somebody drives is a plain drive.
+   - **One place a run is for your newest save** (your call, Dec 24) that is free: no second of it was watched, it isn't taken (posted, rejected,
+     a draft shows it) and it doesn't repeat a posted topic. A plain drive isn't a repeat. It is chosen before the others, counts in the limits
+     below, and stands where the list has it (so mostly near the end). If there is no such save, the place goes to the next in the list.
+     A save of which some seconds were watched never gets this place; its other moments still come by the list.
    - In a run at most 2 clips of a category and 2 of a recording, your saves counted too. A save that has to wait, or is left out, waits whole:
      the bank's other moments in it don't come in its place.
    - A save of 75 s or less is watched whole. The best bank moment in it that is still free only decides its place in the list.
