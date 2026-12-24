@@ -30,7 +30,8 @@ length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15 or 30 min ("Save 
   - any other file is a recording (the 33 in input are 0:40-29:14, none a whole number of minutes).
 
 A new file is copied only when its size and modified time stayed the same for 10 s (one wait a run) and ffprobe decodes
-its picture near its end (R2#5): a file still being copied into the folder is listed and left for the next run. Two
+its picture near its end (R2#5): a file still being copied into the folder is listed and left for the next run. ffprobe
+sometimes answers nothing about a whole file, so it is asked up to 3 times before a file is called unreadable (Dec 24). Two
 videos with one name are listed and neither is copied (R2#4). One file's error is listed; the rest go on.
 
 It never deletes, renames or changes anything on the stick (or in --from): it only reads. Each file is copied under a
@@ -82,14 +83,20 @@ def stamp_of(name):
         return None
 
 
+READS = 3                 # ffprobe now and then answers nothing about a whole file (Dec 24: 3 of 248 reads of a real clip),
+                          # so a file is called unreadable only after this many reads
+
+
 def probe(path):
-    """A video's length in seconds (ffprobe), or ValueError when it can't be read."""
-    done = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
-                          capture_output=True, text=True)
-    try:
-        return float(done.stdout.strip())
-    except ValueError:
-        raise ValueError(f"ffprobe can't read its length ({done.stderr.strip()[:200] or 'no answer'})") from None
+    """A video's length in seconds (ffprobe), or ValueError when READS reads in a row can't tell it."""
+    for _ in range(READS):
+        done = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                              capture_output=True, text=True)
+        try:
+            return float(done.stdout.strip())
+        except ValueError:
+            pass
+    raise ValueError(f"ffprobe can't read its length ({done.stderr.strip()[:200] or 'no answer'})")
 
 
 SETTLE_S = 10.0           # a file is copied only when its size and modified time stayed the same this long (R2#5)
@@ -101,15 +108,25 @@ TAIL_TIMEOUT_S = 300.0    # ffprobe gives up after this (a 2-minute VP9 file rea
 def tail_read(path, duration):
     """None when the file's picture decodes in its last TAIL_S seconds, to within TAIL_END_S of its end; else why not
     (R2#5, Nov 30). Explorer gives a file its whole size when a copy starts and fills it in order, so a file still being
-    copied (or copied half) has its length in its header and only zeros at its end: its size alone can't tell."""
+    copied (or copied half) has its length in its header and only zeros at its end: its size alone can't tell. A read that
+    says why not is done again, READS in all (Dec 24): one good read is enough, and a broken file fails every one."""
+    for _ in range(READS):
+        try:
+            why = tail_once(path, duration)
+        except subprocess.TimeoutExpired:                # not again: three such reads would take 15 minutes
+            return f"ffprobe couldn't read its last {TAIL_S:g} s in {TAIL_TIMEOUT_S:g} s"
+        if why is None:
+            return None
+    return why
+
+
+def tail_once(path, duration):
+    """One read of tail_read: None, or why not. A read that takes longer than TAIL_TIMEOUT_S raises TimeoutExpired."""
     import json
     at = max(0.0, float(duration) - TAIL_S)
-    try:
-        done = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-read_intervals", f"{at:.3f}%",
-                               "-show_entries", "frame=best_effort_timestamp_time:format=start_time", "-of", "json",
-                               str(path)], capture_output=True, text=True, timeout=TAIL_TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        return f"ffprobe couldn't read its last {TAIL_S:g} s in {TAIL_TIMEOUT_S:g} s"
+    done = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-read_intervals", f"{at:.3f}%", "-show_entries",
+                           "frame=best_effort_timestamp_time:format=start_time", "-of", "json", str(path)],
+                          capture_output=True, text=True, timeout=TAIL_TIMEOUT_S)
     try:
         got = json.loads(done.stdout or "{}")
     except ValueError:

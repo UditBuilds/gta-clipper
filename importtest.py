@@ -370,6 +370,83 @@ def r2_5_a_file_still_being_written_is_never_copied_and_one_that_fails_is_listed
             and import_ps5.SETTLE_S == 10.0), (s, rec, waits, again, real)
 
 
+class Ffprobe:
+    """import_ps5's subprocess, whose first `misses` answers about a file are empty (exit code 0 and nothing on stderr, as ffprobe
+    gave them on Dec 24) or, with `few`, stop too early; the rest are the real ffprobe's. asked: {file name: how many times}."""
+    def __init__(self, misses, few=False):
+        import subprocess
+        self.misses, self.few, self.asked = misses, few, {}
+        self.real, self.TimeoutExpired = subprocess.run, subprocess.TimeoutExpired
+
+    def run(self, args, **kw):
+        import subprocess
+        name = Path(args[-1]).name
+        self.asked[name] = self.asked.get(name, 0) + 1
+        if self.asked[name] > self.misses:
+            return self.real(args, **kw)
+        early = '{"frames": [{"best_effort_timestamp_time": "1.0"}], "format": {"start_time": "0.0"}}'
+        return subprocess.CompletedProcess(args, 0, stdout=early if self.few else "", stderr="")
+
+
+@check
+def dec24_a_whole_file_that_ffprobe_answers_nothing_about_once_is_read_again():
+    """Dec 24: ffprobe now and then answers nothing, or too little, about a whole file (3 of 248 reads of a real clip), and the
+    import called it unreadable and left it on the stick. Now the end of a file, and its length, are read up to 3 times
+    before that: one good answer is enough. A read that ran into the 5-minute limit isn't tried again"""
+    import subprocess
+    real, got = import_ps5.subprocess, {}
+    with tempfile.TemporaryDirectory() as tmp:
+        whole = media(tmp, "whole.webm")
+        d = import_ps5.probe(whole)
+        try:
+            for name, few, misses in (("nothing once", False, 1), ("nothing twice", False, 2), ("too little once", True, 1)):
+                import_ps5.subprocess = Ffprobe(misses, few)
+                got[name] = (import_ps5.tail_read(whole, d), import_ps5.subprocess.asked[whole.name])
+            import_ps5.subprocess = Ffprobe(2)
+            got["length"] = (import_ps5.probe(whole), import_ps5.subprocess.asked[whole.name])
+            slow = Ffprobe(0)
+
+            def too_slow(args, **kw):
+                slow.asked["slow"] = slow.asked.get("slow", 0) + 1
+                raise subprocess.TimeoutExpired(args, 300)
+            slow.run = too_slow
+            import_ps5.subprocess = slow
+            got["too slow"] = (import_ps5.tail_read(whole, d), slow.asked["slow"])
+        except ValueError as e:
+            got["stopped"] = str(e)
+        finally:
+            import_ps5.subprocess = real
+    return (got.get("nothing once") == (None, 2) and got.get("nothing twice") == (None, 3)
+            and got.get("too little once") == (None, 2) and got.get("length") == (d, 3)
+            and "couldn't read" in str(got.get("too slow", ("",))[0]) and got["too slow"][1] == 1), got
+
+
+@check
+def dec24_a_broken_file_is_still_listed_after_three_reads_and_never_copied():
+    """Dec 24: reading again never makes a broken file good. In one import with the real ffprobe, whose first answer about each file
+    is empty: the whole file is copied, and the half-copied one (its end still zeros) and the one that is no video at all are
+    listed as unreadable, not copied and not recorded, each after no more than 3 reads of its end or its length"""
+    whole, half, junk = gta("20261130131254"), gta("20261130132425"), gta("20261130133000")
+    real = import_ps5.subprocess
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "stick"
+        size = media(src, whole).stat().st_size
+        (src / half).write_bytes((src / whole).read_bytes()[:size * 2 // 5] + bytes(size - size * 2 // 5))
+        (src / junk).write_bytes(b"not a video" * 50)
+        root = Path(tmp) / "gta"
+        import_ps5.subprocess = fake = Ffprobe(1)
+        try:
+            s = import_ps5.run(src, root=root, sleep=lambda x: None, free=lambda r: 100 * 1024 ** 3, log=quiet)
+        finally:
+            import_ps5.subprocess = real
+        rec = [e["name"] for e in import_ps5.read_record(root / "import_record.json")["files"]]
+        there = sorted(p.name for p in root.rglob("*.webm"))
+    return (rec == [whole] and there == [whole] and s["failed"] == [] and len(s["unreadable"]) == 2
+            and any(x.startswith(half) and "copied half" in x for x in s["unreadable"])
+            and any(x.startswith(junk) and "length" in x for x in s["unreadable"])
+            and fake.asked[junk] == 3 and fake.asked[half] <= 6), (s["unreadable"], rec, there, fake.asked)
+
+
 @check
 def r2_6_inside_another_is_a_clip_only_at_a_saved_length_and_a_saved_length_is_never_a_sure_recording():
     """R2#6 (Gemini's second review, Nov 30): "inside a longer file" made a clip of any length (a recording whose time is
