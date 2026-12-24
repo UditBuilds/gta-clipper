@@ -31,6 +31,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+import asks
 import bank
 import clip
 import fastff
@@ -239,16 +240,17 @@ def too_broad(moments):
     return {t for t in set().union(*new) if sum(t in names for names in new) > TOO_BROAD * len(new)}
 
 
-def group_of(m, broad=()):
+def group_of(m, broad=(), ask=0):
     """Where a bank moment stands in the one list of what to watch (the owner's order, Dec 24): FIRST, OTHERS or LAST; a save of his that isn't
     first or last is SAVES. LAST: it repeats a posted topic (the bank's own mark; those of broad don't count), also with police in it. FIRST: the
     text says police, cop, officer or SWAT, or the bank calls it a reaction: his best Shorts, so also where the bank calls it a plain drive.
+    FIRST too (Dec 24 b): somebody offers, bets, asks, threatens or gives a choice there (ask, the points of asks.ask_near).
     LAST too: a plain crash or drive, with nothing else in it that the bank has a name for (a chase, a stunt, a fall, stars ...); plain driving
     also when only the text says that somebody drives, and the bank found no more than a mechanic or a crash."""
     kinds, plain, text = set(m.get("kinds") or []), ("crash", "driving"), str(m["label"].get("text"))
     if set(m.get("repeats") or []) - set(broad):
         return LAST
-    if POLICE.search(text) or "reaction" in (m["category"], *kinds):
+    if POLICE.search(text) or "reaction" in (m["category"], *kinds) or ask >= asks.ENOUGH:
         return FIRST
     names = m["category"] in plain or m["category"] == "action" and (m["label"].get("kind") in plain or "crash" in kinds)
     return LAST if names and not kinds - {"crash"} or DRIVES.search(text) and not kinds - {"mechanic", "crash"} else OTHERS
@@ -265,12 +267,22 @@ def talk_of(m):
 
 
 def bank_moments(root, taken):
-    """Every moment of the bank, its statuses read fresh, best first ("rank": bank.rank_key, and before it, in the group FIRST, talk_of), each
-    with its group ("group")."""
+    """Every moment of the bank, its statuses read fresh, best first ("rank": bank.rank_key), each with its group ("group"). In the group FIRST
+    two lists take turns, two to one: where somebody offers, asks or threatens, the strongest talk first; and the other police and reactions, by
+    talk_of. A moment of the first list starts where that talk does, or Gemini would see what came of an offer and never hear it."""
     moments = bank.refresh(taken["bank"], Path(root) / "shorts")["moments"]
-    broad = too_broad(moments)
-    rows = [{**m, "group": group_of(m, broad), "repeat": bool(set(m.get("repeats") or []) - set(broad))} for m in moments]
-    return sorted(({**m, "rank": (talk_of(m) if m["group"] == FIRST else 0, *bank.rank_key(m))} for m in rows), key=lambda m: m["rank"])
+    broad, places, rows = too_broad(moments), asks.heard(Path(root)), []
+    for m in moments:
+        ask, at = asks.ask_near(m, places)
+        rows.append({**m, "group": group_of(m, broad, ask), "repeat": bool(set(m.get("repeats") or []) - set(broad)), "rank": (0, *bank.rank_key(m)),
+                     "ask": ask if ask >= asks.ENOUGH else 0})
+        if rows[-1]["ask"] and rows[-1]["group"] == FIRST:
+            rows[-1]["start_s"] = min(m["start_s"], at)
+    first = sorted((m for m in rows if m["group"] == FIRST), key=lambda m: (m["status"] != "new", -m["ask"], talk_of(m), m["rank"]))
+    for asks_, step in ((True, 1), (False, 2)):
+        for n, m in enumerate(m for m in first if bool(m["ask"]) == asks_):
+            m["rank"] = (step * (n + 1), not asks_)
+    return sorted(rows, key=lambda m: (m["group"], m["rank"]))
 
 
 def moments_in(row, moments):

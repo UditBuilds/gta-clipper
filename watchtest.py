@@ -20,7 +20,9 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
+import asks
 import heavy
 import index
 import testkit
@@ -251,6 +253,51 @@ def police_and_reactions_come_before_every_save():
         order = [r["why"].split(":")[0] + ("" if r["from"] == "bank" else r["video"][-6:]) for r in w.choose()[0]]
     want = ["bank m4", "bank m2", "your saved clip" + FREE[-6:], "your saved clip" + CUT[-6:], "bank m1", "bank m3"]
     return set(first) == {1} and set(other) == {3} and set(last) == {4} and order == want, (first, other, last, order)
+
+
+BET, ROB = "A thousand bucks says you can't choke me out! I'll let you set it up.", "Give me your wallet or I'll shoot!"
+
+
+def transcript(w, stem, *lines):
+    folder = w.root / "review" / "2026-12-24" / "offers" / "transcripts"
+    folder.mkdir(parents=True, exist_ok=True)
+    rows = [{"a": a, "b": a + 3, "text": t, "words": [[a + n, a + n + 1, x] for n, x in enumerate(t.split())] if len(t) > 90 else []} for a, t in lines]
+    (folder / f"{P}{stem}.json").write_text(json.dumps({"segments": rows}), encoding="utf-8")
+    return folder
+
+
+@check
+def an_offer_or_an_order_scores_and_a_price_alone_does_not():
+    """each phrase counts once, and money is only a price unless somebody offers or asks something too. Both listens of a file count, a long
+    sentence is heard from every 10 s on, and the scout's transcripts or a broken file stop nothing"""
+    got = [asks.score(t) for t in (BET, ROB, "You want me to tag you? You need written permission to film us.", "It cost five hundred dollars.", "Bets, bets, bets!")]
+    with World(saved=(), watched=[]) as w:
+        transcript(w, REC, (5, "Hello."))
+        folder = transcript(w, REC + ".loud", (5, "la " * 24 + BET))
+        (folder / "scout.json").write_text(json.dumps({"segments": [{"start": 1, "text": BET}]}), encoding="utf-8")
+        (folder / "half.json").write_text('{"segments": [', encoding="utf-8")
+        heard = asks.heard(w.root)
+    ok = min(got[:3]) >= asks.ENOUGH > got[4] > got[3] == 0 and asks.score(BET * 3) == got[0]
+    rows = heard.get(P + REC, [])
+    return ok and set(heard) == {P + REC} and [a for a, _ in rows] == [5, 5, 15, 25, 35] and rows[2][1] >= asks.ENOUGH > rows[0][1], (got, heard)
+
+
+@check
+def an_offer_leads_the_list_and_is_heard_in_the_clip():
+    """what comes of an offer is in the first group, also a plain drive, and starts where the offer is said; talk that began over 30 s before a moment,
+    or after it, isn't its own; two such moments, then one of police; what repeats a posted topic stays last; without transcripts nothing moves"""
+    other, of = "20261209120000", lambda n, stem, a, b, text, score, category="action", **more: moment(
+        n, stem, a, b, a + 1, category, score, label={"text": text, "sure": True, "kind": "unsure"}, **more)
+    moments = [of(1, REC, 34, 38, "A car drives on.", 1.0, "driving"), of(2, REC, 55, 58, "A jump.", 90.0, "stunt"), of(3, other, 2, 6, "Police wait.", 80.0),
+               of(4, other, 20, 24, "A man waits.", 2.0), of(5, other, 26, 30, "A man waits.", 3.0, repeats=["a fox"]), of(6, other, 8, 12, "A cop.", 70.0)]
+    with World(saved=(), watched=[], moments=moments) as w, mock.patch.object(watch, "too_broad", lambda moments: set()):
+        rows = lambda: [(m["id"], m["group"], m["start_s"]) for m in watch.bank_moments(w.root, {"bank": w.read("bank/content_bank.json")})]
+        before = [i for i, _, _ in rows()]
+        transcript(w, REC, (12, BET), (59, ROB))
+        transcript(w, other, (19, ROB))
+        after = rows()
+    want = [("m1", 1, 12), ("m4", 1, 19), ("m3", 1, 2), ("m6", 1, 8), ("m2", 3, 55), ("m5", 4, 26)]
+    return before == ["m3", "m6", "m2", "m4", "m5", "m1"] and after == want, (before, after)
 
 
 @check

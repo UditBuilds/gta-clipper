@@ -15,6 +15,9 @@ Only one watch.py runs at a time, also across midnight.
    - One list of your saved clips (`marked`) and the bank's "new" moments, in this order (your call, Dec 24):
      1. **Police and reactions:** police, cop, officer or SWAT is in the bank's text, or the bank calls it a reaction, also where it calls the
         moment a plain drive or crash. With subtitles first; then without; last a drive or a chase without subtitles.
+        **Somebody offers, bets, asks, threatens or gives a choice** (Dec 24 b, `asks.py`): these moments are in this group too, the strongest talk
+        first, two of them for each one of the others. Such a clip starts where the talk does. Only files with a transcript in
+        `review\<day>\<name>\transcripts` have it; it goes by a machine's words, so a song or the radio can get in.
      2. **Your other saves,** newest first.
      3. **The bank's other moments.**
      4. **Last:** what repeats a posted topic, also with police in it, and plain crashes and drives, saved or not. A topic that fits more than
