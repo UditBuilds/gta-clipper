@@ -20,7 +20,8 @@ Only one watch.py runs at a time, also across midnight.
      4. **Last:** what repeats a posted topic, also with police in it, and plain crashes and drives, saved or not. A topic that fits more than
         1 % of the bank's new moments ("wanted stars", "stand in the road") is too broad to hold anything back; the page still says "May
         repeat". A moment whose text only says that somebody drives is a plain drive.
-   - In a run at most 2 clips of a category and 2 of a recording, your saves counted too.
+   - In a run at most 2 clips of a category and 2 of a recording, your saves counted too. A save that has to wait, or is left out, waits whole:
+     the bank's other moments in it don't come in its place.
    - A save of 75 s or less is watched whole. The best bank moment in it that is still free only decides its place in the list.
    - "Subtitles" is what the bank's local model answered. It can take a hint box of the game for speech (1 of the first 10 clips on Dec 24), so
      now and then a silent chase comes early.

@@ -387,7 +387,9 @@ def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
     taken = taken or read_taken(root, lib)
     moments = bank_moments(root, taken)
     saved, out = saved_candidates(root, lib, taken, moments)
-    chosen, tally, done, failed, every = [], {}, set(), {}, sorted(saved + bank_candidates(taken, moments), key=turn)
+    mine = {c["video"] for c in saved + out}                  # the bank has these files' moments too: a save that waits or is left out stays out
+    every = sorted(saved + [c for c in bank_candidates(taken, moments) if c["video"] not in mine], key=turn)
+    chosen, tally, done, failed = [], {}, set(), {}
     still = ahead(still, [c for c in every if c["length"] and Path(c["source"]).is_file()])
     for c in every:
         if len(chosen) >= count:
