@@ -23,7 +23,8 @@ Only one watch.py runs at a time, also across midnight.
    - **One place a run is for your newest save** (your call, Dec 24) that is free: no second of it was watched, it isn't taken (posted, rejected,
      a draft shows it) and it doesn't repeat a posted topic. A plain drive isn't a repeat. It is chosen before the others, counts in the limits
      below, and stands where the list has it (so mostly near the end). If there is no such save, the place goes to the next in the list.
-     A save of which some seconds were watched never gets this place; its other moments still come by the list.
+     One watched second is enough to lose this place for good (a save of 15 min with 50 s watched can't get it); its other moments still come
+     by the list. A save that was posted or rejected in part can still get it, with a part that is free.
    - In a run at most 2 clips of a category and 2 of a recording, your saves counted too. A save that has to wait, or is left out, waits whole:
      the bank's other moments in it don't come in its place.
    - A save of 75 s or less is watched whole. The best bank moment in it that is still free only decides its place in the list.
@@ -61,3 +62,7 @@ Measured by `watch_proof.py` on Dec 22's notes. When a prompt (`prompts/watch_*.
 until it is measured again.
 
 **What it keeps:** `C:\AI\gta\watched.json` (every second Gemini has watched; in the nightly backup) and the day's folder. It never changes a recording or a record of yours.
+
+**Tried for real with this brief (Dec 24):** one run, one call, 3 clips (the quota's share of that day), a clean trace. Each note answered "Viewer
+takeaway" and "Already obvious?", and the same call wrote `ranking.json`. All three were "already obvious", so that ranking was empty and the page
+said "No good idea today". Not tried yet: a watching call that has two or more real ideas to put in order.
