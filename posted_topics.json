@@ -53,6 +53,7 @@
   {"name": "This Car Was LOCKED In A Container In GTA 6", "type": "discovery", "posted": "2026-12-21", "added": "2026-12-21T15:23:56", "rules": [{"all_words": ["container", "penumbra"]}]},
   {"name": "What Happens If You FILM Cops In GTA 6", "type": "discovery", "posted": "2026-12-22", "added": "2026-12-22T16:31:02", "rules": [{"all_words": ["film", "cops"]}]},
   {"name": "SAVE This Fox In GTA 6", "type": "discovery", "posted": "2026-12-23", "added": "2026-12-23T21:21:04", "rules": [{"all_words": ["fox"]}]},
-  {"name": "This Guy BETS You $1,000 In GTA 6", "type": "discovery", "posted": "2026-12-24", "added": "2026-12-24T15:44:37", "rules": [{"all_words": ["bets", "thousand"]}]}
+  {"name": "This Guy BETS You $1,000 In GTA 6", "type": "discovery", "posted": "2026-12-24", "added": "2026-12-24T15:44:37", "rules": [{"all_words": ["bets", "thousand"]}]},
+  {"name": "Visit This Psychic TWICE In GTA 6", "type": "discovery", "posted": "2026-12-24", "added": "2026-12-24T22:58:36", "rules": [{"all_words": ["psychic"]}]}
  ]
 }
