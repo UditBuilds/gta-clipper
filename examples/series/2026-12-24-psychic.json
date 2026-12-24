@@ -1,10 +1,10 @@
 {
-  "topic": "DRAFT (Dec 24), by the edit recipe. One point: the psychic feels a guardian angel over Jason's shoulder, and at the second visit she looks into the camera, at the player. That the angel is the player is our reading",
+  "topic": "By the edit recipe. One point: the psychic feels a guardian angel over Jason's shoulder, and at the second visit she looks into the camera, at the player. That the angel is the player is our reading, so the last line says \"maybe\"",
   "topic_score": {
     "score": 5,
     "why": "a character looks at the player and screams; anyone can visit her twice"
   },
-  "title": "This Psychic In GTA 6 Can Actually See YOU",
+  "title": "Visit This Psychic TWICE In GTA 6",
   "description": "A psychic in GTA 6 said Jason has a guardian angel. On my second visit she looked straight at it. All my own gameplay on PS5.",
   "hashtags": [
     "#GTA6",
@@ -152,7 +152,7 @@
       "red": []
     },
     {
-      "say": "Jason's guardian angel is you.",
+      "say": "Maybe Jason's guardian angel is you.",
       "facts": [
         "own-psychic-looks-at-you"
       ],
@@ -160,7 +160,7 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261222140221.webm",
-          "at": "1:52.7",
+          "at": "1:52.97",
           "focus": [
             0.49,
             0.42
@@ -202,7 +202,7 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261222140221.webm",
-          "at": "1:51.0",
+          "at": "1:50.9",
           "focus": [
             0.49,
             0.42
@@ -214,6 +214,38 @@
       ],
       "green": [],
       "red": []
+    }
+  ],
+  "approved": [
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:10.1",
+      "to_s": "1:12.9",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:38.3",
+      "to_s": "1:41.1",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:44.8",
+      "to_s": "1:47.3",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:49.1",
+      "to_s": "1:57.5",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:58.7",
+      "to_s": "2:01.5",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
     }
   ]
 }
