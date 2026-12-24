@@ -22,7 +22,8 @@ Only one watch.py runs at a time, also across midnight.
         repeat". A moment whose text only says that somebody drives is a plain drive.
    - In a run at most 2 clips of a category and 2 of a recording, your saves counted too.
    - A save of 75 s or less is watched whole. The best bank moment in it that is still free only decides its place in the list.
-   - "Subtitles" is the bank's word for any text at the bottom of the picture: a hint of the game counts too, so some silent drives come early.
+   - "Subtitles" is what the bank's local model answered. It can take a hint box of the game for speech (1 of the first 10 clips on Dec 24), so
+     now and then a silent chase comes early.
    - A save longer than 75 s is cut around its best free moment in the bank, 10 s on each side, one a run: the others stay free for later
      runs. Only a save in which the bank found no moment is watched at its end: the last 75 s before the picture freezes, however long it
      has been frozen.
