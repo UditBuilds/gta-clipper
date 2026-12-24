@@ -52,6 +52,7 @@ EDGE_S = 0.5                             # this much room beside a second that m
 BANK_ROOM_S = 10.0                       # seconds before and after a bank moment: how it began, how it ended
 DRAFT_S = 2.0                            # a draft that shows this much of a clip has told its story already
 DRIVES, POLICE = re.compile(r"\b(?:driv(?:e|es|ing|en)|drove)\b", re.IGNORECASE), re.compile(r"\b(?:police|cops?|officers?|swat)\b", re.IGNORECASE)
+CHASES = re.compile(r"\b(?:chas(?:e|es|ed|ing)|pursu(?:it|its|e|es|ed|ing))\b", re.IGNORECASE)
 TOO_BROAD = 0.01                         # a posted topic that fits more than this share of the bank's new moments says nothing about one
 FIRST, SAVES, OTHERS, LAST = 1, 2, 3, 4     # the groups of the one list, in the order they are watched (group_of)
 PER_CATEGORY, PER_RECORDING = 2, 2       # bank moments a run: nearly all of the best are crashes, and one car idea can be ranked
@@ -253,11 +254,23 @@ def group_of(m, broad=()):
     return LAST if names and not kinds - {"crash"} or DRIVES.search(text) and not kinds - {"mechanic", "crash"} else OTHERS
 
 
+def talk_of(m):
+    """A moment's part of the group FIRST: 0 with subtitles (somebody talks, most likely), 2 a drive or a chase without any, 1 the rest. What
+    the bank calls a reaction is never a plain drive."""
+    if m.get("subtitles"):
+        return 0
+    kinds, text, rides = m.get("kinds") or [], str(m["label"].get("text")), ("driving", "chase")
+    ride = m["category"] in rides or m["label"].get("kind") in rides or "chase" in kinds or DRIVES.search(text) or CHASES.search(text)
+    return 2 if ride and "reaction" not in (m["category"], *kinds) else 1
+
+
 def bank_moments(root, taken):
-    """Every moment of the bank, its statuses read fresh, best first (bank.rank_key: "rank"), each with its group ("group")."""
+    """Every moment of the bank, its statuses read fresh, best first ("rank": bank.rank_key, and before it, in the group FIRST, talk_of), each
+    with its group ("group")."""
     moments = bank.refresh(taken["bank"], Path(root) / "shorts")["moments"]
     broad = too_broad(moments)
-    return sorted(({**m, "group": group_of(m, broad), "rank": bank.rank_key(m)} for m in moments), key=lambda m: m["rank"])
+    rows = [{**m, "group": group_of(m, broad)} for m in moments]
+    return sorted(({**m, "rank": (talk_of(m) if m["group"] == FIRST else 0, *bank.rank_key(m))} for m in rows), key=lambda m: m["rank"])
 
 
 def moments_in(row, moments):
@@ -352,7 +365,7 @@ def ahead(still, candidates, at_once=3):
 
 
 def turn(c):
-    """A candidate's place in the one list: its group; in FIRST the bank's order, whether he saved it or not; in the others his saves first,
+    """A candidate's place in the one list: its group; in FIRST by its rank, whether he saved it or not; in the others his saves first,
     in the order they come in (newest first), then the bank's."""
     return (c["group"], *((0, c["rank"], c["from"] != "saved") if c["group"] == FIRST else (0,) if c["from"] == "saved" else (1, c["rank"])))
 

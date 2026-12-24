@@ -254,6 +254,28 @@ def police_and_reactions_come_before_every_save():
 
 
 @check
+def a_talking_cop_comes_before_a_silent_chase():
+    """in the first group: moments with subtitles first, however few points they have, a chase with subtitles too; then the ones without; and
+    last plain driving or a chase in which nobody talks, by the bank's kind or by its text. A reaction without subtitles is no plain drive,
+    also when a car drives in it. Each part keeps the bank's order"""
+    says = lambda text, kinds=(), subtitles=False, kind="unsure": {"label": {"text": text, "sure": True, "kind": kind}, "kinds": list(kinds), "subtitles": subtitles}
+    of = lambda text, category="action", kinds=(), subtitles=False, kind="unsure": watch.talk_of({"category": category, **says(text, kinds, subtitles, kind)})
+    parts = [[of("A cop talks.", subtitles=True), of("Police chase.", "chase", ["chase"], True), of("Police car drives.", "driving", (), True)],
+             [of("A cop waits."), of("Police cars and a fire.", kinds=["crash", "explosion"]), of("Two animals fight in a van, then drive on.", "reaction", ["reaction"])],
+             [of("Police car on a road.", "driving"), of("Police car on a road.", kind="driving"), of("Police on a road.", "chase"), of("Police on a road.", "star rise", ["chase", "star rise"]),
+              of("Police car drives on mud.", "star rise"), of("Police pursuit at night.", "boat"), of("Player chased by cops.", "mechanic", ["mechanic"])]]
+    far = [f"2026120912{n}000" for n in range(5)]
+    moments = [moment(1, far[0], 22, 26, 24, "chase", 90.0, **says("Police chase.", ["chase"])), moment(2, far[1], 22, 26, 24, "action", 50.0, **says("A cop waits.")),
+               moment(3, far[2], 22, 26, 24, "mechanic", 2.0, **says("A cop talks.", (), True)), moment(4, far[3], 22, 26, 24, "chase", 1.0, **says("Police chase.", ["chase"], True)),
+               moment(5, far[4], 22, 26, 24, "action", 60.0, **says("An officer waits."))]
+    with World(saved=(), watched=[], moments=moments) as w:
+        for s in far:
+            shutil.copy(video(60), w.root / "input" / f"{P}{s}.mp4")
+        order = [r["why"].split(":")[0][5:] for r in w.choose()[0]]
+    return [set(x) for x in parts] == [{0}, {1}, {2}] and order == ["m3", "m4", "m5", "m2", "m1"], (parts, order)
+
+
+@check
 def a_clip_is_the_last_75_seconds_before_the_picture_freezes():
     """a saved clip of 100 s whose last 10 s are one still picture: 0:15 to 1:30 is chosen, no longer than 75 s; a clip that nobody
     can place in time, or that the bank doesn't know yet, is left out and says so"""
