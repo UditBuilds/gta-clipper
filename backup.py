@@ -6,7 +6,8 @@
 
 The state files are the records nothing else can rebuild: the footage locks, what was posted, the bank, the marked and
 import records, marks.txt and the confirmed facts (SOURCES); since Dec 15 also the library's library.json (the only
-record of a recording that has left input) and marked\\_sources.json, which may not be there (OPTIONAL). A damaged one
+record of a recording that has left input) and marked\\_sources.json, which may not be there (OPTIONAL), and since Dec 23
+watched.json, what Gemini has watched (watch.py). A damaged one
 stops every program (index.read_record), and until now the only copies were on the same disk (C:\\AI\\gta\\bank\\backups).
 
 Read-only on the sources: each one is opened for reading, once, and never written, moved or deleted. Its bytes are hashed
@@ -71,6 +72,7 @@ SOURCES = [
     ("gta/library/library.json", GTA / "library" / "library.json",
      "every indexed recording, also the ones that left input (index.update_library)"),
     ("gta/import_record.json", GTA / "import_record.json", "what import_ps5.py copied"),
+    ("gta/watched.json", GTA / "watched.json", "the seconds Gemini has watched: without it they are paid for again (watch.RECORD)"),
     ("gta/marks.txt", GTA / "marks.txt", "your marks"),
     ("repo/posted_topics.json", HERE / "posted_topics.json", "the topics you posted (launch.POSTED_FILE)"),
     ("repo/facts.json", HERE / "facts.json", "the facts you confirmed (facts.FACTS_FILE)"),

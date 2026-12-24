@@ -1,0 +1,13 @@
+Somebody watched a clip of GTA 6 and wrote this note about it:
+<note>
+{NOTE}
+</note>
+
+I will look at only 3 seconds of that clip, around second {SECOND}. From the note alone, say what I should see in those 3 seconds. Leave out sounds, speech and everything that happens earlier or later. Where the note doesn't say, write "none" or "unclear"; never fill it in yourself.
+
+Answer with JSON only:
+- "place": where this is, in a few words
+- "light": from the note's own words, exactly one of: bright day, cloudy day (a storm too), sunset or dawn, night, indoors, unclear
+- "people": everybody on foot in these seconds, the player too, and animals: a man or a woman, how they look and what they are doing. If the player only sits in a vehicle and nobody else matters, write "none"
+- "vehicles": the vehicles that matter in these seconds, with colour and kind
+- "event": what happens, in one sentence

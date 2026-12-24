@@ -120,8 +120,9 @@ def the_backup_goes_to_onedrive_then_google_drive_then_says_it_is_not_off_the_la
 def it_backs_up_the_files_the_programs_really_use():
     """backup.SOURCES are the paths the programs read their records from (so a moved record isn't silently left out):
     footage_short's _used_footage.json and picker's _used_media.json in the shorts folder, /launch's runs and posted
-    topics, the bank, marked mode's record and marks.txt, import_ps5's record and facts.json; and since Dec 15 (Gemini
-    #11) the library's library.json and the owner's marked\\_sources.json"""
+    topics, the bank, marked mode's record and marks.txt, import_ps5's record and facts.json; since Dec 15 (Gemini
+    #11) the library's library.json and the owner's marked\\_sources.json; and since Dec 23 watch.py's watched.json, which is
+    missing when it isn't there (only _sources.json may be)"""
     import bank
     import facts
     import footage_short
@@ -131,14 +132,16 @@ def it_backs_up_the_files_the_programs_really_use():
     import make_short
     import meme_marked
     import picker
+    import watch
     want = {Path(make_short.SHORTS_DIR) / footage_short.USED_FOOTAGE, Path(picker.USED_LOG),
             Path(make_short.SHORTS_DIR) / launch.RUNS_LOG, Path(bank.BANK) / bank.BANK_FILE,
             Path(meme_marked.MARKED_DIR) / meme_marked.RECORD_NAME, Path(meme_marked.MARKS_FILE),
             Path(import_ps5.RECORD), Path(launch.POSTED_FILE), Path(facts.FACTS_FILE),
-            Path(index.LIBRARY) / "library.json", Path(meme_marked.MARKED_DIR) / make_short.CUT_SOURCES}
+            Path(index.LIBRARY) / "library.json", Path(meme_marked.MARKED_DIR) / make_short.CUT_SOURCES,
+            Path(watch.ROOT) / watch.RECORD}
     got = {Path(src) for _, src, _ in backup.SOURCES}
     norm = lambda paths: {os.path.normcase(os.path.normpath(str(p))) for p in paths}
-    return norm(got) == norm(want) and len(backup.SOURCES) == len(want), (sorted(map(str, got)), sorted(map(str, want)))
+    return norm(got) == norm(want) and len(backup.SOURCES) == len(want) and backup.OPTIONAL == {"gta/marked/_sources.json"}, (sorted(map(str, got)), sorted(map(str, want)))
 
 
 @check

@@ -28,6 +28,11 @@ how to test, and what not to touch.
    **Ideas (the scout, Dec 16):** `.\.venv-tts\Scripts\python.exe day_scan.py scout --day YYYY-MM-DD` makes a folder a
    file of that day (sheets of frames, words, labels, locks) and index.md; Gemini reads it with the brief in docs/scout.md
    and writes candidates.md. Don't pull frames or transcripts by hand for scouting.
+   **Watch (Dec 23, docs/watch.md):** `.\.venv\Scripts\python.exe watch.py` (`--dry-run` changes nothing) lets Gemini watch
+   police and reaction moments first, then the saved clips and the bank's other new moments (one place a run is kept for the newest free save), checks its notes against the picture and writes `C:\AI\gta\review\<day>\watch\ideas.html`.
+   It spends the owner's Gemini quota: run it only on the owner's word, never in a test. `C:\AI\gta\watched.json` is its record of
+   what was watched (`heavy.records`, `index.write_json`). A changed `prompts/watch_*.txt` or rule must be measured again
+   (`watch_proof.py`); never tune them on Dec 22's notes.
 2. **Meme Shorts:** `.\.venv-tts\Scripts\python.exe meme_short.py marked` makes a Short of each new saved clip in
    `marked` and each new line in `C:\AI\gta\marks.txt`, and lists them all in `shorts\marked-<date>\picks.md`
    (docs/meme-shorts.md).
@@ -100,7 +105,7 @@ on real data only when the owner says so. Never change, move or delete a recordi
   (`index.read_record`): never delete or empty it to get on, say so. The same for `library\library.json`
   (`index.read_library`). Write one only through `index.write_json` / `write_text`, and a footage, media or bank record
   only inside `heavy.records(shorts_dir, "what")` (a second, short lock; not heavy.py's one-job lock).
-- `backup.py` copies them, `library.json` and `marked\_sources.json` every night at 23:45 (the Windows task "gta-clipper
+- `backup.py` copies them, `library.json`, `marked\_sources.json` and `watched.json` (Dec 23) every night at 23:45 (the Windows task "gta-clipper
   backup") to
   `%OneDrive%\gta-clipper-backups\<date_time>`, keeping the last 14 copies; it only reads them. Its log is
   `backup-log.txt` there. Remove the task: `schtasks /Delete /TN "gta-clipper backup" /F`.

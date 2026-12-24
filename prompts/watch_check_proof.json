@@ -1,0 +1,29 @@
+{
+ "about": "watch_proof.py: how watch.py's frame check did on Dec 22's notes. A note that couldn't be checked counts against it.",
+ "check": "e32a39ba0d0766c0",
+ "good": 48,
+ "flagged": 8,
+ "wrong": 20,
+ "caught": 18,
+ "known_wrong_caught": true,
+ "flagged_notes": [
+  "005",
+  "006",
+  "021",
+  "026",
+  "029",
+  "030",
+  "034",
+  "041"
+ ],
+ "missed_pairs": [
+  [
+   "012",
+   "040"
+  ],
+  [
+   "040",
+   "024"
+  ]
+ ]
+}

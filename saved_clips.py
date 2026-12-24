@@ -287,11 +287,12 @@ def same_file(f, g):
     return f["stem"] == g["stem"] and abs(f["length"] - g["length"]) <= SAME_S
 
 
-def by_time(spans, files):
+def by_time(spans, files, pad_s=NAME_ERROR_S):
     """(moved, unplaced): moved is [(stem, from_s, to_s)], each lock span's seconds in every other file of files whose
     span overlaps them (by the names' times), NAME_ERROR_S wider on each side and inside that file; the same file in
-    another folder gets nothing. unplaced: the spans' videos no file of files is."""
-    pad = timedelta(seconds=NAME_ERROR_S)
+    another folder gets nothing. unplaced: the spans' videos no file of files is. pad_s: 0 only where the seconds are no
+    lock (watch.py's drafts, Dec 23): a lock always keeps its room."""
+    pad = timedelta(seconds=pad_s)
     named = {}
     for f in files:
         named.setdefault(f["stem"], []).append(f)
@@ -312,8 +313,8 @@ def by_time(spans, files):
             for f in files:
                 if same_file(f, src) or not (t0 - pad < f["end"] and f["start"] < t1 + pad):
                     continue
-                x = max(0.0, (t0 - f["start"]).total_seconds() - NAME_ERROR_S)
-                y = min(f["length"], (t1 - f["start"]).total_seconds() + NAME_ERROR_S)
+                x = max(0.0, (t0 - f["start"]).total_seconds() - pad_s)
+                y = min(f["length"], (t1 - f["start"]).total_seconds() + pad_s)
                 if y > x:
                     out.append((f["stem"], round(x, 3), round(y, 3)))
     return list(dict.fromkeys(out)), list(dict.fromkeys(unplaced))
