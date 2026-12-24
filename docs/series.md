@@ -123,6 +123,19 @@ names a menu stops them too.
 At a render the safety question ("menu or map?") is a FLAG there by the same test on its note. On nine looks at real maps it passed
 eight; the ninth had the story list open over the map, which counts as a menu. Pick seconds with the plain map.
 
+**When what looks like blood isn't (Dec 24).** The local model took a man's red tattoo sleeve for blood. He lay on the grass, and "a body and
+blood" is never shown. Once you have watched those seconds yourself, say so:
+
+```json
+"approved": [{"file": "marked/....webm", "from_s": "2:46", "to_s": "2:50", "why": "It's his red tattoo, not blood", "blood": true}]
+```
+
+- It lets only "a body and blood" through, as a FLAG with your reason, and only where every look that saw blood lies wholly inside
+  those seconds. A second outside them stops the Short as before, so keep the shots inside.
+- Everything else still stops it there: cutscene, phone, menu and loading labels and answers (they need an entry of their own), a child
+  near harm, blood in the first 7 seconds, posted footage, the bank's never-shown list, swearing.
+- `--check` can't tell you about blood: only a render asks the safety question.
+
 A loading screen, posted footage, the never-shown list and blood are stopped as before.
 
 ## 4. The opening report

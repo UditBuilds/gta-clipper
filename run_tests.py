@@ -69,7 +69,7 @@ SUITES = [
     suite("banktest", ".venv", 106),
     suite("memetest", ".venv", 101),
     suite("indextest", ".venv", 64),
-    suite("shorttest", ".venv", 101),
+    suite("shorttest", ".venv", 103),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 11),
@@ -137,6 +137,7 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 6                  # + of Dec 18 c (Gemini's review of PR 71, findings a-f: seriestest)
     MINIMUM[_tier] += 2                  # + of Dec 19 (a line's "pronounce": explainertest)
     MINIMUM[_tier] += 5                  # + of Dec 19 (the payoff flash on request, the 3 s opening warning: shorttest 2, seriestest 3)
+    MINIMUM[_tier] += 2                  # + of Dec 24 (the owner says what looks like blood isn't: shorttest)
     MINIMUM[_tier] += 1                  # + of Dec 21 (the channel renamed to @ProofinVice, the old handle refused: explainertest)
     MINIMUM[_tier] += 2                  # + of Dec 22 (a tighter full-screen shot, "tighter": seriestest)
     MINIMUM[_tier] += 1                  # + of Dec 22 (the game's captioned words count towards 55-200: seriestest)
