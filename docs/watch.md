@@ -12,11 +12,17 @@ Only one watch.py runs at a time, also across midnight.
 
 **What it does**
 1. **Chooses and cuts,** at most 75 s of each.
-   - Your saved clips in `marked` first, newest first, then the bank's best "new" moments (at most 2 of a category). What repeats a posted
-     topic, and plain crashes and drives, go last of all, in a long save too. A topic that fits more than 1 % of the bank's new moments
-     ("wanted stars", "stand in the road") is too broad to hold anything back; the page still says "May repeat". A moment whose text only
-     says that somebody drives is a plain drive, unless police or a cop is in it.
-   - A save of 75 s or less is watched whole and never goes last, whatever the bank says of it: you pressed save yourself.
+   - One list of your saved clips (`marked`) and the bank's "new" moments, in this order (your call, Dec 24):
+     1. **Police and reactions:** police, cop, officer or SWAT is in the bank's text, or the bank calls it a reaction, also where it calls the
+        moment a plain drive or crash. With subtitles first; then without; last a drive or a chase without subtitles.
+     2. **Your other saves,** newest first.
+     3. **The bank's other moments.**
+     4. **Last:** what repeats a posted topic, also with police in it, and plain crashes and drives, saved or not. A topic that fits more than
+        1 % of the bank's new moments ("wanted stars", "stand in the road") is too broad to hold anything back; the page still says "May
+        repeat". A moment whose text only says that somebody drives is a plain drive.
+   - In a run at most 2 clips of a category and 2 of a recording, your saves counted too.
+   - A save of 75 s or less is watched whole. The best bank moment in it that is still free only decides its place in the list.
+   - "Subtitles" is the bank's word for any text at the bottom of the picture: a hint of the game counts too, so some silent drives come early.
    - A save longer than 75 s is cut around its best free moment in the bank, 10 s on each side, one a run: the others stay free for later
      runs. Only a save in which the bank found no moment is watched at its end: the last 75 s before the picture freezes, however long it
      has been frozen.

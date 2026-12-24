@@ -236,7 +236,7 @@ def police_and_reactions_come_before_every_save():
     repeats a posted topic, also with police in it, and plain crashes and drives. A policy, a copper pipe and a helicopter are no police"""
     of = lambda text="x", category="action", kinds=(), kind="unsure", repeats=(): watch.group_of(
         {"category": category, "kinds": list(kinds), "label": {"kind": kind, "text": text}, "repeats": list(repeats)}, {"wanted stars"})
-    first = [of("Police cars drive on a muddy track.", "driving", (), "driving"), of("Red car crashes, police nearby.", "driving", ["crash"]), of("SWAT and a cop near a motorcycle.", "action", ["crash"]),
+    first = [of("Police cars drive on a muddy track.", "driving", (), "driving"), of("Red car crashes, police nearby.", "driving", ["crash"]), of("SWAT near a motorcycle.", "action", ["crash"]),
              of("An officer talks to a man."), of("Two OFFICERS wait."), of("Player chased by cops.", "chase", ["chase"]), of("A man yells.", "action", ["shooting", "reaction"]),
              of("A man yells.", "reaction"), of("A police car waits.", repeats=["wanted stars"])]
     other = [of("A policy on a wall."), of("A copper pipe."), of("A helicopter over a beach.", "discovery")]
@@ -278,8 +278,8 @@ def a_talking_cop_comes_before_a_silent_chase():
 @check
 def a_short_save_stands_where_its_moment_does():
     """a save of 75 s or less is still watched whole, but the bank moment in it says where it stands: police or a reaction first, by its points
-    among the bank's own; a plain drive, a plain crash or a repeat last; without a moment, with a posted one, or with one whose peak he had watched
-    already, it is one of his other saves. The best moment counts, also one of the recording that it was cut from; and when its middle was watched,
+    among the bank's own; a plain drive, a plain crash or a repeat last; without a moment, with one that was posted (in part too), or whose peak was
+    watched already, it is one of his other saves. The best moment counts, also one of the recording that it was cut from; and when its middle was watched,
     the part with that moment is cut, not the part at the end"""
     says = lambda text, **k: {"label": {"text": text, "sure": True, "kind": "unsure"}, **k}
     day = lambda n: f"202612081{n}0000"                     # ten saves of 30 s, an hour apart: 9 is the newest
@@ -300,7 +300,7 @@ def a_short_save_stands_where_its_moment_does():
         data["recordings"].append({"stem": P + day(2), "duration_s": 60.0})
         w.json("bank/content_bank.json", data)
         w.json("marked/_sources.json", {f"{P}{CUT}.mp4": {"recording": P + REC, "from_s": 10}})
-        w.json("shorts/_used_footage.json", {"shorts": [{"name": "one", "status": "posted", "spans": [[P + day(1), 0.0, 10.0]]}]})
+        w.json("shorts/_used_footage.json", {"shorts": [{"name": "one", "status": "posted", "spans": [[P + day(1), 0.0, 3.4]]}]})
         rows = w.choose(20)[0]
     got = [(r["video"][len(P):], r["end_s"] - r["start_s"] == 30.0, r["from"]) for r in rows]
     want = [(day(7), True, "saved"), ("20261209120000", False, "bank"), (CUT, True, "saved"), (day(8), True, "saved"), (day(2), False, "saved"), (day(6), True, "saved"), (day(5), True, "saved"),
