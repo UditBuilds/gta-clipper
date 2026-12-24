@@ -1319,6 +1319,7 @@
      "time_sensitive": false,
      "source": "own footage: C:\\AI\\gta\\marked\\Grand Theft Auto VI_20261219145516.webm, 46-105 s",
      "footage": {"video": "Grand Theft Auto VI_20261219145516", "from_s": 46.0, "to_s": 105.0},
+     "picture": "C:\\AI\\gta\\review\\2026-12-24\\new-footage\\capri-cop.jpg",
      "checked_on": null,
      "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 24): one stop, one try: it doesn't prove that the interruptions caused the arrest, or that he lets you go when you don't. A guide calls this event \"By Invitation Only\" and says talking back starts it. 7 seconds before, \"Heat cleared\" came up (0:40), so never say \"for nothing\"."},
     {"id": "own-psychic-angel-shoulder",
@@ -1329,6 +1330,7 @@
      "time_sensitive": false,
      "source": "own footage: C:\\AI\\gta\\input\\Grand Theft Auto VI_20261221224100.webm, 11-36 s",
      "footage": {"video": "Grand Theft Auto VI_20261221224100", "from_s": 11.0, "to_s": 36.0},
+     "picture": "C:\\AI\\gta\\review\\2026-12-24\\new-footage\\psychic-visit-1.jpg",
      "checked_on": null,
      "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 24): read from frames every 2 s and the game's subtitles."},
     {"id": "own-psychic-looks-at-you",
@@ -1339,6 +1341,7 @@
      "time_sensitive": false,
      "source": "own footage: C:\\AI\\gta\\input\\Grand Theft Auto VI_20261222140221.webm, 0-126 s",
      "footage": {"video": "Grand Theft Auto VI_20261222140221", "from_s": 0.0, "to_s": 126.0},
+     "picture": "C:\\AI\\gta\\review\\2026-12-24\\new-footage\\psychic-visit-2.jpg",
      "checked_on": null,
      "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 24): that the guardian angel is the player is our reading of her looking into the camera: the game never says it. One guide (Dexerto's wiki) also describes the look into the camera."}
   ]
