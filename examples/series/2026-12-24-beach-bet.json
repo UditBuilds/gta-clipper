@@ -187,19 +187,7 @@
           ],
           "tighter": 1.6
         },
-        {
-          "beat": "lockon",
-          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
-          "at": "2:47.6",
-          "box": [
-            1742,
-            408,
-            150,
-            40
-          ],
-          "zoom_max": 3,
-          "payoff": true
-        },
+        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212152654.webm", "at": "2:47.6", "focus": [0.92, 0.438], "tighter": 2.0, "payoff": true},
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261212152654.webm",
