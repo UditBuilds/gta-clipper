@@ -734,7 +734,7 @@ def read_note(text):
     return {"payoff_s": seconds_of(second) if second is not None else None, "kind": kind if kind in KINDS else None, "stop": score("stop"),
             "payoff": score("payoff"), "story": story[0].lower(), "story_why": story[1].strip(), "what": part("what happens"),
             "first_line": part("first line"), "problems": part("problems"), "payoff_text": payoff_text, "takeaway": part("viewer takeaway"),
-            "obvious": obvious[0] and obvious[0].lower(), "obvious_why": obvious[1].strip()}
+            "obvious": obvious[0] and obvious[0].lower(), "obvious_why": obvious[1].strip().rstrip(".")}
 
 
 def note_fault(note, length_s):

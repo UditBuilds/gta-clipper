@@ -1368,7 +1368,7 @@ def what_the_channel_told_already_is_in_the_brief_and_on_the_page():
 def what_every_player_knows_is_no_idea():
     """a note that answers "already obvious: yes" is no idea, whatever its scores and the ranking say, and is listed with that reason, also when
     its score is too low as well; an idea shows its viewer takeaway and why it isn't obvious; one whose note says nothing about either stays, and the page says so"""
-    notes = {"001": {"payoff": 9, "obvious": "yes \u2014 crashes throw you out", "takeaway": "none"}, "002": {"kind": "meme", "obvious": "no \u2014 few film cops", "takeaway": "Cops <hate> cameras."},
+    notes = {"001": {"payoff": 9, "obvious": "yes \u2014 crashes throw you out.", "takeaway": "none"}, "002": {"kind": "meme", "obvious": "no \u2014 few film cops", "takeaway": "Cops <hate> cameras."},
              "003": {"kind": "test"}, "004": {"payoff": 4, "obvious": "yes: falling kills"}}
     with Day(saved=(CUT, NEW, FREE, PART), notes=notes, ranking=[idea("001"), idea("002"), idea("003")]) as d:
         ideas, text = d.run()["ideas"], page_of(d)
@@ -1377,7 +1377,7 @@ def what_every_player_knows_is_no_idea():
     got = {c: (row(p, "Viewer takeaway"), row(p, "Already obvious")) for c, p in parts.items()}
     listed = [next((x for x in text.split("<li>") if f"Clip {c}" in x), "") for c in ("001", "004")]
     ok = got == {"002": ("Cops &lt;hate&gt; cameras.", "no: few film cops"), "003": ("its note doesn&#x27;t say", "its note doesn&#x27;t say")}
-    return ok and ideas == ["002", "003"] and "already obvious: crashes throw you out" in listed[0] and "already obvious: falling kills" in listed[1], (ideas, got, listed)
+    return ok and ideas == ["002", "003"] and "already obvious: crashes throw you out." in listed[0] and ".." not in listed[0] and "already obvious: falling kills" in listed[1], (ideas, got, listed)
 
 
 @check
