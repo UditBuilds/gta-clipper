@@ -1,0 +1,268 @@
+{
+  "topic": "One point: save the fox the cops surround and he lets you choose $20,000 or his custom gun (the owner's recording _20261207145438). It replaces the six small stories of 2026-12-22-cops-hunting-a-fox.json",
+  "topic_score": {
+    "score": 4,
+    "why": "a strange street event any player can stop for, how to do it step by step, and a clear reward to choose at the end, all in the owner's own footage"
+  },
+  "title": "SAVE This Fox In GTA 6. Here's Why.",
+  "description": "Cops had a fox surrounded in GTA 6, so I stopped and offered him a ride. At the end he let me choose: $20,000 or his custom gun. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "length_s": [
+    18,
+    30
+  ],
+  "closing_line": null,
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "If you see cops surrounding a fox in GTA 6... don't drive past.",
+      "facts": [
+        "own-cops-hunting-a-fox"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "5:32.2",
+          "focus": 0.63,
+          "seconds": 3.0
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "0:09.3",
+          "focus": [
+            0.62,
+            0.42
+          ],
+          "tighter": 1.6
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "The cops yell, \"Do not threaten us with your claws!\"",
+      "facts": [
+        "own-cops-hunting-a-fox"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "0:24.1",
+          "focus": [
+            0.44,
+            0.4
+          ],
+          "tighter": 1.3
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Stop next to him, and offer him a ride.",
+      "facts": [
+        "own-cops-hunting-a-fox"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "0:27.3",
+          "focus": [
+            0.95,
+            0.8
+          ],
+          "tighter": 1.8,
+          "weight": 1.2
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "0:39.5",
+          "focus": [
+            0.597,
+            0.427
+          ],
+          "tighter": 1.4
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "He needs a getaway driver for him and his friend.",
+      "facts": [
+        "own-cops-hunting-a-fox"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "2:17.15",
+          "focus": [
+            0.661,
+            0.394
+          ],
+          "tighter": 1.27,
+          "weight": 0.85
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "2:30.6",
+          "focus": [
+            0.617,
+            0.4
+          ],
+          "tighter": 1.3,
+          "weight": 1.15
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Get them to the mansion, and he gives you a choice.",
+      "facts": [
+        "own-cops-hunting-a-fox-gun"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "6:28.6",
+          "focus": [
+            0.47,
+            0.4
+          ],
+          "tighter": 1.3
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "6:52.75",
+          "focus": [
+            0.37,
+            0.588
+          ],
+          "tighter": 1.3,
+          "seconds": 1.05
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Twenty thousand dollars... or his custom gun.",
+      "facts": [
+        "own-cops-hunting-a-fox-gun"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "6:53.8",
+          "focus": [
+            0.593,
+            0.36
+          ],
+          "tighter": 2.0,
+          "weight": 1.3,
+          "payoff": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "7:52.75",
+          "focus": [
+            0.385,
+            0.75
+          ],
+          "tighter": 1.8
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "I found him in Crosstown. Would you take the money or the gun?",
+      "facts": [
+        "own-cops-hunting-a-fox",
+        "own-cops-hunting-a-fox-gun"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "0:11.2",
+          "focus": [
+            0.09,
+            0.75
+          ],
+          "tighter": 1.7
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261207145438.webm",
+          "at": "7:04.8",
+          "focus": [
+            0.66,
+            0.505
+          ],
+          "tighter": 1.8,
+          "seconds": 1.55
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ],
+  "grade": false,
+  "approved": [
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "2:30.1",
+      "to_s": "2:32.9",
+      "why": "The fox and his friend at the van. Confirmed by the owner on Dec 23."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "5:31.7",
+      "to_s": "5:35.9",
+      "why": "The opening: the fox and his friend in the back of the van. Confirmed by the owner on Dec 23."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "6:52.2",
+      "to_s": "6:56.1",
+      "why": "The choice: the cash, the gun and the $20,000 text. Confirmed by the owner on Dec 23."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "7:04.3",
+      "to_s": "7:07.1",
+      "why": "The fox at the end, by the van. Confirmed by the owner on Dec 23."
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261207145438.webm",
+      "from_s": "7:52.2",
+      "to_s": "7:54.7",
+      "why": "The gun on Jason's back. Confirmed by the owner on Dec 23."
+    }
+  ]
+}
