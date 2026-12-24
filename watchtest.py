@@ -276,6 +276,39 @@ def a_talking_cop_comes_before_a_silent_chase():
 
 
 @check
+def a_short_save_stands_where_its_moment_does():
+    """a save of 75 s or less is still watched whole, but the bank moment in it says where it stands: police or a reaction first, by its points
+    among the bank's own; a plain drive, a plain crash or a repeat last; without a moment, with a posted one, or with one whose peak he had watched
+    already, it is one of his other saves. The best moment counts, also one of the recording that it was cut from; and when its middle was watched,
+    the part with that moment is cut, not the part at the end"""
+    says = lambda text, **k: {"label": {"text": text, "sure": True, "kind": "unsure"}, **k}
+    day = lambda n: f"202612081{n}0000"                     # ten saves of 30 s, an hour apart: 9 is the newest
+    moments = [moment(1, day(9), 10, 16, 13, "driving", 90.0, **says("A car drives on.")), moment(2, day(8), 10, 16, 13, "action", 5.0, **says("A cop waits.")),
+               moment(3, day(7), 2, 6, 4, "driving", 90.0, **says("A car drives on.")), moment(4, day(7), 20, 26, 23, "reaction", 7.0, **says("A man yells.")),
+               moment(5, day(6), 10, 16, 13, "discovery", 90.0, **says("A statue.")), moment(6, day(4), 10, 16, 13, "discovery", 90.0, **says("A fox.", repeats=["a fox"])),
+               moment(7, day(3), 2, 6, 4, "action", 90.0, **says("A cop waits.")), moment(8, REC, 22, 28, 25, "stunt", 6.0, **says("Police watch a jump.")),
+               moment(9, day(1), 2, 6, 4, "shootout", 90.0, **says("A cop shoots."), status="posted"), moment(10, "20261209120000", 22, 26, 24, "explosion", 6.5, **says("Police and a fire.")),
+               moment(11, day(2), 3, 9, 5, "action", 4.0, **says("An officer waits.")),
+               *(moment(n, "20261101000000", n, n + 5, n + 2, "discovery", **says("A statue.")) for n in range(20, 220))]
+    with World(saved=(CUT,), watched=[seen(day(3), 0.0, 10.0), seen(day(2), 20.0, 40.0)], moments=moments) as w:
+        shutil.copy(video(60), w.root / "input" / f"{P}20261209120000.mp4")
+        data = w.read("bank/content_bank.json")
+        for n in (9, 8, 7, 6, 5, 4, 3, 1):
+            shutil.copy(video(30), w.root / "marked" / f"{P}{day(n)}.mp4")
+            data["recordings"].append({"stem": P + day(n), "duration_s": 30.0})
+        shutil.copy(video(60), w.root / "marked" / f"{P}{day(2)}.mp4")
+        data["recordings"].append({"stem": P + day(2), "duration_s": 60.0})
+        w.json("bank/content_bank.json", data)
+        w.json("marked/_sources.json", {f"{P}{CUT}.mp4": {"recording": P + REC, "from_s": 10}})
+        w.json("shorts/_used_footage.json", {"shorts": [{"name": "one", "status": "posted", "spans": [[P + day(1), 0.0, 10.0]]}]})
+        rows = w.choose(20)[0]
+    got = [(r["video"][len(P):], r["end_s"] - r["start_s"] == 30.0, r["from"]) for r in rows]
+    want = [(day(7), True, "saved"), ("20261209120000", False, "bank"), (CUT, True, "saved"), (day(8), True, "saved"), (day(2), False, "saved"), (day(6), True, "saved"), (day(5), True, "saved"),
+            (day(1), False, "saved"), (day(3), False, "saved"), (day(9), True, "saved"), (day(4), True, "saved")]
+    return got == want and "bank m4: A man yells." in rows[0]["why"] and rows[6]["why"] == "your saved clip" and spans(rows)[day(2)] == (0.0, 19.5), (got, spans(rows))
+
+
+@check
 def a_clip_is_the_last_75_seconds_before_the_picture_freezes():
     """a saved clip of 100 s whose last 10 s are one still picture: 0:15 to 1:30 is chosen, no longer than 75 s; a clip that nobody
     can place in time, or that the bank doesn't know yet, is left out and says so"""
@@ -374,8 +407,8 @@ def a_long_save_is_cut_around_its_best_free_moment():
         w.json("bank/content_bank.json", data)
         w.json("marked/_sources.json", {f"{P}{FREE}.mp4": {"recording": P + long, "from_s": 50}})
         cut = [(r["video"][len(P):], r["start_s"], r["end_s"]) for r in w.choose()[0]]
-    ok = (got[0] == [(CUT, 0.0, 30.0, "your saved clip"), (FREE, 10.0, 36.0, "your saved clip, bank m1: moment 1")] or
-          got[0] == [(FREE, 10.0, 36.0, "your saved clip, bank m1: moment 1"), (CUT, 0.0, 30.0, "your saved clip")])
+    ok = (got[0] == [(CUT, 0.0, 30.0, "your saved clip, bank m4: moment 4"), (FREE, 10.0, 36.0, "your saved clip, bank m1: moment 1")] or
+          got[0] == [(FREE, 10.0, 36.0, "your saved clip, bank m1: moment 1"), (CUT, 0.0, 30.0, "your saved clip, bank m4: moment 4")])
     why = next((r["why"] for r in out if r["video"] == P + FREE), "")
     ok = ok and [r[:3] for r in got[1]] == [(FREE, 40.0, 66.0)] and got[2] == [] and "already watched" in why and "the picture stands still from 1:30" in why
     return ok and posted == (40.0, 66.0) and cut == [(FREE, 60.0, 86.0), (long, 150.0, 180.0)], (got, out, posted, cut)

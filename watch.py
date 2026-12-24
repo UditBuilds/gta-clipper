@@ -287,8 +287,9 @@ def moments_in(row, moments):
 
 def saved_candidates(root, lib, taken, moments):
     """(candidates, left out) of the owner's saved clips, newest first, what is left of one that was watched in part after the
-    others: what can be said without opening a video. A clip longer than MAX_S has one candidate for each of its new moments in the
-    bank, best first, of which a run takes one; one that the bank found no moment in has its last MAX_S."""
+    others: what can be said without opening a video. A clip of MAX_S or less is one candidate, watched whole, and stands in the list where its
+    best free moment in the bank does. A longer one has one candidate for each of its new moments, best first, of which a run takes one; one
+    that the bank found no moment in has its last MAX_S."""
     known, good, out = {r["stem"] for r in taken["bank"]["recordings"]}, [], []
     for row in reversed(saved_clips.survey(root, lib, MIN_S)):
         no = lambda why: out.append({"video": row["clip"], "from": "saved", "why": why})
@@ -302,9 +303,16 @@ def saved_candidates(root, lib, taken, moments):
         elif row["duration_s"] < MIN_S:
             no(f"only {row['duration_s']:.1f} s long")
         else:
-            clip_ = {"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None,
+            clip_ = {"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None, "best": None,
                      "place": {k: row[k] for k in ("recording", "from_s", "pad_s")}, "group": SAVES, "rank": (), "why": "your saved clip"}
-            inside = moments_in(row, moments) if row["duration_s"] > MAX_S else []
+            inside = moments_in(row, moments)
+            if row["duration_s"] <= MAX_S:                      # watched whole: its best moment that is still free only says where it stands
+                held = on_file(taken["spans"], row["clip"], clip_["place"])
+                free = [m for m in inside if m["status"] == "new" and not reasons(held, m["peak"], m["peak"])]
+                for m in sorted(free, key=lambda m: (m["group"], m["rank"]))[:1]:
+                    clip_ = {**clip_, "best": m["peak"], **{k: m[k] for k in ("group", "rank", "why")}}
+                good.append(clip_)
+                continue
             if inside and not any(m["status"] == "new" for m in inside):
                 no(f"none of its {len(inside)} moment(s) in the bank is new")
             good += [{**clip_, **m} for m in inside if m["status"] == "new"] if inside else [clip_]
@@ -323,7 +331,7 @@ def bank_candidates(taken, moments):
 def window_of(c, taken, still=still_from):
     """(from_s, to_s, None) of the seconds of a candidate to watch, or (None, None, why not). A moment: itself with BANK_ROOM_S around
     it, and the free part must hold its peak. A saved clip without one: its last MAX_S before the picture freezes, without the seconds
-    that are taken; of what is left, the part nearest the end, as he pressed save right after it happened."""
+    that are taken; of what is left, the part with its best moment ("best"), or else the part nearest the end, as he pressed save right after it happened."""
     held = on_file(taken["spans"], c["video"], c["place"])
     length = c["length"]
     if c["peak"] is None:
@@ -343,7 +351,7 @@ def window_of(c, taken, still=still_from):
     parts = pick(a, b)
     if not parts:
         return None, None, reasons(held, a, b) or "too short"
-    a, b = parts[-1]
+    a, b = next((p for p in parts if c.get("best") is not None and p[0] <= c["best"] < p[1]), parts[-1])
     for name, s in drafted(taken, c, a, b).items():
         if s >= DRAFT_S:
             return None, None, f"a draft exists: {name} shows {s:.1f} s of it"
