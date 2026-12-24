@@ -55,7 +55,7 @@ DRIVES, POLICE = re.compile(r"\b(?:driv(?:e|es|ing|en)|drove)\b", re.IGNORECASE)
 CHASES = re.compile(r"\b(?:chas(?:e|es|ed|ing)|pursu(?:it|its|e|es|ed|ing))\b", re.IGNORECASE)
 TOO_BROAD = 0.01                         # a posted topic that fits more than this share of the bank's new moments says nothing about one
 FIRST, SAVES, OTHERS, LAST = 1, 2, 3, 4     # the groups of the one list, in the order they are watched (group_of)
-PER_CATEGORY, PER_RECORDING = 2, 2       # bank moments a run: nearly all of the best are crashes, and one car idea can be ranked
+PER_CATEGORY, PER_RECORDING = 2, 2       # clips a run, saved or not: nearly all of the best are crashes, and one car idea can be ranked
 NO_SHORT = re.compile(r"\b(demo|sample|test only)\b", re.IGNORECASE)          # scripts in examples that only try something out
 STORY_ROOM_S = 30.0
 STORY_WORDS = re.compile(r"\b(missions?|objectives?|quests?)\b", re.IGNORECASE)
@@ -280,7 +280,7 @@ def moments_in(row, moments):
         at = 0.0 if m["video"] == row["clip"] else row["from_s"] if m["video"] == row["recording"] else None
         if at is not None and 0 <= m["peak_s"] - at < row["duration_s"]:
             out.append({"start_s": max(0.0, m["start_s"] - at), "end_s": min(row["duration_s"], m["end_s"] - at), "peak": m["peak_s"] - at,
-                        "status": m["status"], "group": SAVES if m["group"] == OTHERS else m["group"], "rank": m["rank"],
+                        "status": m["status"], "group": SAVES if m["group"] == OTHERS else m["group"], "rank": m["rank"], "category": m["category"],
                         "why": f"your saved clip, bank {m['id']}: {m['label']['text']}"})
     return out
 
@@ -303,14 +303,14 @@ def saved_candidates(root, lib, taken, moments):
         elif row["duration_s"] < MIN_S:
             no(f"only {row['duration_s']:.1f} s long")
         else:
-            clip_ = {"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None, "best": None,
+            clip_ = {"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None, "best": None, "category": None,
                      "place": {k: row[k] for k in ("recording", "from_s", "pad_s")}, "group": SAVES, "rank": (), "why": "your saved clip"}
             inside = moments_in(row, moments)
             if row["duration_s"] <= MAX_S:                      # watched whole: its best moment that is still free only says where it stands
                 held = on_file(taken["spans"], row["clip"], clip_["place"])
                 free = [m for m in inside if m["status"] == "new" and not reasons(held, m["peak"], m["peak"])]
                 for m in sorted(free, key=lambda m: (m["group"], m["rank"]))[:1]:
-                    clip_ = {**clip_, "best": m["peak"], **{k: m[k] for k in ("group", "rank", "why")}}
+                    clip_ = {**clip_, "best": m["peak"], **{k: m[k] for k in ("group", "rank", "category", "why")}}
                 good.append(clip_)
                 continue
             if inside and not any(m["status"] == "new" for m in inside):
@@ -379,8 +379,10 @@ def turn(c):
 
 
 def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
-    """(chosen, left out): up to count clips of the one list (turn, group_of): police and reactions, the owner's other saves, the
-    bank's other new moments, and last what repeats a posted topic or is a plain crash or drive. A saved clip gives one a run; its other moments stay free for later ones. A chosen row: {"video", "source", "start_s", "end_s", "from", "why", "story"}."""
+    """(chosen, left out): up to count clips of the one list (turn, group_of): police and reactions, the owner's other saves, the bank's other
+    new moments, and last what repeats a posted topic or is a plain crash or drive. At most PER_CATEGORY of a kind and PER_RECORDING of a
+    recording, saved or not. A saved clip gives one a run; its other moments stay free for later ones. A chosen row: {"video", "source",
+    "start_s", "end_s", "from", "why", "story"}."""
     root, lib = Path(root), Path(lib) if lib else Path(root) / "library"
     taken = taken or read_taken(root, lib)
     moments = bank_moments(root, taken)
@@ -392,8 +394,12 @@ def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
             break
         if c["video"] in done:
             continue
-        key = [("recording", c["video"]), ("category", c.get("category"))]
-        if c["from"] == "bank" and (tally.get(key[0], 0) >= PER_RECORDING or tally.get(key[1], 0) >= PER_CATEGORY):
+        limits = [(("recording", (c["place"] or {}).get("recording") or c["video"]), PER_RECORDING, "of its recording"),
+                  *([(("category", c["category"]), PER_CATEGORY, f"of its kind ({c['category']})")] if c["category"] else [])]
+        full = [f"it waits: this run has {most} clips {what} already" for key, most, what in limits if tally.get(key, 0) >= most]
+        if full:
+            if c["from"] == "saved":
+                failed.setdefault(c["video"], {})[full[0]] = True
             continue
         if c["length"] is None or not Path(c["source"]).is_file() or index.off_limits(c["source"]):
             continue                                      # a recording that has left input: the bank still lists it
@@ -404,8 +410,8 @@ def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
             continue
         if c["from"] == "saved":
             done.add(c["video"])
-        for k in key if c["from"] == "bank" else ():
-            tally[k] = tally.get(k, 0) + 1
+        for key, _, _ in limits:
+            tally[key] = tally.get(key, 0) + 1
         place = c["place"] or {"recording": c["video"], "from_s": 0.0}
         hint = story_hint(index.read_index(lib / place["recording"] / "index.json"), a + place["from_s"], b + place["from_s"])
         chosen.append({"video": c["video"], "source": str(c["source"]), "start_s": a, "end_s": b, "from": c["from"], "why": c["why"], "story": hint,

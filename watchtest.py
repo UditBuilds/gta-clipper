@@ -309,6 +309,58 @@ def a_short_save_stands_where_its_moment_does():
 
 
 @check
+def two_of_a_kind_and_two_of_a_recording_in_the_whole_list():
+    """a run has at most 2 clips of a category and 2 of a recording, his saves counted with the bank's moments (one list, Dec 24): of four
+    reactions, two saved and two not, the best two; of three cuts of one recording, two. What had to wait says so when he saved it. Saves without
+    a moment have no category: all of them are chosen"""
+    says = lambda text, **k: {"label": {"text": text, "sure": True, "kind": "unsure"}, **k}
+    day = lambda n: f"202612081{n}0000"
+    far = ["20261209120000", "20261209130000"]
+    moments = [moment(1, day(1), 10, 16, 13, "reaction", 9.0, **says("A man yells.")), moment(2, far[0], 22, 26, 24, "reaction", 8.0, **says("A man yells.")),
+               moment(3, day(2), 10, 16, 13, "reaction", 7.0, **says("A man yells.")), moment(4, far[1], 22, 26, 24, "reaction", 6.0, **says("A man yells."))]
+    with World(saved=(), watched=[], moments=moments) as w:
+        data = w.read("bank/content_bank.json")
+        for s in far:
+            shutil.copy(video(60), w.root / "input" / f"{P}{s}.mp4")
+        for n in (1, 2, 3, 4, 5):
+            shutil.copy(video(30), w.root / "marked" / f"{P}{day(n)}.mp4")
+            data["recordings"].append({"stem": P + day(n), "duration_s": 30.0})
+        w.json("bank/content_bank.json", data)
+        kinds, waits = w.choose()
+    long = "20261207100000"
+    with World(saved=(POSTED, REJECTED, CUT), watched=[], moments=[moment(1, REC, 2, 6, 4, "stunt")]) as w:
+        shutil.copy(video(200), w.root / "input" / f"{P}{long}.mp4")
+        data = w.read("bank/content_bank.json")
+        data["recordings"].append({"stem": P + long, "duration_s": 200.0})
+        w.json("bank/content_bank.json", data)
+        w.json("shorts/_used_footage.json", {"shorts": []})
+        w.json("marked/_sources.json", {f"{P}{s}.mp4": {"recording": P + long, "from_s": a} for s, a in ((POSTED, 10), (REJECTED, 60), (CUT, 120))})
+        cuts, wait = w.choose()
+    stems = lambda rows: [r["video"][len(P):] for r in rows]
+    ok = stems(kinds) == [day(1), far[0], day(5), day(4), day(3)] and stems(waits) == [day(2)] and "2 clips of its kind (reaction)" in waits[0]["why"]
+    return ok and stems(cuts) == [POSTED, REJECTED, REC] and stems(wait) == [CUT] and "2 clips of its recording" in wait[0]["why"], (
+        stems(kinds), waits, stems(cuts), wait)
+
+
+@check
+def a_save_that_was_left_out_does_not_come_back_as_a_bank_moment():
+    """the bank has moments of his saves too. A save that nobody can place (its locks can't be checked) is left out, and so is the bank's own
+    row of that file, a cop in it or not; a save that is chosen gives one clip, not one more for each of the bank's moments in it"""
+    says = lambda text: {"label": {"text": text, "sure": True, "kind": "unsure"}}
+    moments = [moment(1, "holiday", 10, 16, 13, "action", 9.0, **says("A cop waits.")), moment(2, FREE, 20, 26, 22, "action", 8.0, **says("A cop waits.")),
+               moment(3, FREE, 50, 56, 52, "stunt", 7.0, **says("A cop jumps."))]
+    with World(saved=(FREE,), watched=[], moments=moments) as w:
+        for m in moments:
+            m["path"] = str(w.root / "marked" / f"{m['video']}.mp4")
+        shutil.copy(video(30), w.root / "marked" / f"{P}holiday.mp4")
+        data = {**w.read("bank/content_bank.json"), "moments": moments}
+        data["recordings"].append({"stem": P + "holiday", "duration_s": 30.0})
+        w.json("bank/content_bank.json", data)
+        got, out = w.choose()
+    return [(r["video"][len(P):], r["from"]) for r in got] == [(FREE, "saved")] and "isn't known" in out[0]["why"], (got, out)
+
+
+@check
 def a_clip_is_the_last_75_seconds_before_the_picture_freezes():
     """a saved clip of 100 s whose last 10 s are one still picture: 0:15 to 1:30 is chosen, no longer than 75 s; a clip that nobody
     can place in time, or that the bank doesn't know yet, is left out and says so"""
