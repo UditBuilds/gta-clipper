@@ -244,6 +244,18 @@ the picture just above them. Not carried yet: the payoff flash of `"open_on": "p
 - It hides the game's words only: what is heard is checked as before (Whisper), and a game-audio shot still says FLAG: LISTEN.
 - The band covers the right edge of the big minimap (it ends at 23.4 % across) only where that is in the picture: a 16:9 card.
 
+**A piece of the game's own screen over the shot (Dec 24).** GTA 6 writes "+ $1,053" at the right edge of its picture, and no 9:16 part of
+the picture holds that and the people in the middle. `"inset"` on a `full` video shot lays that piece of the same frames over it:
+
+```json
+{"beat": "full", "file": "marked/....webm", "at": "2:47.7", "focus": [0.46, 0.55], "tighter": 1.3,
+ "inset": {"box": [1742, 408, 150, 40], "zoom": 4, "at": [510, 560]}}
+```
+
+`box` is x, y, width and height in the footage's own pixels, `zoom` how many times larger it is shown (up to 5), `at` where its middle goes on
+the 1080x1920 screen. It gets a thin white edge. It must stay in the safe area above the captions, and it can't go with a label, marks, an open
+card, a top banner or a subscribe pill, or show the rows of subtitles that the shot hides.
+
 ## 8. The opening: line 1's own shot unless asked (Dec 19)
 
 The owner's numbers ("stayed to watch", 10 Shorts, a strong hint and not proof): the three best (Part 1 83.1 %, cops-forget-you

@@ -226,7 +226,7 @@ MARK_SIZE, MARK_EARLIEST_S = 92, 0.3
 # text card). "count": a text card whose number counts up. The four below have their own settings.
 BEATS = ("full", "lockon", "card", "compare", "snippet", "count", "banner")
 BEAT_KEYS = {"full": {"file", "at", "focus", "pan", "weight", "label", "marks", "sound", "seconds", "follows",
-                      "min_seconds", "audio", "game_music", "caption", "hide_subtitles", "tighter"},
+                      "min_seconds", "audio", "game_music", "caption", "hide_subtitles", "tighter", "inset"},
              "lockon": {"file", "at", "weight", "box", "label", "zoom_max", "hide_subtitles"},
              "card": {"file", "card", "at", "focus", "pan", "weight", "card_aspect", "label", "marks", "bg", "sound",
                       "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles"},
@@ -304,7 +304,7 @@ FOCUS_NAMES = {"left": 1 / 6, "center": 0.5, "centre": 0.5, "right": 5 / 6}
 FOCUS_Y_NAMES = {"top": 1 / 6, "middle": 0.5, "center": 0.5, "centre": 0.5, "bottom": 5 / 6}
 PAN_DIRECTIONS = {"right": (0.0, 1.0), "left": (1.0, 0.0)}   # right: from the left edge to the right edge
 SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_aspect", "label", "marks", "bg", "beat",
-             "sound", "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles", "tighter"}
+             "sound", "seconds", "follows", "min_seconds", "audio", "game_music", "caption", "hide_subtitles", "tighter", "inset"}
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
                "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner", "game_music",
@@ -313,6 +313,10 @@ SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", 
 # ([x, y]). With "hide_subtitles" that part must end above SUBTITLE_TOP, the first row the game writes its subtitles in (one or
 # two lines, seen from 0.83 down; a third line would start at 0.79): they are outside the picture, so nothing is blurred.
 TIGHTER_MAX, SUBTITLE_TOP = 2.0, 0.79
+# "inset" (Dec 24, opt-in): {"box": [x, y, w, h], "zoom": 4, "at": [x, y]} on a full-screen video shot lays a piece of its own frames over
+# it: box in the video's pixels, zoom times larger, its middle at that spot of the 1080x1920 screen, with a white edge. GTA 6 writes
+# "+ $1,053" at its picture's right edge, and no 9:16 part of the picture holds that and the people in the middle.
+INSET_KEYS, INSET_ZOOM_MAX, INSET_BORDER = {"box", "zoom", "at"}, 5.0, 6
 OFF_CENTRE = 0.1                     # a subject further than this from the crop's middle gets zooms only, never a drift
 PAN_BLUR = 0.14                      # a pan's motion blur, as a share of its step per frame: a camera's half-open shutter
 
@@ -897,6 +901,8 @@ def parse_shot_object(raw, root):
         if raw.get("layout") != "full" or Path(name).suffix.lower() not in VIDEO_EXTS:
             raise ScriptError(f"{name}: tighter frames a full-screen video shot closer; a card or a picture takes none")
         extra["tighter"] = float(most)
+    if "inset" in raw:
+        extra["inset"] = parse_inset(raw, name)
     if "follows" in raw:
         # A video that runs on from where the shot before it (the same file) stops, and not before its own "at" (Nov 30,
         # D2: make_short.py's closing shot after a payoff, whose start is only known once the voice is timed)
@@ -926,6 +932,13 @@ def parse_shot_object(raw, root):
         if y + ch > SUBTITLE_TOP * visual["size"][1]:
             raise ScriptError(f"{source}: this shot shows the picture down to {(y + ch) / visual['size'][1]:.0%}, and the game's "
                               f"subtitles start at {SUBTITLE_TOP:.0%}; make it tighter, or give a focus [x, y] higher up")
+    if visual.get("inset"):
+        x, y, w, h = visual["inset"]["box"]
+        if x + w > visual["size"][0] or y + h > visual["size"][1]:
+            raise ScriptError(f"{source}: the inset's box {[x, y, w, h]} reaches out of the video's {visual['size'][0]}x{visual['size'][1]} picture")
+        if visual.get("hide_subtitles") and y + h > SUBTITLE_TOP * visual["size"][1]:
+            raise ScriptError(f"{source}: the inset's box reaches the rows of the game's subtitles ({SUBTITLE_TOP:.0%} down and lower), "
+                              "which this shot hides")
     if is_game_audio(visual):
         if stream_of(probe(visual["path"]), "audio") is None:
             raise ScriptError(f"{source}: a game-audio shot plays the video's own sound, and this file has none")
@@ -933,6 +946,44 @@ def parse_shot_object(raw, root):
             raise ScriptError(f"{source}: the video ends at {visual['length']:.1f} s, before this game-audio shot's "
                               f"{visual['seconds']:g} s are over")
     return visual
+
+
+def inset_rect(inset):
+    """Where an inset's picture lies on the screen, without its white edge: x, y, width, height, whole even pixels."""
+    w, h = (round(n * inset["zoom"] / 2) * 2 for n in inset["box"][2:])
+    return round((inset["at"][0] - w / 2) / 2) * 2, round((inset["at"][1] - h / 2) / 2) * 2, w, h
+
+
+def parse_inset(raw, name):
+    """A shot's "inset", checked but for the size of the video (parse_visual does that when it knows it)."""
+    inset, number = raw["inset"], lambda n: isinstance(n, (int, float)) and not isinstance(n, bool)
+    if raw.get("layout") != "full" or Path(name).suffix.lower() not in VIDEO_EXTS or "pan" in raw:
+        raise ScriptError(f"{name}: an inset goes over a full-screen video shot; a card, a picture or a pan takes none")
+    if "label" in raw or "marks" in raw:
+        raise ScriptError(f"{name}: a shot with an inset takes no label or marks: they would lie on each other")
+    if not isinstance(inset, dict) or set(inset) != INSET_KEYS:
+        raise ScriptError(f'{name}: inset is {{"box": [x, y, width, height] in the video\'s pixels, "zoom": 1 to {INSET_ZOOM_MAX:g}, '
+                          '"at": [x, y] of its middle on the 1080x1920 screen}, and nothing else')
+    box, zoom, at = inset["box"], inset["zoom"], inset["at"]
+    if (not isinstance(box, list) or len(box) != 4 or not all(isinstance(n, int) and not isinstance(n, bool) for n in box)
+            or min(box[:2]) < 0 or min(box[2:]) < 8):
+        raise ScriptError(f"{name}: the inset's box is four whole numbers, [x, y, width, height], inside the video's picture")
+    if not number(zoom) or not 1 <= zoom <= INSET_ZOOM_MAX:
+        raise ScriptError(f"{name}: the inset's zoom is how many times larger it is shown, 1 to {INSET_ZOOM_MAX:g}")
+    if not isinstance(at, list) or len(at) != 2 or not all(map(number, at)):
+        raise ScriptError(f"{name}: the inset's at is where its middle goes on the screen, [x, y] in pixels of 1080x1920")
+    inset = {"box": box, "zoom": zoom, "at": at}
+    x, y, w, h = inset_rect(inset)
+    floor = min(top for top, _ in CAPTION_BANDS.values())
+    if (x - INSET_BORDER < SAFE_LEFT or x + w + INSET_BORDER > W - SAFE_RIGHT or y - INSET_BORDER < SAFE_TOP or y + h + INSET_BORDER > floor):
+        raise ScriptError(f"{name}: the inset would lie on x {x}-{x + w}, y {y}-{y + h} of the screen; it must stay inside x {SAFE_LEFT}-"
+                          f"{W - SAFE_RIGHT}, y {SAFE_TOP}-{floor} (Shorts' own buttons and our captions are outside that)")
+    return inset
+
+
+def inset_key(visual):
+    """What a log entry says about a shot's inset, or {}."""
+    return {"inset": dict(visual["inset"])} if visual.get("inset") else {}
 
 
 def resolve_layout(visual, default):
@@ -1165,6 +1216,9 @@ def load_script(path, root):
         measure_labels([pill])
         if pill["size"][0] * LABEL_POP_PEAK > PILL_MAX_WIDTH:
             problems.append(f"end_pill {pill['text']!r} is too wide to stay small; shorten it")
+    titles = [k for k, there in (("top_banner", top_banner), ("open_card", open_card), ("end_pill", end_pill)) if there]
+    if titles and any(v.get("inset") for line in parsed for v in line["visuals"]):
+        problems.append(f"an inset can't go with {' or '.join(titles)}: they may lie on each other")
     if not problems and top_banner:
         measure_labels([top_banner])
         if measure([(chunky(top_banner["font"]), escape_ass(top_banner["text"]))])[0] is None:   # measured just now
@@ -3663,6 +3717,19 @@ def tighter_video_filter(visual, grade=False):
             f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
 
 
+def shot_filter(visual, grade=False):
+    """A full-screen video shot's filters: tighter_video_filter or video_filter, and its inset over it (Dec 24)."""
+    picture = (tighter_video_filter(visual, grade) if visual.get("tighter")
+               else video_filter(visual.get("focus", 0.5), visual.get("focus_y", 0.5), grade))
+    if not visual.get("inset"):
+        return picture
+    (bx, by, bw, bh), (x, y, w, h), edge = visual["inset"]["box"], inset_rect(visual["inset"]), INSET_BORDER
+    return (f"fps={FPS},split=2[whole][part];"
+            f"[part]crop={bw}:{bh}:{bx}:{by}:exact=1,scale={w}:{h}:flags=lanczos:{COLOUR_OUT},setsar=1{f',{GRADE}' if grade else ''},format=yuv420p,"
+            f"pad={w + 2 * edge}:{h + 2 * edge}:{edge}:{edge}:color=white[inset];"
+            f"[whole]{picture}[shot];[shot][inset]overlay={x - edge}:{y - edge}:eof_action=repeat,format=yuv420p")
+
+
 def lock_video_filter(visual, motion, grade=False):
     """A lock-on over a video: the 9:16 part around the region at twice the screen's size, then the lock-on's zoom a
     frame at a time (zoompan makes one frame from each). A deep one (Dec 17) takes its window from the picture laid on its
@@ -3949,8 +4016,7 @@ def render_segment(slot, out, encode):
     else:
         inputs = picture_input(visual, slot, slot["start_s"])
         picture = (lock_video_filter(visual, slot["motion"], grade) if visual.get("lock")
-                   else tighter_video_filter(visual, grade) if visual.get("tighter")
-                   else video_filter(visual.get("focus", 0.5), visual.get("focus_y", 0.5), grade))
+                   else shot_filter(visual, grade))
         before, name = source_graph(slot)
         how = ["-filter_complex", f"{before}{name}{picture}"] if before else ["-vf", picture]
     ffmpeg([*inputs, "-an", "-sn", "-dn", *how, "-frames:v", frames, *encode, *COLOUR_TAGS, out])
@@ -4182,7 +4248,7 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
                                         if s["visual"]["kind"] == "snippet" else None),
                             "banner": s["visual"]["banner"]["text"] if s["visual"].get("banner") else None,
                             **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {}),
-                            **({"tighter": s["visual"]["tighter"]} if s["visual"].get("tighter") else {})}
+                            **({"tighter": s["visual"]["tighter"]} if s["visual"].get("tighter") else {}), **inset_key(s["visual"])}
                            for s in slots],
                "pacing": pacing,
                "end_pill": {"text": pill["text"], "pos": pill["pos"], "y": pill["y"], "from_s": round(pill_frames(total_frames)[0] / FPS, 3),

@@ -1595,6 +1595,7 @@ def planned_log(resolved, root, rate):
                          **shown_crop(s["visual"]),
                          **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {}),
                          **({"tighter": s["visual"]["tighter"]} if s["visual"].get("tighter") else {}),          # Dec 22: as a finished log says it
+                         **explainer.inset_key(s["visual"]),                                        # Dec 24
                          **({"min_seconds": True} if s["visual"].get("min_seconds") else {}),       # Dec 18 (#5)
                          **explainer.game_shot_keys(s)} for s in slots],
             "faults": faults, "locks": [r for line in script["lines"] for v in line["visuals"] for r in [explainer.lock_report(v)] if r]}
