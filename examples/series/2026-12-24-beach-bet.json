@@ -59,30 +59,43 @@
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261212152654.webm",
-          "at": "2:14.2",
+          "at": "1:53.45",
           "focus": [
-            0.487,
-            0.444
+            0.415,
+            0.44
           ],
           "tighter": 1.45,
           "hide_subtitles": true,
-          "seconds": 1.6,
+          "seconds": 1.45,
+          "audio": "game",
+          "caption": "\"I'll let you|*set it up*"
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:14.4",
+          "focus": [
+            0.478,
+            0.47
+          ],
+          "tighter": 1.6,
+          "hide_subtitles": true,
+          "seconds": 1.25,
           "audio": "game",
           "caption": "\"My *neck muscles*"
         },
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261212152654.webm",
-          "at": "2:15.8",
+          "at": "2:16.0",
           "focus": [
-            0.485,
-            0.45
+            0.475,
+            0.48
           ],
-          "tighter": 1.75,
+          "tighter": 2.0,
           "hide_subtitles": true,
-          "seconds": 1.65,
+          "seconds": 1.35,
           "audio": "game",
-          "follows": true,
           "caption": "are like a|*steel cage*\""
         }
       ],
@@ -109,31 +122,30 @@
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261212152654.webm",
-          "at": "2:28.4",
+          "at": "2:28.45",
           "focus": [
-            0.512,
-            0.394
+            0.52,
+            0.48
           ],
-          "tighter": 1.28,
+          "tighter": 1.7,
           "hide_subtitles": true,
-          "seconds": 2.2,
+          "seconds": 1.05,
           "audio": "game",
-          "caption": "\"Okay!|*Tap! Tap!*"
+          "caption": "\"Okay! *Tap!*"
         },
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261212152654.webm",
-          "at": "2:30.6",
+          "at": "2:30.65",
           "focus": [
-            0.502,
-            0.444
+            0.535,
+            0.5
           ],
-          "tighter": 1.45,
+          "tighter": 2.0,
           "hide_subtitles": true,
-          "seconds": 2.1,
+          "seconds": 1.1,
           "audio": "game",
-          "follows": true,
-          "caption": "*Tap!* I'm tapping!|I'm tapping!\""
+          "caption": "*Tap!* I'm tapping!\""
         }
       ],
       "green": [],
@@ -180,34 +192,69 @@
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261212152654.webm",
-          "at": "2:46.2",
+          "at": "2:46.15",
           "focus": [
             0.46,
             0.565
           ],
           "tighter": 1.6
         },
-        {"beat": "full", "file": "marked/Grand Theft Auto VI_20261212152654.webm", "at": "2:47.6", "focus": [0.92, 0.438], "tighter": 2.0, "payoff": true},
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261212152654.webm",
-          "at": "2:49.25",
+          "at": "2:47.75",
           "focus": [
-            0.373,
-            0.517
+            0.44,
+            0.507
+          ],
+          "tighter": 1.25,
+          "payoff": true,
+          "inset": {
+            "box": [
+              1742,
+              408,
+              150,
+              40
+            ],
+            "zoom": 3.5,
+            "at": [
+              510,
+              460
+            ]
+          }
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:48.95",
+          "focus": [
+            0.365,
+            0.523
           ],
           "tighter": 1.2,
           "seconds": 1.0,
           "audio": "game",
           "game_music": "duck",
-          "caption": "*+ $1,053*"
+          "inset": {
+            "box": [
+              1742,
+              408,
+              150,
+              40
+            ],
+            "zoom": 3.5,
+            "at": [
+              510,
+              460
+            ]
+          }
         }
       ],
       "green": [],
       "red": []
     },
     {
-      "say": "But would he pay if you let go when he taps?",
+      "say": "Would he pay if you let go? Yes or no?",
       "facts": [],
       "beats": [
         {
@@ -224,6 +271,27 @@
       ],
       "green": [],
       "red": []
+    }
+  ],
+  "approved": [
+    {
+      "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+      "from_s": "1:52",
+      "to_s": "1:56",
+      "why": "The owner, Dec 24: \"1:52-1:56 and 2:03.9-2:08.2 are my own gameplay, not main story\""
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+      "from_s": "2:03.9",
+      "to_s": "2:08.2",
+      "why": "The owner, Dec 24: \"1:52-1:56 and 2:03.9-2:08.2 are my own gameplay, not main story\""
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+      "from_s": "2:46",
+      "to_s": "2:50",
+      "why": "The owner, Dec 24: \"I watched 2:46-2:50 of _20261212152654: it's his red tattoo, not blood\"",
+      "blood": true
     }
   ]
 }
