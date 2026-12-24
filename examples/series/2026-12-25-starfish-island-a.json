@@ -40,27 +40,34 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261222124033.webm",
-          "at": "3:10.93",
+          "at": "3:11.02",
           "focus": [
-            0.3,
-            0.41
+            0.312,
+            0.46
           ],
-          "tighter": 1.35,
+          "tighter": 1.55,
           "hide_subtitles": true,
-          "seconds": 1.05
+          "seconds": 1.0
         },
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261220140838.webm",
           "at": "0:38.7",
           "focus": 0.5,
-          "seconds": 1.3
+          "seconds": 1.1
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+          "at": "0:13.2",
+          "focus": 0.52,
+          "seconds": 0.95
         },
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261220140838.webm",
-          "at": "1:57.1",
-          "focus": 0.64
+          "at": "1:58.5",
+          "focus": 0.6
         }
       ],
       "green": [],
@@ -87,7 +94,7 @@
       "red": []
     },
     {
-      "say": "Open this garage for the Gilded Dubsta, a gold SUV. It's right here.",
+      "say": "Open this garage for the Gilded Dubsta, a gold SUV with gold wheels.",
       "facts": [
         "own-starfish-gilded-dubsta",
         "own-starfish-island-map"
@@ -96,21 +103,32 @@
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261220135813.webm",
-          "at": "0:00.5",
-          "focus": 0.55,
-          "weight": 1.5
+          "at": "0:00.85",
+          "focus": 0.5,
+          "weight": 1.2
         },
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261220135813.webm",
           "at": "0:04.0",
           "focus": 0.66,
-          "weight": 1.4
-        },
+          "weight": 1.2
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "It's right here on the map, and registering it costs 20,750 dollars.",
+      "facts": [
+        "own-starfish-gilded-dubsta",
+        "own-starfish-island-map"
+      ],
+      "beats": [
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261220135813.webm",
-          "at": "0:48.9",
+          "at": "0:46.5",
           "focus": [
             0.5,
             0.47
@@ -129,29 +147,12 @@
               "at": 0.15
             }
           ],
-          "seconds": 1.2
-        }
-      ],
-      "green": [],
-      "red": []
-    },
-    {
-      "say": "Registering it costs $20,750.",
-      "facts": [
-        "own-starfish-gilded-dubsta"
-      ],
-      "beats": [
-        {
-          "beat": "full",
-          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
-          "at": "0:13.2",
-          "focus": 0.52,
-          "weight": 1
+          "weight": 1.05
         },
         {
           "beat": "full",
           "file": "review/2026-12-24/island/stills/dubsta-card.png",
-          "weight": 1.8
+          "weight": 1
         }
       ],
       "green": [],
@@ -168,15 +169,14 @@
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261220135430.webm",
           "at": "0:31.0",
-          "focus": 0.5,
-          "weight": 1.5
+          "focus": 0.5
         },
         {
           "beat": "full",
           "file": "marked/Grand Theft Auto VI_20261220135430.webm",
-          "at": "0:38.5",
-          "focus": 0.66,
-          "seconds": 1.0
+          "at": "0:38.9",
+          "focus": 0.69,
+          "seconds": 1.15
         },
         {
           "beat": "full",
@@ -204,7 +204,10 @@
         }
       ],
       "green": [],
-      "red": []
+      "red": [],
+      "pronounce": {
+        "Vitello": "Vittello"
+      }
     },
     {
       "say": "For both cars, the game says key cloner.",
@@ -231,7 +234,7 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261220140838.webm",
-          "at": "3:03.5",
+          "at": "3:03.4",
           "focus": [
             0.5,
             0.47
@@ -249,21 +252,14 @@
               "y": 0.5,
               "at": 0.15
             }
-          ],
-          "seconds": 1.15
-        },
-        {
-          "beat": "full",
-          "file": "input/Grand Theft Auto VI_20261220140838.webm",
-          "at": "1:43.7",
-          "focus": 0.45
+          ]
         }
       ],
       "green": [],
       "red": []
     },
     {
-      "say": "A pistol, an SMG, an assault rifle,",
+      "say": "A Nipper pistol, a Schlamm SMG, a KZ-59 assault rifle,",
       "facts": [
         "own-starfish-free-guns"
       ],
@@ -276,27 +272,30 @@
             0.56,
             0.43
           ],
-          "tighter": 1.9
+          "tighter": 1.9,
+          "weight": 0.8
         },
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261220140838.webm",
           "at": "2:08.6",
           "focus": [
-            0.66,
+            0.7,
             0.42
           ],
-          "tighter": 1.7
+          "tighter": 1.5,
+          "weight": 1.25
         },
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261220140838.webm",
-          "at": "2:25.5",
+          "at": "2:25.4",
           "focus": [
             0.55,
             0.45
           ],
-          "tighter": 1.5
+          "tighter": 1.5,
+          "weight": 1.95
         }
       ],
       "green": [],
@@ -311,12 +310,12 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261220140838.webm",
-          "at": "2:05.0",
+          "at": "2:04.85",
           "focus": [
-            0.5,
+            0.43,
             0.36
           ],
-          "tighter": 1.5,
+          "tighter": 1.4,
           "payoff": true
         }
       ],
