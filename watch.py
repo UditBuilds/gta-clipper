@@ -51,8 +51,9 @@ MAX_S, MIN_S = 75.0, 10.0                # a clip's length; the owner's limit, a
 EDGE_S = 0.5                             # this much room beside a second that may not be shown
 BANK_ROOM_S = 10.0                       # seconds before and after a bank moment: how it began, how it ended
 DRAFT_S = 2.0                            # a draft that shows this much of a clip has told its story already
-DRIVES, POLICE = re.compile(r"\b(?:driv(?:e|es|ing|en)|drove)\b", re.IGNORECASE), re.compile(r"\b(?:police|cops?)\b", re.IGNORECASE)
+DRIVES, POLICE = re.compile(r"\b(?:driv(?:e|es|ing|en)|drove)\b", re.IGNORECASE), re.compile(r"\b(?:police|cops?|officers?|swat)\b", re.IGNORECASE)
 TOO_BROAD = 0.01                         # a posted topic that fits more than this share of the bank's new moments says nothing about one
+FIRST, SAVES, OTHERS, LAST = 1, 2, 3, 4     # the groups of the one list, in the order they are watched (group_of)
 PER_CATEGORY, PER_RECORDING = 2, 2       # bank moments a run: nearly all of the best are crashes, and one car idea can be ranked
 NO_SHORT = re.compile(r"\b(demo|sample|test only)\b", re.IGNORECASE)          # scripts in examples that only try something out
 STORY_ROOM_S = 30.0
@@ -237,22 +238,26 @@ def too_broad(moments):
     return {t for t in set().union(*new) if sum(t in names for names in new) > TOO_BROAD * len(new)}
 
 
-def goes_last(m, broad=()):
-    """Whether a moment waits until the others were watched: it repeats a posted topic (the bank's own mark; those of broad don't count), or
-    it is a plain crash or drive, with nothing else in it that the bank has a name for (a chase, a stunt, a fall, stars ...). Plain driving
-    too, whatever the bank calls it: the text says that somebody drives, with no police in it, and the bank found no more than a mechanic or a crash."""
-    kinds, plain = set(m.get("kinds") or []), ("crash", "driving")
+def group_of(m, broad=()):
+    """Where a bank moment stands in the one list of what to watch (the owner's order, Dec 24): FIRST, OTHERS or LAST; a save of his that isn't
+    first or last is SAVES. LAST: it repeats a posted topic (the bank's own mark; those of broad don't count), also with police in it. FIRST: the
+    text says police, cop, officer or SWAT, or the bank calls it a reaction: his best Shorts, so also where the bank calls it a plain drive.
+    LAST too: a plain crash or drive, with nothing else in it that the bank has a name for (a chase, a stunt, a fall, stars ...); plain driving
+    also when only the text says that somebody drives, and the bank found no more than a mechanic or a crash."""
+    kinds, plain, text = set(m.get("kinds") or []), ("crash", "driving"), str(m["label"].get("text"))
+    if set(m.get("repeats") or []) - set(broad):
+        return LAST
+    if POLICE.search(text) or "reaction" in (m["category"], *kinds):
+        return FIRST
     names = m["category"] in plain or m["category"] == "action" and (m["label"].get("kind") in plain or "crash" in kinds)
-    text = str(m["label"].get("text"))
-    drives = DRIVES.search(text) and not POLICE.search(text) and not kinds - {"mechanic", "crash"}
-    return bool(set(m.get("repeats") or []) - set(broad) or names and not kinds - {"crash"} or drives)
+    return LAST if names and not kinds - {"crash"} or DRIVES.search(text) and not kinds - {"mechanic", "crash"} else OTHERS
 
 
 def bank_moments(root, taken):
-    """Every moment of the bank, its statuses read fresh, best first (bank.rank_key), and the ones that go last ("last") after all the others."""
+    """Every moment of the bank, its statuses read fresh, best first (bank.rank_key: "rank"), each with its group ("group")."""
     moments = bank.refresh(taken["bank"], Path(root) / "shorts")["moments"]
     broad = too_broad(moments)
-    return sorted(({**m, "last": goes_last(m, broad)} for m in moments), key=lambda m: (m["last"], bank.rank_key(m)))
+    return sorted(({**m, "group": group_of(m, broad), "rank": bank.rank_key(m)} for m in moments), key=lambda m: m["rank"])
 
 
 def moments_in(row, moments):
@@ -262,7 +267,8 @@ def moments_in(row, moments):
         at = 0.0 if m["video"] == row["clip"] else row["from_s"] if m["video"] == row["recording"] else None
         if at is not None and 0 <= m["peak_s"] - at < row["duration_s"]:
             out.append({"start_s": max(0.0, m["start_s"] - at), "end_s": min(row["duration_s"], m["end_s"] - at), "peak": m["peak_s"] - at,
-                        "status": m["status"], "last": m["last"], "why": f"your saved clip, bank {m['id']}: {m['label']['text']}"})
+                        "status": m["status"], "group": SAVES if m["group"] == OTHERS else m["group"], "rank": m["rank"],
+                        "why": f"your saved clip, bank {m['id']}: {m['label']['text']}"})
     return out
 
 
@@ -284,7 +290,7 @@ def saved_candidates(root, lib, taken, moments):
             no(f"only {row['duration_s']:.1f} s long")
         else:
             clip_ = {"video": row["clip"], "source": row["path"], "length": row["duration_s"], "from": "saved", "peak": None,
-                     "place": {k: row[k] for k in ("recording", "from_s", "pad_s")}, "last": False, "why": "your saved clip"}
+                     "place": {k: row[k] for k in ("recording", "from_s", "pad_s")}, "group": SAVES, "rank": (), "why": "your saved clip"}
             inside = moments_in(row, moments) if row["duration_s"] > MAX_S else []
             if inside and not any(m["status"] == "new" for m in inside):
                 no(f"none of its {len(inside)} moment(s) in the bank is new")
@@ -297,7 +303,7 @@ def bank_candidates(taken, moments):
     """The bank's "new" moments."""
     lengths = {f["stem"]: f["length"] for f in taken["files"]}
     return [{"video": m["video"], "source": m["path"], "length": lengths.get(m["video"]), "from": "bank", "peak": float(m["peak_s"]),
-             "start_s": float(m["start_s"]), "end_s": float(m["end_s"]), "category": m["category"], "place": None, "last": m["last"],
+             "start_s": float(m["start_s"]), "end_s": float(m["end_s"]), "category": m["category"], "place": None, "group": m["group"], "rank": m["rank"],
              "why": f"bank {m['id']}: {m['label']['text']}"} for m in moments if m["status"] == "new"]
 
 
@@ -345,14 +351,20 @@ def ahead(still, candidates, at_once=3):
     return look
 
 
+def turn(c):
+    """A candidate's place in the one list: its group; in FIRST the bank's order, whether he saved it or not; in the others his saves first,
+    in the order they come in (newest first), then the bank's."""
+    return (c["group"], *((0, c["rank"], c["from"] != "saved") if c["group"] == FIRST else (0,) if c["from"] == "saved" else (1, c["rank"])))
+
+
 def choose(count, root=ROOT, lib=None, taken=None, still=still_from, log=print):
-    """(chosen, left out): up to count clips, the owner's saved ones first, then the bank's best new moments, and after both the moments that
-    go last (goes_last), in the same order. A saved clip gives one a run; its other moments stay free for later ones. A chosen row: {"video", "source", "start_s", "end_s", "from", "why", "story"}."""
+    """(chosen, left out): up to count clips of the one list (turn, group_of): police and reactions, the owner's other saves, the
+    bank's other new moments, and last what repeats a posted topic or is a plain crash or drive. A saved clip gives one a run; its other moments stay free for later ones. A chosen row: {"video", "source", "start_s", "end_s", "from", "why", "story"}."""
     root, lib = Path(root), Path(lib) if lib else Path(root) / "library"
     taken = taken or read_taken(root, lib)
     moments = bank_moments(root, taken)
     saved, out = saved_candidates(root, lib, taken, moments)
-    chosen, tally, done, failed, every = [], {}, set(), {}, sorted(saved + bank_candidates(taken, moments), key=lambda c: c["last"])
+    chosen, tally, done, failed, every = [], {}, set(), {}, sorted(saved + bank_candidates(taken, moments), key=turn)
     still = ahead(still, [c for c in every if c["length"] and Path(c["source"]).is_file()])
     for c in every:
         if len(chosen) >= count:

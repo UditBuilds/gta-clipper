@@ -215,8 +215,8 @@ def the_same_gameplay_is_chosen_once_in_a_run():
 
 
 @check
-def saved_clips_come_first_then_the_banks_best_new_moments():
-    """saved clips newest first, one that was watched in part after the others, then the bank's new moments by its own order; a
+def saved_clips_come_before_the_banks_other_moments():
+    """after the bank's reaction: saved clips newest first, one that was watched in part after the others, then the bank's other new moments; a
     moment that is posted in part (its peak wasn't shown), and one whose peak was watched, are left out"""
     moments = [moment(1, REC, 2, 8, 7, score=1.0, category="stunt"), moment(2, REC, 28, 34, 31, score=9.0, category="chase"),
                moment(3, REC, 50, 58, 55, score=20.0, category="reaction")]
@@ -225,8 +225,32 @@ def saved_clips_come_first_then_the_banks_best_new_moments():
         w.json("watched.json", {"watched": [seen(REC, 54.0, 56.0)]})
         w.json("shorts/_used_footage.json", {"shorts": [{"name": "one", "status": "posted", "spans": [[P + REC, 1.0, 3.0]]}]})
         later = [r["why"].split(":")[0] for r in w.choose()[0] if r["from"] == "bank"]
-    want = ["your saved clip" + FREE[-6:], "your saved clip" + PART[-6:], "bank m3" + REC[-6:], "bank m2" + REC[-6:]]
+    want = ["bank m3" + REC[-6:], "your saved clip" + FREE[-6:], "your saved clip" + PART[-6:], "bank m2" + REC[-6:]]
     return first == want and later == ["bank m2"], (first, later)
+
+
+@check
+def police_and_reactions_come_before_every_save():
+    """one list (the owner's order of Dec 24): first what the bank's text calls police, a cop, an officer or SWAT, or its kind calls a reaction, also
+    where the bank itself calls it plain driving or a plain crash; then his saves, newest first; then the bank's other moments; last what
+    repeats a posted topic, also with police in it, and plain crashes and drives. A policy, a copper pipe and a helicopter are no police"""
+    of = lambda text="x", category="action", kinds=(), kind="unsure", repeats=(): watch.group_of(
+        {"category": category, "kinds": list(kinds), "label": {"kind": kind, "text": text}, "repeats": list(repeats)}, {"wanted stars"})
+    first = [of("Police cars drive on a muddy track.", "driving", (), "driving"), of("Red car crashes, police nearby.", "driving", ["crash"]), of("SWAT and a cop near a motorcycle.", "action", ["crash"]),
+             of("An officer talks to a man."), of("Two OFFICERS wait."), of("Player chased by cops.", "chase", ["chase"]), of("A man yells.", "action", ["shooting", "reaction"]),
+             of("A man yells.", "reaction"), of("A police car waits.", repeats=["wanted stars"])]
+    other = [of("A policy on a wall."), of("A copper pipe."), of("A helicopter over a beach.", "discovery")]
+    last = [of("Police stop a red pickup.", "chase", ["chase"], repeats=["red pickup traffic crash"]), of("A man yells.", "reaction", ["reaction"], repeats=["a fox"]),
+            of("A car drives on.", "driving"), of("A car hits a wall.", "crash", ["crash"])]
+    says = lambda text: {"label": {"text": text, "sure": True, "kind": "unsure"}}
+    moments = [moment(1, REC, 2, 6, 4, "shootout", 90.0, **says("A shootout.")), moment(2, REC, 22, 26, 24, "driving", 1.0, **says("Police drive by.")),
+               moment(3, "20261209120000", 2, 6, 4, "driving", 90.0, **says("A car drives on.")), moment(4, "20261209120000", 22, 26, 24, "reaction", 2.0, **says("A man yells."))]
+    with World(saved=(FREE, CUT), watched=[], moments=moments) as w:
+        shutil.copy(video(60), w.root / "input" / f"{P}20261209120000.mp4")
+        w.json("shorts/_used_footage.json", {"shorts": []})
+        order = [r["why"].split(":")[0] + ("" if r["from"] == "bank" else r["video"][-6:]) for r in w.choose()[0]]
+    want = ["bank m4", "bank m2", "your saved clip" + FREE[-6:], "your saved clip" + CUT[-6:], "bank m1", "bank m3"]
+    return set(first) == {1} and set(other) == {3} and set(last) == {4} and order == want, (first, other, last, order)
 
 
 @check
@@ -245,10 +269,10 @@ def a_clip_is_the_last_75_seconds_before_the_picture_freezes():
 @check
 def repeats_and_plain_crashes_and_drives_go_last():
     """what repeats a posted topic, a plain crash and a plain drive wait until everything else was chosen, however high they score, in a long
-    save as in the bank: a short save, the save's shootout, the bank's reaction, and only then the save that has only a drive and the bank's
+    save as in the bank: the bank's reaction, the save's shootout, a short save, and only then the save that has only a drive and the bank's
     crash. A crash with a stunt in it, a chase and a shootout aren't plain; a moment that the bank calls driving, or unsure and
     mined as a crash, is"""
-    of = lambda category, kinds=(), label="unsure", repeats=(): watch.goes_last({"category": category, "kinds": list(kinds), "label": {"kind": label}, "repeats": list(repeats)})
+    of = lambda category, kinds=(), label="unsure", repeats=(): watch.group_of({"category": category, "kinds": list(kinds), "label": {"kind": label}, "repeats": list(repeats)}) == watch.LAST
     plain = [of("crash", ["crash"], "crash"), of("crash"), of("driving"), of("driving", ["crash"]), of("action", [], "driving"), of("action", ["crash"]),
              of("shootout", ["shooting"], "shooting", ["wanted stars"])]
     good = [of("shootout", ["shooting"], "shooting"), of("crash", ["crash", "stunt"], "crash"), of("chase", ["chase", "crash"]), of("driving", ["stunt"]),
@@ -265,7 +289,7 @@ def repeats_and_plain_crashes_and_drives_go_last():
         w.json("bank/content_bank.json", data)
         w.json("shorts/_used_footage.json", {"shorts": []})
         order = [(r["video"][len(P):], r["start_s"]) for r in w.choose()[0]]
-    return all(plain) and not any(good) and order == [(FREE, 40.0), (CUT, 0.0), (REC, 30.0), (drive, 10.0), (REC, 0.0)], (plain, good, order)
+    return all(plain) and not any(good) and order == [(REC, 30.0), (FREE, 40.0), (CUT, 0.0), (drive, 10.0), (REC, 0.0)], (plain, good, order)
 
 
 @check
@@ -279,8 +303,8 @@ def a_topic_that_fits_nearly_everything_holds_nothing_back():
                *(moment(n, "20261101000000", n, n + 5, n + 2, "reaction") for n in range(10, 206))]
     with World(saved=(FREE,), watched=[], moments=moments) as w:
         order = [r["why"].split("bank ")[1].split(":")[0] for r in w.choose()[0]]
-        last = {m["id"] for m in watch.bank_moments(w.root, watch.read_taken(w.root, examples=w.root / "examples", posted=w.root / "posted_topics.json")) if m.get("last")}
-    return order == ["m4", "m1", "m2"] and last == {"m2", "m3", "m5", "m6"}, (order, last)
+        last = {m["id"] for m in watch.bank_moments(w.root, watch.read_taken(w.root, examples=w.root / "examples", posted=w.root / "posted_topics.json")) if m["group"] == watch.LAST}
+    return order == ["m1", "m4", "m2"] and last == {"m2", "m3", "m5", "m6"}, (order, last)
 
 
 @check
@@ -288,7 +312,7 @@ def a_moment_whose_text_only_says_driving_goes_last():
     """the bank mined it as a mechanic, or named it nothing, and its text says that somebody drives: it goes last, after a bank moment with a
     tenth of its points. Not when there is more in it than a mechanic and a crash, when police or a cop is in the text (a helicopter is no
     cop), or when nobody drives (a driveway, a parked car)"""
-    of = lambda text, category="mechanic", kinds=("mechanic",): watch.goes_last({"category": category, "kinds": list(kinds), "label": {"kind": "unsure", "text": text}})
+    of = lambda text, category="mechanic", kinds=("mechanic",): watch.group_of({"category": category, "kinds": list(kinds), "label": {"kind": "unsure", "text": text}}) == watch.LAST
     drive = [of("Car drives through urban streets at dusk."), of("Nighttime DRIVING with neon lights."), of("Player drives golden car on highway.", "chase", ["crash"]),
              of("Van drives on tarmac with helicopter overhead.", "chase", ["mechanic", "crash"]), of("Player drives yacht through tropical waters.", "boat", []),
              of("He drove off the road.", "action", [])]
