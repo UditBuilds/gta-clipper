@@ -1,5 +1,5 @@
 {
-  "topic": "Starfish Island: where I found two special cars and four kinds of guns to pick up. Version C opens on the narrator's question over Lucia firing, then the gun wall. DRAFT (Dec 25): nothing here is confirmed or approved yet",
+  "topic": "Starfish Island: where I found two special cars and four kinds of guns to pick up. Version C opens on the narrator's question over Lucia firing, then the gun wall. The owner confirmed the four facts and approved the seconds on Dec 25",
   "topic_score": {
     "score": 5,
     "why": "free guns and two special cars in one place, shown on the map"
@@ -79,8 +79,8 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261220140838.webm",
-          "at": "0:38.7",
-          "focus": 0.5
+          "at": "1:43.4",
+          "focus": 0.52
         }
       ],
       "green": [],
@@ -312,6 +312,42 @@
       ],
       "green": [],
       "red": []
+    }
+  ],
+  "approved": [
+    {
+      "file": "input/Grand Theft Auto VI_20261220140838.webm",
+      "from_s": "2:04.3",
+      "to_s": "2:06.8",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 2 on it: the sniper rifle on the wall; no phone, it is Jason's hand on his neck"
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261220140838.webm",
+      "from_s": "3:02.9",
+      "to_s": "3:06.6",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 3 on it: the map, the free guns",
+      "map": true
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+      "from_s": "0:46.4",
+      "to_s": "0:48.8",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 4 on it: the map, Dante's Vitello",
+      "map": true
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+      "from_s": "0:51.1",
+      "to_s": "0:53.7",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 5 on it: the map, the island's name",
+      "map": true
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+      "from_s": "0:46.0",
+      "to_s": "0:49.5",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 6 on it: the map, the Gilded Dubsta",
+      "map": true
     }
   ]
 }
