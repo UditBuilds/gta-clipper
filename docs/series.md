@@ -244,6 +244,11 @@ the picture just above them. Not carried yet: the payoff flash of `"open_on": "p
 - It hides the game's words only: what is heard is checked as before (Whisper), and a game-audio shot still says FLAG: LISTEN.
 - The band covers the right edge of the big minimap (it ends at 23.4 % across) only where that is in the picture: a 16:9 card.
 
+**The framing rule (Dec 25, the owner):** start with the widest framing that shows the player and what is happening around him.
+`"tighter": 1.28` with a focus y of about 0.39 is the widest that still hides the game's subtitles. Go closer only for a detail the
+viewer must read or see. Nobody is cut in half, and no game button is half cut at the edge. No framing stays up longer than about 2 s,
+except the opening (one unbroken shot until the question ends, section 8).
+
 **A piece of the game's own screen over the shot (Dec 24).** GTA 6 writes "+ $1,053" at the right edge of its picture, and no 9:16 part of
 the picture holds that and the people in the middle. `"inset"` on a `full` video shot lays that piece of the same frames over it:
 
@@ -257,6 +262,22 @@ the 1080x1920 screen. It gets a thin white edge. It must stay in the safe area a
 card, a top banner or a subscribe pill, or show the rows of subtitles that the shot hides.
 
 ## 8. The opening: line 1's own shot unless asked (Dec 19)
+
+**The owner's rules for every new Short since Dec 25** (they replace the fast recipe of Dec 24-25: speed 1.15, first cut at 1.0-1.5 s).
+The numbers behind them, and what they don't prove, are in docs/opening-data.md:
+
+- `"speed": 1.0`.
+- Line 1 is a question with "GTA 6" in it. The narrator starts at 0:00, and nobody else speaks before the question is over.
+- Line 1 plays over **one unbroken shot**, about 3 s or longer, until the question ends.
+- That shot shows what the question names, large and clear, and something moves in its first second. It never shows the answer.
+- The rest stays: wide framing, no nearly black frame, a clear payoff, no F-word, no blood.
+
+How to write it: at speed 1.0 a question of 9-11 words takes 2.6-3.9 s, and its picture is up about 0.2-0.3 s longer. Over 3.0 s, use two
+shots of one file with the same `focus`, `tighter` and `hide_subtitles`: give the first its `"seconds"`, and start the second where it ends
+(`"at"` 6:16.25 for 1.6 s, then 6:17.85). It looks like one shot and counts as one here, but the pacing check counts the join as a change.
+`examples/series/2026-12-26-robber-8.json` is written this way.
+
+**What it was built on (Dec 19):**
 
 The owner's numbers ("stayed to watch", 10 Shorts, a strong hint and not proof): the three best (Part 1 83.1 %, cops-forget-you
 73.6 %, black SUV 71.5 %) all open on one unbroken 3 s shot from behind a moving car in daylight, before the result is shown, with
@@ -282,6 +303,19 @@ no payoff flash. With the flash: 51.0-59.8 %. On foot or a parked car: 48-61 %.
 - Scripts in the repo that mark a payoff and would now open on line 1 if made again: the security car and the mystery
   (examples/series), the scooter bros and four tests Part 3 (examples), and the payoff-first and payoff-visible samples. The
   showroom asks for the flash (`"open_on": "payoff"`), so its opening is the same as v2.
+
+## 9. A dark recording: `"brighten"` (Dec 25)
+
+```json
+{"title": "...", "brighten": 1.3, "lines": [...]}
+```
+
+A gamma lift on the footage, for a whole script: a number over 1, up to 1.6. Off by default: without it every shot is rendered as before.
+
+- **It lifts** the recording's own picture in every kind of shot (full, tighter, lock-on, banner, framed card, compare) and its inset. Black and white
+  stay where they are and only what is between comes up (`steady.lift_filter`), so the blacks don't turn grey.
+- **It never touches** captions, labels, still pictures, text cards, a card's edge or a blurred backdrop.
+- `--check`'s light line still measures the recording itself, before the lift. log.json says `"look": {"brighten": 1.3}`.
 
 ## What `--check` reads now
 

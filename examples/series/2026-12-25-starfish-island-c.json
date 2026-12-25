@@ -1,0 +1,353 @@
+{
+  "topic": "Starfish Island: where I found two special cars and four kinds of guns to pick up. Version C opens on the narrator's question over Lucia firing, then the gun wall. The owner confirmed the four facts and approved the seconds on Dec 25",
+  "topic_score": {
+    "score": 5,
+    "why": "free guns and two special cars in one place, shown on the map"
+  },
+  "title": "This GTA 6 Island Hides 4 FREE Guns",
+  "description": "Starfish Island in GTA 6: where I found the Gilded Dubsta, Dante's Vitello and four kinds of guns. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Cars"
+  ],
+  "series": "cars",
+  "length_s": [
+    23,
+    27.4
+  ],
+  "closing_line": null,
+  "top_banner": null,
+  "caption_style": "v4",
+  "line_payoff_full": false,
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.15,
+  "sfx": "lines+hit",
+  "grade": false,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "Where do you get four free guns in GTA 6?",
+      "facts": [
+        "own-starfish-free-guns"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222124033.webm",
+          "at": "3:11.02",
+          "focus": [
+            0.312,
+            0.46
+          ],
+          "tighter": 1.55,
+          "hide_subtitles": true,
+          "seconds": 1.0
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "1:58.6",
+          "focus": 0.6
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Starfish Island. Three garages, and the guns are in the last one.",
+      "facts": [
+        "own-starfish-island-map",
+        "own-starfish-gilded-dubsta",
+        "own-starfish-dantes-vitello",
+        "own-starfish-free-guns"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+          "at": "0:51.65",
+          "focus": [
+            0.55,
+            0.43
+          ],
+          "tighter": 1.5,
+          "seconds": 1.35
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "1:43.4",
+          "focus": 0.52
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Garage one. The Gilded Dubsta, a gold SUV.",
+      "facts": [
+        "own-starfish-gilded-dubsta",
+        "own-starfish-island-map"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+          "at": "0:00.85",
+          "focus": 0.5,
+          "seconds": 1.8
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+          "at": "0:04.0",
+          "focus": 0.66
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Right here. 20,750 dollars to register.",
+      "facts": [
+        "own-starfish-gilded-dubsta",
+        "own-starfish-island-map"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+          "at": "0:46.5",
+          "focus": [
+            0.5,
+            0.47
+          ],
+          "tighter": 1.25,
+          "label": {
+            "text": "Gilded Dubsta",
+            "style": "info",
+            "pos": "top"
+          },
+          "marks": [
+            {
+              "icon": "circle",
+              "x": 0.5,
+              "y": 0.5,
+              "at": 0.15
+            }
+          ]
+        },
+        {
+          "beat": "full",
+          "file": "review/2026-12-24/island/stills/dubsta-card.png",
+          "seconds": 1.5
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Garage two. Dante's Vitello, a green, yellow and white supercar. Right here.",
+      "facts": [
+        "own-starfish-dantes-vitello",
+        "own-starfish-island-map"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+          "at": "0:27.1",
+          "focus": 0.53,
+          "seconds": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+          "at": "0:31.0",
+          "focus": 0.5,
+          "seconds": 2.15
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+          "at": "0:46.9",
+          "focus": [
+            0.5,
+            0.47
+          ],
+          "tighter": 1.25,
+          "label": {
+            "text": "Dante's Vitello",
+            "style": "info",
+            "pos": "top"
+          },
+          "marks": [
+            {
+              "icon": "circle",
+              "x": 0.5,
+              "y": 0.5,
+              "at": 0.15
+            }
+          ]
+        }
+      ],
+      "green": [],
+      "red": [],
+      "pronounce": {
+        "Vitello": "Vittello"
+      }
+    },
+    {
+      "say": "Both cards say key cloner.",
+      "facts": [
+        "own-starfish-gilded-dubsta",
+        "own-starfish-dantes-vitello"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "review/2026-12-24/island/stills/both-cards.png"
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Garage three: free guns. Just take them.",
+      "facts": [
+        "own-starfish-free-guns",
+        "own-starfish-island-map"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "3:03.4",
+          "focus": [
+            0.5,
+            0.47
+          ],
+          "tighter": 1.25,
+          "label": {
+            "text": "Free guns",
+            "style": "info",
+            "pos": "top"
+          },
+          "marks": [
+            {
+              "icon": "circle",
+              "x": 0.5,
+              "y": 0.5,
+              "at": 0.15
+            }
+          ]
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "A Nipper pistol. A Schlamm SMG. A KZ-59 assault rifle.",
+      "facts": [
+        "own-starfish-free-guns"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "2:02.6",
+          "focus": [
+            0.56,
+            0.43
+          ],
+          "tighter": 1.9,
+          "weight": 1.08
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "2:08.6",
+          "focus": [
+            0.7,
+            0.42
+          ],
+          "tighter": 1.5,
+          "weight": 1.24
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "2:25.4",
+          "focus": [
+            0.55,
+            0.45
+          ],
+          "tighter": 1.5,
+          "weight": 1.96
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "And this sniper rifle.",
+      "facts": [
+        "own-starfish-free-guns"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "2:04.85",
+          "focus": [
+            0.43,
+            0.36
+          ],
+          "tighter": 1.4,
+          "payoff": true
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ],
+  "approved": [
+    {
+      "file": "input/Grand Theft Auto VI_20261220140838.webm",
+      "from_s": "2:04.3",
+      "to_s": "2:06.8",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 2 on it: the sniper rifle on the wall; no phone, it is Jason's hand on his neck"
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261220140838.webm",
+      "from_s": "3:02.9",
+      "to_s": "3:06.6",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 3 on it: the map, the free guns",
+      "map": true
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+      "from_s": "0:46.4",
+      "to_s": "0:48.8",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 4 on it: the map, Dante's Vitello",
+      "map": true
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+      "from_s": "0:51.1",
+      "to_s": "0:53.7",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 5 on it: the map, the island's name",
+      "map": true
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+      "from_s": "0:46.0",
+      "to_s": "0:49.5",
+      "why": "The owner, Dec 25: \"I watched island-c and confirmed the four facts. Approved: seconds 1 to 6 from your list.\" Number 6 on it: the map, the Gilded Dubsta",
+      "map": true
+    }
+  ]
+}

@@ -1,0 +1,199 @@
+{
+ "topic": "PREVIEW (Dec 25), supercar trunks 1: what is in the front trunks of two supercars in a garage on Starfish Island. Two cars, one time",
+ "topic_score": {
+  "score": 4,
+  "why": "something any player can do in a minute, with a question a viewer who never played understands, and a gun and cash as the answer"
+ },
+ "title": "Check The TRUNK Of Supercars In GTA 6",
+ "description": "What was in the trunks of these GTA 6 supercars when I opened them. One garage, one time. All my own gameplay on PS5.",
+ "hashtags": [
+  "#GTA6",
+  "#GTAVI",
+  "#Shorts",
+  "#GTA6Gameplay"
+ ],
+ "series": "npc",
+ "length_s": [
+  18,
+  24
+ ],
+ "closing_line": null,
+ "top_banner": null,
+ "caption_style": "v4",
+ "music_volume": 1.0,
+ "voice": "am_puck",
+ "speed": 1.15,
+ "sfx": "lines+hit",
+ "grade": false,
+ "loop_ending": false,
+ "brighten": 1.2,
+ "lines": [
+  {
+   "say": "What's hiding in the trunks of supercars in GTA 6?",
+   "facts": [
+    "own-supercar-trunks"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:12.9",
+     "focus": [
+      0.48,
+      0.5
+     ],
+     "seconds": 1.55
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:04.1",
+     "focus": [
+      0.5,
+      0.5
+     ]
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "This garage is on Starfish Island. Hold your phone to the front of the car, copy the key, and lift the lid.",
+   "facts": [
+    "own-supercar-trunks"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "3:53.2",
+     "focus": [
+      0.46,
+      0.5
+     ],
+     "seconds": 1.75
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:23.4",
+     "focus": [
+      0.48,
+      0.5
+     ],
+     "tighter": 1.5
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:26.05",
+     "focus": [
+      0.52,
+      0.5
+     ],
+     "seconds": 1.2
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "The red one has a pistol, a vape, and 150 dollars in cash.",
+   "facts": [
+    "own-supercar-trunks"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:27.25",
+     "focus": [
+      0.575,
+      0.53
+     ],
+     "tighter": 1.8,
+     "seconds": 1.1
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:33.45",
+     "focus": [
+      0.7,
+      0.7
+     ],
+     "tighter": 1.8,
+     "seconds": 0.85
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:34.4",
+     "focus": [
+      0.93,
+      0.38
+     ],
+     "tighter": 2
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "Now the black one. 83 dollars in cash, and another vape.",
+   "facts": [
+    "own-supercar-trunks"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:42.0",
+     "focus": [
+      0.5,
+      0.5
+     ],
+     "seconds": 1.25
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:49.4",
+     "focus": [
+      0.93,
+      0.38
+     ],
+     "tighter": 2
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "But the best find is this: a Duke 1922 pistol.",
+   "facts": [
+    "own-supercar-trunks"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261220140838.webm",
+     "at": "4:43.25",
+     "focus": [
+      0.557,
+      0.56
+     ],
+     "tighter": 1.6,
+     "seconds": 1.7,
+     "payoff": true
+    },
+    {
+     "beat": "full",
+     "file": "review/2026-12-25/stills/trunk-duke-close.png"
+    }
+   ],
+   "green": [],
+   "red": []
+  }
+ ]
+}

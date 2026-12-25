@@ -1,0 +1,290 @@
+{
+  "topic": "PREVIEW (Dec 25), toilet QR 1: scan the QR code over a toilet, and it ends with a man asking to be flushed. One side job, one time through",
+  "topic_score": {
+    "score": 4,
+    "why": "a strange thing any player can find on a wall, with a question a viewer who never played understands, told in the man's own voice"
+  },
+  "title": "Scan This TOILET QR Code In GTA 6",
+  "description": "I scanned the QR code over a toilet in GTA 6. It ends with a man in a tank who wants one thing. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "length_s": [
+    24,
+    32
+  ],
+  "closing_line": null,
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.15,
+  "sfx": "lines+hit",
+  "grade": false,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "What happens if you scan this toilet QR code in GTA 6?",
+      "facts": [
+        "own-toilet-qr-flush-me"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "5:58.75",
+          "focus": [
+            0.405,
+            0.5
+          ],
+          "seconds": 2.3
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "5:57.1",
+          "focus": [
+            0.505,
+            0.52
+          ],
+          "tighter": 2,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "A text says you're in the top 1%. To go further, you reply TRUTH.",
+      "facts": [
+        "own-toilet-qr-flush-me"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "6:04.5",
+          "focus": [
+            0.49,
+            0.53
+          ],
+          "tighter": 1.35
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "6:10.2",
+          "focus": [
+            0.48,
+            0.6
+          ],
+          "tighter": 1.5
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "That leads you to this guy, who swallows something.",
+      "facts": [
+        "own-toilet-qr-flush-me"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "12:31.25",
+          "focus": [
+            0.565,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "12:37.7",
+          "focus": [
+            0.73,
+            0.428
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true,
+          "seconds": 1.85,
+          "audio": "game",
+          "caption": "\"That was a|*tracking device.*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "He flushes it down the toilet, and you follow it to a sewage plant.",
+      "facts": [
+        "own-toilet-qr-flush-me"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "16:08.2",
+          "focus": [
+            0.425,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "19:10.3",
+          "focus": [
+            0.5,
+            0.5
+          ],
+          "seconds": 1.0
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "23:33.55",
+          "focus": [
+            0.515,
+            0.5
+          ],
+          "seconds": 1.2
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "There, he climbs into a tank, and asks for one thing.",
+      "facts": [
+        "own-toilet-qr-flush-me"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "28:20.4",
+          "focus": [
+            0.535,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "28:39.85",
+          "focus": [
+            0.485,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.9,
+          "audio": "game",
+          "caption": "\"I want you to|*flush me.*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "So I did.",
+      "facts": [
+        "own-toilet-qr-flush-me"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "28:43.3",
+          "focus": [
+            0.44,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "28:44.35",
+          "focus": [
+            0.44,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.75,
+          "audio": "game",
+          "caption": "\"*Yes!*\""
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "28:46.1",
+          "focus": [
+            0.4,
+            0.34
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true,
+          "seconds": 1.35,
+          "audio": "game",
+          "follows": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "And then, he's gone.",
+      "facts": [
+        "own-toilet-qr-flush-me"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "28:47.45",
+          "focus": [
+            0.4,
+            0.34
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true,
+          "payoff": true,
+          "sound": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261223132357.webm",
+          "at": "28:54.5",
+          "focus": [
+            0.42,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.7,
+          "audio": "game",
+          "caption": "\"That chamber is|*highly toxic.*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ],
+  "brighten": 1.3
+}

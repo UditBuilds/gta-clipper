@@ -1,0 +1,321 @@
+{
+  "topic": "Starfish Island: where I found two special cars and four kinds of guns to pick up. Version B opens on the garage door lifting on the gold SUV. DRAFT (Dec 24): nothing here is confirmed or approved yet",
+  "topic_score": {
+    "score": 5,
+    "why": "free guns and two special cars in one place, shown on the map"
+  },
+  "title": "This GTA 6 Island Hides 4 FREE Guns",
+  "description": "Starfish Island in GTA 6: where I found the Gilded Dubsta, Dante's Vitello and four kinds of guns. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Cars"
+  ],
+  "series": "cars",
+  "length_s": [
+    24,
+    32
+  ],
+  "closing_line": null,
+  "top_banner": null,
+  "caption_style": "v4",
+  "line_payoff_full": false,
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.15,
+  "sfx": "lines+hit",
+  "grade": false,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "In GTA 6, this one island hides two rare cars and four free guns.",
+      "facts": [
+        "own-starfish-island-map",
+        "own-starfish-gilded-dubsta",
+        "own-starfish-dantes-vitello",
+        "own-starfish-free-guns"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+          "at": "0:00.55",
+          "focus": 0.68,
+          "seconds": 1.4
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "0:38.7",
+          "focus": 0.5,
+          "seconds": 1.1
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+          "at": "0:13.2",
+          "focus": 0.52,
+          "seconds": 0.95
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "1:58.5",
+          "focus": 0.6
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "This is Starfish Island.",
+      "facts": [
+        "own-starfish-island-map"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+          "at": "0:51.65",
+          "focus": [
+            0.55,
+            0.43
+          ],
+          "tighter": 1.5
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Open this garage for the Gilded Dubsta, a gold SUV with gold wheels.",
+      "facts": [
+        "own-starfish-gilded-dubsta",
+        "own-starfish-island-map"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+          "at": "0:02.0",
+          "focus": 0.52,
+          "weight": 1.2
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+          "at": "0:04.0",
+          "focus": 0.66,
+          "weight": 1.2
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "It's right here on the map, and registering it costs 20,750 dollars.",
+      "facts": [
+        "own-starfish-gilded-dubsta",
+        "own-starfish-island-map"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135813.webm",
+          "at": "0:46.5",
+          "focus": [
+            0.5,
+            0.47
+          ],
+          "tighter": 1.25,
+          "label": {
+            "text": "Gilded Dubsta",
+            "style": "info",
+            "pos": "top"
+          },
+          "marks": [
+            {
+              "icon": "circle",
+              "x": 0.5,
+              "y": 0.5,
+              "at": 0.15
+            }
+          ],
+          "weight": 1.05
+        },
+        {
+          "beat": "full",
+          "file": "review/2026-12-24/island/stills/dubsta-card.png",
+          "weight": 1
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "This one hides Dante's Vitello, a green, yellow and white supercar. Right here.",
+      "facts": [
+        "own-starfish-dantes-vitello",
+        "own-starfish-island-map"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+          "at": "0:31.0",
+          "focus": 0.5
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+          "at": "0:38.9",
+          "focus": 0.69,
+          "seconds": 1.15
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261220135430.webm",
+          "at": "0:46.9",
+          "focus": [
+            0.5,
+            0.47
+          ],
+          "tighter": 1.25,
+          "label": {
+            "text": "Dante's Vitello",
+            "style": "info",
+            "pos": "top"
+          },
+          "marks": [
+            {
+              "icon": "circle",
+              "x": 0.5,
+              "y": 0.5,
+              "at": 0.15
+            }
+          ],
+          "seconds": 1.15
+        }
+      ],
+      "green": [],
+      "red": [],
+      "pronounce": {
+        "Vitello": "Vittello"
+      }
+    },
+    {
+      "say": "For both cars, the game says key cloner.",
+      "facts": [
+        "own-starfish-gilded-dubsta",
+        "own-starfish-dantes-vitello"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "review/2026-12-24/island/stills/both-cards.png"
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "But the guns in this garage, you can just take.",
+      "facts": [
+        "own-starfish-free-guns",
+        "own-starfish-island-map"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "3:03.4",
+          "focus": [
+            0.5,
+            0.47
+          ],
+          "tighter": 1.25,
+          "label": {
+            "text": "Free guns",
+            "style": "info",
+            "pos": "top"
+          },
+          "marks": [
+            {
+              "icon": "circle",
+              "x": 0.5,
+              "y": 0.5,
+              "at": 0.15
+            }
+          ]
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "A Nipper pistol, a Schlamm SMG, a KZ-59 assault rifle,",
+      "facts": [
+        "own-starfish-free-guns"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "2:02.6",
+          "focus": [
+            0.56,
+            0.43
+          ],
+          "tighter": 1.9,
+          "weight": 0.8
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "2:08.6",
+          "focus": [
+            0.7,
+            0.42
+          ],
+          "tighter": 1.5,
+          "weight": 1.25
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "2:25.4",
+          "focus": [
+            0.55,
+            0.45
+          ],
+          "tighter": 1.5,
+          "weight": 1.95
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "and this sniper rifle.",
+      "facts": [
+        "own-starfish-free-guns"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261220140838.webm",
+          "at": "2:04.85",
+          "focus": [
+            0.43,
+            0.36
+          ],
+          "tighter": 1.4,
+          "payoff": true
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ]
+}

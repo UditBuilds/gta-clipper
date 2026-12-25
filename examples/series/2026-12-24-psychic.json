@@ -1,0 +1,251 @@
+{
+  "topic": "By the edit recipe. One point: the psychic feels a guardian angel over Jason's shoulder, and at the second visit she looks into the camera, at the player. That the angel is the player is our reading, so the last line says \"maybe\"",
+  "topic_score": {
+    "score": 5,
+    "why": "a character looks at the player and screams; anyone can visit her twice"
+  },
+  "title": "Visit This Psychic TWICE In GTA 6",
+  "description": "A psychic in GTA 6 said Jason has a guardian angel. On my second visit she looked straight at it. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "length_s": [
+    18,
+    24
+  ],
+  "closing_line": null,
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.15,
+  "sfx": "lines+hit",
+  "grade": false,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "So I came back. Her second reading is free.",
+      "facts": [
+        "own-psychic-angel-shoulder",
+        "own-psychic-looks-at-you"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221224100.webm",
+          "at": "0:17.45",
+          "focus": [
+            0.48,
+            0.4
+          ],
+          "tighter": 1.6,
+          "hide_subtitles": true,
+          "seconds": 1.45,
+          "audio": "game",
+          "caption": "\"...*angelic entities*...\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221224100.webm",
+          "at": "0:26.3",
+          "focus": [
+            0.42,
+            0.42
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true,
+          "seconds": 2.0,
+          "audio": "game",
+          "caption": "\"You have one looking|over your *shoulder!*\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221224100.webm",
+          "at": "0:32.3",
+          "focus": [
+            0.52,
+            0.42
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true,
+          "seconds": 1.45,
+          "audio": "game",
+          "caption": "\"I got a *guardian*|*angel,* huh?\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222140221.webm",
+          "at": "0:04.9",
+          "focus": [
+            0.5,
+            0.42
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Then she turns around. And she looks right at you.",
+      "facts": [
+        "own-psychic-looks-at-you"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222140221.webm",
+          "at": "1:10.65",
+          "focus": [
+            0.5,
+            0.42
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true,
+          "seconds": 1.5,
+          "audio": "game",
+          "caption": "\"Stay *very still,*|okay?\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222140221.webm",
+          "at": "1:38.85",
+          "focus": [
+            0.37,
+            0.42
+          ],
+          "tighter": 1.4,
+          "hide_subtitles": true,
+          "seconds": 1.5,
+          "audio": "game",
+          "caption": "\"We're *connecting.*\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222140221.webm",
+          "at": "1:45.3",
+          "focus": [
+            0.43,
+            0.45
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222140221.webm",
+          "at": "1:49.6",
+          "focus": [
+            0.5,
+            0.43
+          ],
+          "tighter": 1.7,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Maybe Jason's guardian angel is you.",
+      "facts": [
+        "own-psychic-looks-at-you"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222140221.webm",
+          "at": "1:52.97",
+          "focus": [
+            0.49,
+            0.42
+          ],
+          "tighter": 2.0,
+          "hide_subtitles": true,
+          "seconds": 1.9,
+          "audio": "game",
+          "caption": "\"*Aaah!*\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222140221.webm",
+          "at": "1:55.2",
+          "focus": [
+            0.47,
+            0.43
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true,
+          "seconds": 1.6,
+          "audio": "game",
+          "caption": "\"Get *away* from me!\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222140221.webm",
+          "at": "1:59.2",
+          "focus": [
+            0.47,
+            0.43
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true,
+          "seconds": 1.6,
+          "audio": "game",
+          "caption": "\"Get out of my *head!*\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261222140221.webm",
+          "at": "1:50.9",
+          "focus": [
+            0.49,
+            0.42
+          ],
+          "tighter": 2.0,
+          "hide_subtitles": true,
+          "payoff": true
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ],
+  "approved": [
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:10.1",
+      "to_s": "1:12.9",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:38.3",
+      "to_s": "1:41.1",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:44.8",
+      "to_s": "1:47.3",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:49.1",
+      "to_s": "1:57.5",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
+    },
+    {
+      "file": "input/Grand Theft Auto VI_20261222140221.webm",
+      "from_s": "1:58.7",
+      "to_s": "2:01.5",
+      "why": "The owner, Dec 24: \"I watched the preview, and 1:10-2:02 of _20261222140221. It's my own gameplay and a random encounter, not the main story.\""
+    }
+  ]
+}

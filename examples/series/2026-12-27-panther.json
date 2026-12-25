@@ -1,0 +1,224 @@
+{
+  "topic": "PREVIEW (Dec 25), panther 1: a man says he can scare off a panther, and does it by peeing. One man, one panther, one time",
+  "topic_score": {
+    "score": 4,
+    "why": "a wild animal, a real question and a silly true answer, in the man's own voice"
+  },
+  "title": "How To Scare Off A PANTHER In GTA 6",
+  "description": "This guy in GTA 6 says he can scare off a panther. This is how he did it. One man, one panther, one time. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "length_s": [
+    18,
+    26
+  ],
+  "closing_line": null,
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.15,
+  "sfx": "lines+hit",
+  "grade": false,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "How do you scare off a panther in GTA 6?",
+      "facts": [
+        "own-panther-peed"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:12.3",
+          "focus": [
+            0.47,
+            0.485
+          ],
+          "tighter": 1.3
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "This shirtless guy says he knows how to do it.",
+      "facts": [
+        "own-panther-peed"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:19.95",
+          "focus": [
+            0.465,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.25
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:27.1",
+          "focus": [
+            0.45,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:28.85",
+          "focus": [
+            0.585,
+            0.4517
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true,
+          "seconds": 1.55,
+          "audio": "game",
+          "caption": "\"*Let's do this!*"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:30.4",
+          "focus": [
+            0.572,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.15,
+          "audio": "game",
+          "caption": "*Paleo style!*",
+          "follows": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:31.55",
+          "focus": [
+            0.36,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.3,
+          "audio": "game",
+          "caption": "*Caveman power!*\"",
+          "follows": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "The panther chases him. Then he does this.",
+      "facts": [
+        "own-panther-peed"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:40.05",
+          "focus": [
+            0.628,
+            0.5
+          ]
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:42.4",
+          "focus": [
+            0.685,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "payoff": true,
+          "seconds": 1.95,
+          "audio": "game",
+          "caption": "\"*Ahhh!*"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:45.35",
+          "focus": [
+            0.43,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.65,
+          "audio": "game",
+          "caption": "*Paleo piss!*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "And yes, he really was peeing while the panther ran away.",
+      "facts": [
+        "own-panther-peed"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:46.95",
+          "focus": [
+            0.475,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.05
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:57.7",
+          "focus": [
+            0.45,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "1:03.42",
+          "focus": [
+            0.49,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 2.05,
+          "audio": "game",
+          "caption": "\"Honestly kinda surprised|the *piss move* worked.\""
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ],
+  "brighten": 1.35
+}
