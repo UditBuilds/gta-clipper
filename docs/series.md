@@ -231,6 +231,11 @@ the picture just above them. Not carried yet: the payoff flash of `"open_on": "p
 - It hides the game's words only: what is heard is checked as before (Whisper), and a game-audio shot still says FLAG: LISTEN.
 - The band covers the right edge of the big minimap (it ends at 23.4 % across) only where that is in the picture: a 16:9 card.
 
+**The framing rule (Dec 25, the owner):** start with the widest framing that shows the player and what is happening around him.
+`"tighter": 1.28` with a focus y of about 0.39 is the widest that still hides the game's subtitles. Go closer only for a detail the
+viewer must read or see. Nobody is cut in half, and no game button is half cut at the edge. No framing stays up longer than about 2 s,
+except the opening (3 s at most).
+
 ## 8. The opening: line 1's own shot unless asked (Dec 19)
 
 The owner's numbers ("stayed to watch", 10 Shorts, a strong hint and not proof): the three best (Part 1 83.1 %, cops-forget-you
