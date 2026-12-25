@@ -1420,13 +1420,13 @@
     {"id": "own-panther-peed",
      "kind": "own footage",
      "claim": "The game shows, in _20261221230051 (one time): a panther sits in a tree (0:12-0:15). A shirtless man, \"Paleo Bro\", waves and shouts at it (0:19.7-0:26) and runs: \"Let's do this! Paleo style! Caveman power!\" (0:28.9-0:32.8) with the panther running after him (0:29.5-0:31). Up the road it is right behind him (0:41-0:42.2). He turns to it and shouts, it turns round (0:42.4) and runs away (0:42.4-0:44.8) while he pees towards it (seen from 0:43.2 to 0:47); \"Paleo piss!\" (0:45.8-0:46.9). He says it ran from his piss (0:59.4); Jason says \"Honestly kinda surprised the piss move worked.\" (1:03.4-1:05.4).",
-     "safe_wording": "how to scare off a panther; this guy says he knows how: \"Let's do this! Paleo style! Caveman power!\"; it chases him, then he does this: \"Paleo piss!\"; he really was peeing while the panther ran away; \"Honestly kinda surprised the piss move worked.\"",
+     "safe_wording": "how to scare off a panther; this guy says he knows how: \"Let's do this! Paleo style! Caveman power!\"; it chases him, then he turns around and starts peeing: \"Paleo piss!\"; and it runs; \"How did I know it would run from my piss?\"; \"Honestly kinda surprised the piss move worked.\"",
      "status": "unverified",
      "time_sensitive": false,
      "source": "own footage: C:\\AI\\gta\\input\\Grand Theft Auto VI_20261221230051.webm, 12-66 s",
      "footage": {"video": "Grand Theft Auto VI_20261221230051", "from_s": 12.0, "to_s": 66.0},
      "picture": "C:\\AI\\gta\\review\\2026-12-25\\stills\\panther-peed.jpg",
      "checked_on": null,
-     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 25): one man, one panther, one time: never say it always works, and it is not the player who does it. The panther turns about 0.7 s before the pee can be seen; that it ran from the pee is what he and Jason say."}
+     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 25): one man, one panther, one time: never say it always works, and it is not the player who does it. The panther turns about 0.7 s before the pee can be seen; that it ran from the pee is what he and Jason say. Version 2 shows the peeing (0:43.6-0:47) before the running (0:42.7-0:43.7), so \"And it runs\" is not in the order of the recording: both happen in the same 5 seconds."}
   ]
 }

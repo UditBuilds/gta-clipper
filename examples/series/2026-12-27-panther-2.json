@@ -1,0 +1,214 @@
+{
+ "topic": "PREVIEW (Dec 25), panther 2: a man says he can scare off a panther, and does it by peeing. One man, one panther, one time",
+ "topic_score": {
+  "score": 4,
+  "why": "a wild animal, a real question and a silly true answer, in the man's own voice"
+ },
+ "title": "How To Scare Off A PANTHER In GTA 6",
+ "description": "This guy in GTA 6 says he can scare off a panther. This is how he did it. One man, one panther, one time. All my own gameplay on PS5.",
+ "hashtags": [
+  "#GTA6",
+  "#GTAVI",
+  "#Shorts",
+  "#GTA6Gameplay"
+ ],
+ "series": "npc",
+ "length_s": [
+  18,
+  26
+ ],
+ "closing_line": null,
+ "top_banner": null,
+ "caption_style": "v4",
+ "music_volume": 1.0,
+ "voice": "am_puck",
+ "speed": 1.15,
+ "sfx": "lines+hit",
+ "grade": false,
+ "loop_ending": false,
+ "lines": [
+  {
+   "say": "How do you scare off a panther in GTA 6?",
+   "facts": [
+    "own-panther-peed"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:12.3",
+     "focus": [
+      0.47,
+      0.485
+     ],
+     "tighter": 1.3
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "This shirtless guy says he knows how to do it.",
+   "facts": [
+    "own-panther-peed"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:26.75",
+     "focus": [
+      0.47,
+      0.392
+     ],
+     "tighter": 1.28,
+     "hide_subtitles": true
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:28.85",
+     "focus": [
+      0.585,
+      0.4517
+     ],
+     "tighter": 1.5,
+     "hide_subtitles": true,
+     "seconds": 1.55,
+     "audio": "game",
+     "caption": "\"*Let's do this!*"
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:30.4",
+     "focus": [
+      0.572,
+      0.392
+     ],
+     "tighter": 1.28,
+     "hide_subtitles": true,
+     "seconds": 1.15,
+     "audio": "game",
+     "caption": "*Paleo style!*",
+     "follows": true
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:31.55",
+     "focus": [
+      0.36,
+      0.392
+     ],
+     "tighter": 1.28,
+     "hide_subtitles": true,
+     "seconds": 1.3,
+     "audio": "game",
+     "caption": "*Caveman power!*\"",
+     "follows": true
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "The panther chases him. Then he turns around and starts peeing.",
+   "facts": [
+    "own-panther-peed"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:40.05",
+     "focus": [
+      0.69,
+      0.42
+     ],
+     "tighter": 1.5,
+     "hide_subtitles": true,
+     "seconds": 1.66
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:43.55",
+     "focus": [
+      0.262,
+      0.4
+     ],
+     "tighter": 1.8,
+     "hide_subtitles": true
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:45.46",
+     "focus": [
+      0.42,
+      0.365
+     ],
+     "tighter": 1.9,
+     "hide_subtitles": true,
+     "payoff": true,
+     "seconds": 1.52,
+     "audio": "game",
+     "caption": "\"*Paleo piss!*\""
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "And... it runs.",
+   "facts": [
+    "own-panther-peed"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:42.68",
+     "focus": [
+      0.66,
+      0.385
+     ],
+     "tighter": 1.8,
+     "hide_subtitles": true
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "0:59.28",
+     "focus": [
+      0.465,
+      0.392
+     ],
+     "tighter": 1.28,
+     "hide_subtitles": true,
+     "seconds": 2.02,
+     "audio": "game",
+     "caption": "\"How did I know it would|*run from my piss?*\""
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "1:03.4",
+     "focus": [
+      0.505,
+      0.392
+     ],
+     "tighter": 1.28,
+     "hide_subtitles": true,
+     "seconds": 2.12,
+     "audio": "game",
+     "caption": "\"Honestly kinda surprised|the *piss move* worked.\""
+    }
+   ],
+   "green": [],
+   "red": []
+  }
+ ],
+ "brighten": 1.35
+}
