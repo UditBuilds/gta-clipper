@@ -1,0 +1,216 @@
+{
+ "topic": "PREVIEW (Dec 25), lost phone 1: a phone at a camp holds a video of a man who talks about money until a bright light hits him. One phone, one time",
+ "topic_score": {
+  "score": 3,
+  "why": "a mystery any player can find, but most of it happens on a small phone screen and the footage never shows where he goes"
+ },
+ "title": "This Lost PHONE Hides A Secret In GTA 6",
+ "description": "I found a phone at a camp in GTA 6 and played the video on it. One time. All my own gameplay on PS5.",
+ "hashtags": [
+  "#GTA6",
+  "#GTAVI",
+  "#Shorts",
+  "#GTA6Gameplay"
+ ],
+ "series": "npc",
+ "length_s": [
+  18,
+  26
+ ],
+ "closing_line": null,
+ "top_banner": null,
+ "caption_style": "v4",
+ "music_volume": 1.0,
+ "voice": "am_puck",
+ "speed": 1.15,
+ "sfx": "lines+hit",
+ "grade": false,
+ "loop_ending": false,
+ "brighten": 1.3,
+ "lines": [
+  {
+   "say": "What's on this lost phone in GTA 6?",
+   "facts": [
+    "own-lost-phone-light"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "0:28.12",
+     "focus": [
+      0.515,
+      0.545
+     ],
+     "tighter": 1.1,
+     "seconds": 1.02
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "0:30.2",
+     "focus": [
+      0.497,
+      0.52
+     ],
+     "tighter": 1.28
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "A video of a guy who won't stop talking about money.",
+   "facts": [
+    "own-lost-phone-light"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "0:32.0",
+     "focus": [
+      0.497,
+      0.52
+     ],
+     "tighter": 2,
+     "seconds": 1.45
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "0:42.0",
+     "focus": [
+      0.53,
+      0.55
+     ],
+     "tighter": 1.35
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "1:27.45",
+     "focus": [
+      0.5026,
+      0.53
+     ],
+     "tighter": 1.6,
+     "seconds": 1.5,
+     "caption": "\"*Three-dimensional*|finance",
+     "audio": "game"
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "1:28.95",
+     "focus": [
+      0.5026,
+      0.52
+     ],
+     "tighter": 2,
+     "seconds": 1.5,
+     "caption": "is *dead.*\"",
+     "follows": true,
+     "audio": "game"
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "Then, out of nowhere, a bright light hits him, and the screen goes white.",
+   "facts": [
+    "own-lost-phone-light"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "2:12.05",
+     "focus": [
+      0.5026,
+      0.52
+     ],
+     "tighter": 1.6,
+     "seconds": 1.75
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "2:13.8",
+     "focus": [
+      0.5026,
+      0.52
+     ],
+     "tighter": 2,
+     "payoff": true
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "Look closely. His cigarette floats up out of his hand, all by itself.",
+   "facts": [
+    "own-lost-phone-light"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "review/2026-12-25/stills/phone-cigarette-1.png",
+     "marks": [
+      {
+       "icon": "circle",
+       "x": 0.3,
+       "y": 0.44,
+       "at": 0.15
+      }
+     ]
+    },
+    {
+     "beat": "full",
+     "file": "review/2026-12-25/stills/phone-cigarette-2.png",
+     "marks": [
+      {
+       "icon": "circle",
+       "x": 0.32,
+       "y": 0.385,
+       "at": 0.1
+      }
+     ]
+    }
+   ],
+   "green": [],
+   "red": []
+  },
+  {
+   "say": "And the van? It's still here. Scan it, and you can buy its paint job.",
+   "facts": [
+    "own-lost-phone-light"
+   ],
+   "beats": [
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "2:28.6",
+     "focus": [
+      0.5,
+      0.5
+     ]
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221225547.webm",
+     "at": "2:36.45",
+     "focus": [
+      0.1234,
+      0.36
+     ],
+     "tighter": 1.4
+    }
+   ],
+   "green": [],
+   "red": []
+  }
+ ]
+}

@@ -37,17 +37,17 @@
     {
      "beat": "full",
      "file": "input/Grand Theft Auto VI_20261220140838.webm",
-     "at": "4:12.95",
+     "at": "4:12.9",
      "focus": [
       0.48,
       0.5
      ],
-     "seconds": 2.0
+     "seconds": 1.55
     },
     {
      "beat": "full",
      "file": "input/Grand Theft Auto VI_20261220140838.webm",
-     "at": "4:04.35",
+     "at": "4:04.1",
      "focus": [
       0.5,
       0.5
