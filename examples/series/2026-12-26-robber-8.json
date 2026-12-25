@@ -1,0 +1,232 @@
+{
+  "topic": "Robber 8, for posting on Dec 26: robber 7 with the owner's new opening rule (Dec 25): voice at speed 1.0, and the question plays over one unbroken shot of Jason turning to face the robber, before the buttons appear. Then a new short line, \"He wants my cash.\", over the GIVE MONEY choice; the rest is robber 7's. One robber, one try: never say \"every robber\". He swears at 6:18 and 6:20: no game sound there, and every shot ends above the game's subtitles",
+  "topic_score": {
+    "score": 4,
+    "why": "a street robbery any player can meet, with the choice and the price on screen, in the game's own voices"
+  },
+  "title": "What Happens If You REFUSE A Robber In GTA 6?",
+  "description": "A man in GTA 6 wanted my cash. I said no, and this is what he did. One robber, one try. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "length_s": [
+    18,
+    24
+  ],
+  "closing_line": null,
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": "lines+hit",
+  "grade": false,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "What happens if you refuse a robber in GTA 6?",
+      "facts": [
+        "own-atm-robber-said-no"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:16.25",
+          "focus": [
+            0.467,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:17.85",
+          "focus": [
+            0.467,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "He wants my cash.",
+      "facts": [
+        "own-atm-robber-said-no"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:19.9",
+          "focus": [
+            0.61,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:22.45",
+          "focus": [
+            0.439,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.35,
+          "audio": "game",
+          "caption": "\"Yeah... *no.*\""
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:24.4",
+          "focus": [
+            0.439,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.0,
+          "audio": "game",
+          "caption": "\"*What?*"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:25.4",
+          "focus": [
+            0.61,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.6,
+          "audio": "game",
+          "caption": "You don't got any *money?*\"",
+          "follows": true
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "He has a gun. I say no again.",
+      "facts": [
+        "own-atm-robber-said-no"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:27.3",
+          "focus": [
+            0.449,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:30.15",
+          "focus": [
+            0.445,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.8,
+          "audio": "game",
+          "caption": "\"If I kicked your ass, would|that *hurry this along?*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "He puts the gun away and says I've got a point. But he doesn't leave.",
+      "facts": [
+        "own-atm-robber-said-no"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:31.95",
+          "focus": [
+            0.585,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:34.0",
+          "focus": [
+            0.455,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:36.75",
+          "focus": [
+            0.46,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 2.2,
+          "audio": "game",
+          "caption": "\"Okay, now I feel like|*beating your ass.*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "And this robber runs. I kept my money.",
+      "facts": [
+        "own-atm-robber-said-no"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261120162122.webm",
+          "at": "6:39.1",
+          "focus": [
+            0.47,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "payoff": true
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ],
+  "brighten": 1.3
+}
