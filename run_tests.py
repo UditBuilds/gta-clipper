@@ -72,7 +72,7 @@ SUITES = [
     suite("shorttest", ".venv", 101),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
-    suite("importtest", ".venv", 11),
+    suite("importtest", ".venv", 13),
     suite("backuptest", ".venv", 8),
     suite("guardtest", ".venv", 29),                         # testguard.py (Dec 16)
     suite("cutpacktest", ".venv-tts", 17),                   # cut_pack.py (Dec 15)
@@ -149,6 +149,7 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 8                  # + of Dec 23 b (Gemini's review of PR 88: watchtest)
     MINIMUM[_tier] += 14                 # + of Dec 23 c (watch.py finished: watchtest)
     MINIMUM[_tier] += 7                  # + of Dec 24 (watch.py's one list, and a place for the newest save: watchtest)
+    MINIMUM[_tier] += 2                  # + of Dec 24 (ffprobe is asked again before a file is called unreadable: importtest)
 MINIMUM["quick"] += 1                    # + of Dec 23: watchtest's look at Dec 22's nine real traces (needs C:\AI\gta)
 MINIMUM["quick"] += 1                    # + of Dec 17: seriestest's look at the real music folder needs C:\AI\gta (not on GitHub)
 MINIMUM["quick"] += 2                    # + of Dec 22 b: stopstest's looks at real deaths and at the posted Shorts (need C:\AI\gta)
