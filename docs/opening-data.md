@@ -36,7 +36,7 @@ Dec 25. The rules that follow from it are in docs/series.md, section 8.
 
 ## What the best have in common (71 % and more: three Shorts)
 
-- One view for the whole first sentence: 2.9-3.2 s until you look at something else.
+- One view for (nearly) the whole first sentence: 2.9-3.2 s until you look at something else.
 - Bright daylight: 96-111 of 255.
 - One clear subject in the middle, seen whole, and the picture is calm (movement 5-7): a car driving away, or officers facing us.
 - The narrator is there from the first moment. Two of the three are about cops; the third is a car heading for a raised bridge.
@@ -45,8 +45,8 @@ Dec 25. The rules that follow from it are in docs/series.md, section 8.
 
 - A new view after 1.0-2.0 s, before the question is over.
 - **Psychic (26.5 %) also has no narrator for 5 seconds.** It opens on a stranger saying "...angelic entities...", and neither a voice
-  nor the words on screen name GTA 6 or ask the viewer anything. No other Short does that, so its 26.5 % can't be put down to its speed or its
-  1.5 s shot.
+  nor the words on screen name GTA 6 or ask the viewer anything. No other Short does that, so its 26.5 % can't be put down to its
+  speed or its 1.5 s shot.
 - Island asks about free guns, but its first picture is somebody shooting in a field. The guns come at 1.0 s.
 - Part 3 shows the explosion, its own answer, at 0:00, and it is dark (48).
 
@@ -54,6 +54,7 @@ Dec 25. The rules that follow from it are in docs/series.md, section 8.
 
 1. **A new view before 2.9 s costs viewers, or goes with something that does.** The 8 Shorts that keep one view for 2.9 s or more all
    kept 58 % or more (66.5 % on average). The 7 that don't kept 51.3 % on average, and the four lowest of all 15 are among them.
+   (The 2.9 s line was drawn after seeing the numbers, so it is a guide, not a border.)
 2. **A late first cut is not enough.** The $1,000 bet cuts at 3.43 s and kept 58.4 %; stand in the road holds its view for 5.17 s and
    kept 60.6 %. Among the 12 Shorts at speed 1.0 the link with the first new view is weak (rank correlation 0.27; 0.62 over
    all 15). Light goes with the ranking more there (0.58; 0.45 over all 15).
@@ -75,7 +76,8 @@ Dec 25. The rules that follow from it are in docs/series.md, section 8.
 
 1. **One view until the question is over**, about 3 s or longer. Best supported.
 2. **The narrator asks at 0:00, and the first picture shows what the question names**, whole and clear. No character speaks first.
-3. **Open bright, and never on the answer.** Light goes with the ranking; Part 3 opened on its own answer in the dark. Less certain:
-   the fox (46) kept 60.3 %.
+3. **Open bright, and not on the answer.** The weakest of the three. Light goes with the ranking, but the fox (46) kept 60.3 %. Four
+   Shorts opened on their answer (the payoff flash): showroom 64.8, security car 60.2, phone 57.7, Part 3 50.9. That is 58.4 % on
+   average against 59.8 % for the other eleven, so it didn't hurt on average; but none of the four got over 65 %.
 
 Speed 1.0 is a safe habit: 12 of the 15 used it, the best eleven among them. It is not a proven cause.
