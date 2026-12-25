@@ -1,0 +1,283 @@
+{
+  "topic": "DRAFT (Dec 24): one point: a man by the beach bets Jason $1,000 that he can't be put to sleep; he taps, Jason holds on, and the money is in his pocket (the owner's saved clip _20261212152654, 2:04-2:50). Every shot is framed tighter: the game's subtitles call him a rude name, and at 2:33.6 he swears. Never use his name from the subtitles, never the word choke in the title or description, never name a real person",
+  "topic_score": {
+    "score": 4,
+    "why": "a street bet any player can take, with a clear stake in the first line, the man's own voice, a twist and the cash on screen, all in the owner's own footage"
+  },
+  "title": "This Guy BETS You $1,000 In GTA 6",
+  "description": "A guy by the beach in GTA 6 bet me $1,000 that I couldn't put him to sleep. Then he tapped. All my own gameplay on PS5.",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Shorts",
+    "#GTA6Gameplay"
+  ],
+  "series": "npc",
+  "length_s": [
+    18,
+    28
+  ],
+  "closing_line": null,
+  "top_banner": null,
+  "caption_style": "v4",
+  "music_volume": 1.0,
+  "voice": "am_puck",
+  "speed": 1.0,
+  "sfx": true,
+  "loop_ending": false,
+  "lines": [
+    {
+      "say": "This guy bets you a thousand dollars that you can't choke him out.",
+      "facts": [
+        "own-beach-thousand-dollar-bet"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:04.45",
+          "focus": [
+            0.48,
+            0.444
+          ],
+          "tighter": 1.45,
+          "hide_subtitles": true,
+          "seconds": 3.0
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:07.45",
+          "focus": [
+            0.48,
+            0.444
+          ],
+          "tighter": 1.45,
+          "hide_subtitles": true,
+          "follows": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:14.25",
+          "focus": [
+            0.478,
+            0.47
+          ],
+          "tighter": 1.6,
+          "hide_subtitles": true,
+          "seconds": 1.4,
+          "audio": "game",
+          "caption": "\"My *neck muscles*"
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:16.0",
+          "focus": [
+            0.475,
+            0.48
+          ],
+          "tighter": 2.0,
+          "hide_subtitles": true,
+          "seconds": 1.35,
+          "audio": "game",
+          "caption": "are like a|*steel cage*\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Seconds later...",
+      "facts": [
+        "own-beach-thousand-dollar-bet"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:26.7",
+          "focus": [
+            0.475,
+            0.444
+          ],
+          "tighter": 1.45,
+          "hide_subtitles": true
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:28.45",
+          "focus": [
+            0.52,
+            0.48
+          ],
+          "tighter": 1.7,
+          "hide_subtitles": true,
+          "seconds": 1.2,
+          "audio": "game",
+          "caption": "\"Okay! *Tap!*"
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:30.5",
+          "focus": [
+            0.535,
+            0.5
+          ],
+          "tighter": 2.0,
+          "hide_subtitles": true,
+          "seconds": 1.3,
+          "audio": "game",
+          "caption": "*Tap!* I'm tapping!\""
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "He tapped. But I held on anyway, and he went to sleep.",
+      "facts": [
+        "own-beach-thousand-dollar-bet"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:37.1",
+          "focus": [
+            0.5,
+            0.444
+          ],
+          "tighter": 1.45,
+          "hide_subtitles": true,
+          "seconds": 1.9
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:39.9",
+          "focus": [
+            0.54,
+            0.6
+          ],
+          "tighter": 1.3
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "And the money? It was in his pocket.",
+      "facts": [
+        "own-beach-thousand-dollar-bet"
+      ],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:46.05",
+          "focus": [
+            0.46,
+            0.565
+          ],
+          "tighter": 1.6
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:47.75",
+          "focus": [
+            0.44,
+            0.507
+          ],
+          "tighter": 1.25,
+          "payoff": true,
+          "inset": {
+            "box": [
+              1742,
+              408,
+              150,
+              40
+            ],
+            "zoom": 3.5,
+            "at": [
+              510,
+              460
+            ]
+          }
+        },
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:48.85",
+          "focus": [
+            0.365,
+            0.483
+          ],
+          "tighter": 1.2,
+          "seconds": 1.1,
+          "audio": "game",
+          "game_music": "duck",
+          "inset": {
+            "box": [
+              1742,
+              408,
+              150,
+              40
+            ],
+            "zoom": 3.5,
+            "at": [
+              510,
+              460
+            ]
+          }
+        }
+      ],
+      "green": [],
+      "red": []
+    },
+    {
+      "say": "Would he pay, if you let go? Yes or no?",
+      "facts": [],
+      "beats": [
+        {
+          "beat": "full",
+          "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+          "at": "2:32.55",
+          "focus": [
+            0.52,
+            0.45
+          ],
+          "tighter": 1.5,
+          "hide_subtitles": true
+        }
+      ],
+      "green": [],
+      "red": []
+    }
+  ],
+  "approved": [
+    {
+      "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+      "from_s": "1:52",
+      "to_s": "1:56",
+      "why": "The owner, Dec 24: \"1:52-1:56 and 2:03.9-2:08.2 are my own gameplay, not main story\""
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+      "from_s": "2:03.9",
+      "to_s": "2:08.2",
+      "why": "The owner, Dec 24: \"1:52-1:56 and 2:03.9-2:08.2 are my own gameplay, not main story\""
+    },
+    {
+      "file": "marked/Grand Theft Auto VI_20261212152654.webm",
+      "from_s": "2:46",
+      "to_s": "2:50",
+      "why": "The owner, Dec 24: \"I watched 2:46-2:50 of _20261212152654: it's his red tattoo, not blood\"",
+      "blood": true
+    }
+  ]
+}

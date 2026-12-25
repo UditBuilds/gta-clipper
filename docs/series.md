@@ -123,6 +123,19 @@ names a menu stops them too.
 At a render the safety question ("menu or map?") is a FLAG there by the same test on its note. On nine looks at real maps it passed
 eight; the ninth had the story list open over the map, which counts as a menu. Pick seconds with the plain map.
 
+**When what looks like blood isn't (Dec 24).** The local model took a man's red tattoo sleeve for blood. He lay on the grass, and "a body and
+blood" is never shown. Once you have watched those seconds yourself, say so:
+
+```json
+"approved": [{"file": "marked/....webm", "from_s": "2:46", "to_s": "2:50", "why": "It's his red tattoo, not blood", "blood": true}]
+```
+
+- It lets only "a body and blood" through, as a FLAG with your reason, and only where every look that saw blood lies wholly inside
+  those seconds. A second outside them stops the Short as before, so keep the shots inside.
+- Everything else still stops it there: cutscene, phone, menu and loading labels and answers (they need an entry of their own), a child
+  near harm, blood in the first 7 seconds, posted footage, the bank's never-shown list, swearing.
+- `--check` can't tell you about blood: only a render asks the safety question.
+
 A loading screen, posted footage, the never-shown list and blood are stopped as before.
 
 ## 4. The opening report
@@ -234,7 +247,19 @@ the picture just above them. Not carried yet: the payoff flash of `"open_on": "p
 **The framing rule (Dec 25, the owner):** start with the widest framing that shows the player and what is happening around him.
 `"tighter": 1.28` with a focus y of about 0.39 is the widest that still hides the game's subtitles. Go closer only for a detail the
 viewer must read or see. Nobody is cut in half, and no game button is half cut at the edge. No framing stays up longer than about 2 s,
-except the opening (3 s at most).
+except the opening (one unbroken shot until the question ends, section 8).
+
+**A piece of the game's own screen over the shot (Dec 24).** GTA 6 writes "+ $1,053" at the right edge of its picture, and no 9:16 part of
+the picture holds that and the people in the middle. `"inset"` on a `full` video shot lays that piece of the same frames over it:
+
+```json
+{"beat": "full", "file": "marked/....webm", "at": "2:47.7", "focus": [0.46, 0.55], "tighter": 1.3,
+ "inset": {"box": [1742, 408, 150, 40], "zoom": 4, "at": [510, 560]}}
+```
+
+`box` is x, y, width and height in the footage's own pixels, `zoom` how many times larger it is shown (up to 5), `at` where its middle goes on
+the 1080x1920 screen. It gets a thin white edge. It must stay in the safe area above the captions, and it can't go with a label, marks, an open
+card, a top banner or a subscribe pill, or show the rows of subtitles that the shot hides.
 
 ## 8. The opening: line 1's own shot unless asked (Dec 19)
 
@@ -287,7 +312,7 @@ no payoff flash. With the flash: 51.0-59.8 %. On foot or a parked car: 48-61 %.
 
 A gamma lift on the footage, for a whole script: a number over 1, up to 1.6. Off by default: without it every shot is rendered as before.
 
-- **It lifts** the recording's own picture in every kind of shot (full, tighter, lock-on, banner, framed card, compare). Black and white
+- **It lifts** the recording's own picture in every kind of shot (full, tighter, lock-on, banner, framed card, compare) and its inset. Black and white
   stay where they are and only what is between comes up (`steady.lift_filter`), so the blacks don't turn grey.
 - **It never touches** captions, labels, still pictures, text cards, a card's edge or a blurred backdrop.
 - `--check`'s light line still measures the recording itself, before the lift. log.json says `"look": {"brighten": 1.3}`.

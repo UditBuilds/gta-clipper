@@ -334,21 +334,26 @@ def index_gore(rec, a, b):
     return out
 
 
-def never_shown(rec, sheets, a, b):
+def never_shown(rec, sheets, a, b, not_blood=()):
     """Why the footage a..b may not be in a Short at all, or []: a child seen in it together with guns, shooting, a
     body or blood, or a body together with blood. The index's lines and the safety answers' own notes (what they
     deny left out), and the answers' blood and shooting questions, over a..b all count. A recording with no index has
-    only the notes (Nov 29: they were not read, so the rule could not fire there)."""
+    only the notes (Nov 29: they were not read, so the rule could not fire there).
+    not_blood (Dec 24, make_short's "blood": true approvals; nobody else gives it): [(from_s, to_s)] the owner watched and says hold no
+    blood, a red tattoo for one. What was seen wholly inside one of them is no blood for the pair "a body and blood"; a child near harm
+    stays as it is."""
     seen = [x for x in sheets if x["from_s"] < b and a < x["to_s"] and x.get("answer")]
-    lines = ([(s["t"], library.positive_text(s.get("notable") or "")) for s in rec.get("sheets") or []
-              if s["t"] < b and a < s["t"] + rec["every"]]
-             + [(x["from_s"], library.positive_text(str(x["answer"].get("note") or ""))) for x in seen])
+    ends = ([(s["t"], s["t"] + rec["every"], library.positive_text(s.get("notable") or "")) for s in rec.get("sheets") or []
+             if s["t"] < b and a < s["t"] + rec["every"]]
+            + [(x["from_s"], x["to_s"], library.positive_text(str(x["answer"].get("note") or ""))) for x in seen])
+    lines = [(t, line) for t, _, line in ends]
     child = [t for t, line in lines if CHILD.search(line)]
     body = [t for t, line in lines if BODY.search(line)]          # "a body of water" is not a body
     harm = sorted({w.group(0) for _, line in lines for w in HARM.finditer(line)} | ({"a body"} if body else set())
                   | {WHAT.get(k, k) for x in seen for k in ("blood_or_gore", "shooting") if x["answer"].get(k)})
-    blood = ([t for t, line in lines if any(w in line for w in ("blood", "bleeding", "gore"))]
-             + [x["from_s"] for x in seen if x["answer"].get("blood_or_gore")])
+    blood = ([(t, end) for t, end, line in ends if any(w in line for w in ("blood", "bleeding", "gore"))]
+             + [(x["from_s"], x["to_s"]) for x in seen if x["answer"].get("blood_or_gore")])
+    blood = [t for t, end in blood if not any(lo - 1e-6 <= t and end <= hi + 1e-6 for lo, hi in not_blood)]
     out = []
     if child and harm:
         out.append(f"a child is seen at {library.hms(child[0])} in footage with {', '.join(harm[:4])}")

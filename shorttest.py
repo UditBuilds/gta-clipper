@@ -1721,6 +1721,82 @@ def dec1b_a_inside_approved_seconds_the_safety_question_s_phone_and_cutscene_ans
             and "no usable answer" in why["blank"] and "child" in why["child"] and "first 7 s" in why["gore"]), why
 
 
+WHY_TATTOO = "I watched it: a red tattoo, not blood"
+
+
+def blood_script(*spans, **more):
+    """gameplay_run's script with a "blood": true approval for each (from_s, to_s)."""
+    script = approved_script(*spans)
+    for x in script.get("approved", []):
+        x.update({"why": WHY_TATTOO, "blood": True}, **more)
+    return script
+
+
+@check
+def dec24_the_owner_can_say_that_what_looks_like_blood_is_not_in_the_exact_seconds_they_watched():
+    """Dec 24 (the owner: a man's red tattoo was taken for blood, and a body with blood is never shown): an approval with
+    "blood": true lets the pair "a body and blood" through, as a flag with the owner's reason, where every look that saw blood
+    lies wholly inside those seconds, by the answer or by its note. The Short shows 10.0-11.6 s and ends on 8.5-10.0 s"""
+    lies = {"note": "A man's dead body on the grass, blood on his arm.", "blood_or_gore": True}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        runs = {
+            "approved": gameplay_run(t / "a", script=blood_script((8.0, 10.0)), checker=GameChecker({9.0: lies})),
+            "no approval": gameplay_run(t / "n", script=approved_script(), checker=GameChecker({9.0: lies})),
+            "another kind": gameplay_run(t / "k", script=approved_script((8.0, 10.0)), checker=GameChecker({9.0: lies})),
+            "a look reaches out": gameplay_run(t / "o", script=blood_script((8.6, 10.0)), checker=GameChecker({9.0: lies})),
+            "other seconds": gameplay_run(t / "s", script=blood_script((12.0, 14.0)), checker=GameChecker({9.0: lies})),
+            "blood beside them": gameplay_run(t / "b", script=blood_script((8.0, 9.5)),
+                                              checker=GameChecker({9.0: lies, 9.7: {"blood_or_gore": True}})),
+            "the index saw it": gameplay_run(t / "i", script=blood_script((8.0, 10.0)), checker=GameChecker({9.0: lies}),
+                                             sheets=((6.0, "A man lies in blood on the grass."),)),
+        }
+        # The same seconds of another recording that the script shows too: that approval says nothing about this one
+        second = "input/Grand Theft Auto VI_20261101130000.mp4"
+        other = blood_script((8.0, 10.0), file=second)
+        other["lines"][1]["beats"][0] = {"beat": "full", "file": second, "at": "0:14.0"}
+        (t / "r" / "gta" / "input").mkdir(parents=True)
+        shutil.copy(t / "a" / "gta" / GAME, t / "r" / "gta" / second)
+        runs["another recording"] = gameplay_run(t / "r", script=other, checker=GameChecker({9.0: lies}))
+        log = json.loads((runs["approved"]["out"] / "log.json").read_text(encoding="utf-8"))
+        claims = (runs["approved"]["out"] / "claims.txt").read_text(encoding="utf-8")
+    why = {k: r["why"] for k, r in runs.items()}
+    flag = [x for x in runs["approved"]["lines"] if x.startswith("FLAG: APPROVED") and "blood" in x and WHY_TATTOO in x]
+    stopped = [k for k, r in runs.items() if r["ready"] is False and r["error"] is None and "never shown: a body at" in why[k]]
+    return (runs["approved"]["ready"] and len(flag) == 1 and "FLAG: BLOOD at" in " ".join(runs["approved"]["lines"])
+            and stopped == [k for k in runs if k != "approved"]
+            and log["approved"] == [{"file": GAME, "from_s": 8.0, "to_s": 10.0, "why": WHY_TATTOO, "labels": ["blood"]}]
+            and WHY_TATTOO in claims and "not blood" in claims), (why, log.get("approved"))
+
+
+@check
+def dec24_a_blood_approval_covers_nothing_but_blood():
+    """Everything else stays blocked in those seconds: the cutscene and phone labels and answers, a menu, a child near harm (blood
+    counts there as before), blood in the Short's first 7 s, what the bank never shows, posted footage, and a look with no
+    answer. "blood" is true or left out, and never together with "map": each approval says one thing"""
+    lies, inside = {"note": "A man's dead body on the grass.", "blood_or_gore": True}, blood_script((8.0, 12.0))
+    cut = [("driving", 0.0, 8.0), ("cutscene", 8.0, 12.0), ("driving", 12.0, 20.0)]
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        runs = {
+            "not clean": gameplay_run(t / "c", script=inside, segments=cut),
+            "phone on screen": gameplay_run(t / "p", script=inside, checker=GameChecker({9.0: {"phone_screen": True}})),
+            "menu or map": gameplay_run(t / "m", script=inside, checker=GameChecker({9.0: {"menu_or_map": True}})),
+            "a child": gameplay_run(t / "k", script=inside, checker=GameChecker({9.0: {**lies, "note": "A child near a dead body."}})),
+            "first 7 s": gameplay_run(t / "f", script=inside, checker=GameChecker({10.5: lies})),
+            "the bank never shows": gameplay_run(t / "b", script=inside, checker=GameChecker({9.0: lies}), never=[
+                {"id": "x-1", "video": GAME_STEM, "start_s": 8.0, "end_s": 10.0, "why": ["a body at 0:08 and blood at 0:09"]}]),
+            "posted or rejected": gameplay_run(t / "u", script=inside, checker=GameChecker({9.0: lies}), used={
+                "shorts": [{"name": "old", "spans": [[GAME_STEM, 9.0, 9.5]], "status": "posted"}]}),
+            "no usable answer": gameplay_run(t / "n", script=inside, checker=BlankChecker(9.0)),
+        }
+        wrong = [gameplay_run(t / f"w{n}", script=blood_script((8.0, 10.0), **bad)) for n, bad in enumerate(
+            ({"blood": False}, {"blood": "yes"}, {"map": True}, {"why": " "}))]
+    why = {k: r["why"] for k, r in runs.items()}
+    return (all(r["ready"] is False and r["error"] is None and k in why[k] for k, r in runs.items())
+            and all("approved" in (r["error"] or "") and r["rendered"] == [] for r in wrong)), (why, [r["error"] for r in wrong])
+
+
 # --- Payoff first (Nov 30): an info Short opens at 0:00 on the result it promises ---
 
 PAYOFF_BEAT = {"beat": "full", "file": GAME, "at": "0:12.0", "payoff_at": "0:14.5", "payoff": True}

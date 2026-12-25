@@ -99,7 +99,8 @@ A saved length is 15, 30 or 60 s ("Save short video clip") or 3, 5, 15 or 30 min
 
 Before it copies anything (R2#4, R2#5): two videos with one name are listed and neither is copied, and a new file is
 copied only when its size and time stayed the same for 10 s and ffprobe reads its picture near its end. A file still
-being copied into the folder is listed and left for the next run.
+being copied into the folder is listed and left for the next run. ffprobe sometimes answers nothing about a whole file,
+so it is asked up to 3 times before a file is called unreadable (Dec 24).
 
 On Nov 30 that made 6 recordings, 5 unsure and no clips (by the Dec 1 rule the 5 would be clips; they were already
 copied, so `import_record.json` skips them: the owner moves them by hand). The names are the time each file was saved (its end), clips
