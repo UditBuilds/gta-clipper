@@ -169,7 +169,7 @@
     {
      "beat": "full",
      "file": "input/Grand Theft Auto VI_20261221230051.webm",
-     "at": "0:42.68",
+     "at": "0:42.05",
      "focus": [
       0.66,
       0.385
@@ -196,14 +196,29 @@
      "file": "input/Grand Theft Auto VI_20261221230051.webm",
      "at": "1:03.4",
      "focus": [
-      0.505,
-      0.392
+      0.385,
+      0.45
      ],
-     "tighter": 1.28,
+     "tighter": 1.5,
      "hide_subtitles": true,
-     "seconds": 2.12,
+     "seconds": 1.06,
      "audio": "game",
-     "caption": "\"Honestly kinda surprised|the *piss move* worked.\""
+     "caption": "\"Honestly kinda|*surprised*"
+    },
+    {
+     "beat": "full",
+     "file": "input/Grand Theft Auto VI_20261221230051.webm",
+     "at": "1:04.46",
+     "focus": [
+      0.575,
+      0.45
+     ],
+     "tighter": 1.5,
+     "hide_subtitles": true,
+     "seconds": 1.06,
+     "audio": "game",
+     "caption": "the *piss move*|worked.\"",
+     "follows": true
     }
    ],
    "green": [],
