@@ -86,9 +86,24 @@
           ],
           "tighter": 1.5,
           "hide_subtitles": true,
-          "seconds": 2.7,
+          "seconds": 1.55,
           "audio": "game",
-          "caption": "\"Let's do this! *Paleo style!*"
+          "caption": "\"*Let's do this!*"
+        },
+        {
+          "beat": "full",
+          "file": "input/Grand Theft Auto VI_20261221230051.webm",
+          "at": "0:30.4",
+          "focus": [
+            0.572,
+            0.392
+          ],
+          "tighter": 1.28,
+          "hide_subtitles": true,
+          "seconds": 1.15,
+          "audio": "game",
+          "caption": "*Paleo style!*",
+          "follows": true
         },
         {
           "beat": "full",
@@ -158,7 +173,7 @@
       "red": []
     },
     {
-      "say": "He peed at it. And the panther turned around and ran away.",
+      "say": "And yes, he really was peeing while the panther ran away.",
       "facts": [
         "own-panther-peed"
       ],
@@ -166,14 +181,14 @@
         {
           "beat": "full",
           "file": "input/Grand Theft Auto VI_20261221230051.webm",
-          "at": "0:47.0",
+          "at": "0:46.95",
           "focus": [
             0.475,
             0.392
           ],
           "tighter": 1.28,
           "hide_subtitles": true,
-          "seconds": 1.0
+          "seconds": 1.05
         },
         {
           "beat": "full",
@@ -191,7 +206,7 @@
           "file": "input/Grand Theft Auto VI_20261221230051.webm",
           "at": "1:03.42",
           "focus": [
-            0.48,
+            0.49,
             0.392
           ],
           "tighter": 1.28,
