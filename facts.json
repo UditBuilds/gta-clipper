@@ -1310,6 +1310,19 @@
      "footage": {"video": "Grand Theft Auto VI_20261217172954", "from_s": 18.0, "to_s": 34.0},
      "picture": "C:\\AI\\gta\\review\\2026-12-22\\factory\\scratch\\n1.jpg",
      "checked_on": null,
-     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 22 factory test): one run, not \"always\"."}
+     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 22 factory test): one run, not \"always\"."},
+
+    {"id": "own-beach-thousand-dollar-bet",
+     "kind": "own footage",
+     "claim": "The game shows, in _20261212152654: on the grass by the beach a shirtless man with a tattooed arm tells Jason \"A thousand bucks says you can't choke me out! I'll let you set it up and everything, huh?\" (1:50.3-1:55.2) and \"Thousand bucks.\" (1:55.6-1:56.2); Jason says \"Okay. Let's go.\" (1:58-1:59.7). The screen offers \"GRAB\" (2:03.5-2:04.3) and Jason grabs him from behind and locks the hold (2:04.5-2:07). In the hold the man says \"My neck muscles are like a steel cage... around my carotid...\" (2:14.4-2:18.8), then taps on Jason's arm and says \"Okay! Tap! Tap! Tap, I'm tapping! I'm tapping!\" (2:28.5-2:32.6). Jason holds on (to 2:38.4) and the man falls and lies still on the grass (2:39-2:41). The screen offers \"LOOT\" or \"PICK UP\" (2:41.3-2:46), Jason searches him (2:46-2:47.7) and \"+ $1,053\" with a green wallet comes up at the right (2:47.9-2:50.2); the cash at the top right then reads $1,486.",
+     "safe_wording": "this guy bets you a thousand dollars ($1,000) that you can't choke him out; my neck muscles are like a steel cage; seconds later he taps: Okay! Tap! Tap! Tap! I'm tapping!; I held on anyway, and he went to sleep; the money was in his pocket (+ $1,053)",
+     "status": "confirmed",
+     "time_sensitive": false,
+     "source": "own footage: C:\\AI\\gta\\marked\\Grand Theft Auto VI_20261212152654.webm, 109-171 s",
+     "footage": {"video": "Grand Theft Auto VI_20261212152654", "from_s": 109.0, "to_s": 171.0},
+     "picture": "C:\\AI\\gta\\review\\2026-12-24\\cut-pack\\Grand Theft Auto VI_20261212152654_103-171\\sheet.jpg",
+     "checked_on": "2026-12-24",
+     "checked_by": "owner",
+     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 24): one run, not \"always\". Read from frames 2 to 4 a second and the game's subtitles at full size. \"Went to sleep\" is our word: he lies still to the end of the clip (2:54) and the game doesn't say asleep or dead. The game never says the $1,053 is the bet: it is what LOOT gave. The game's subtitles call him by a rude name, so no shot shows them; at 2:33.6-2:35.3 he swears."}
   ]
 }

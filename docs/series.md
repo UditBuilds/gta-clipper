@@ -123,6 +123,19 @@ names a menu stops them too.
 At a render the safety question ("menu or map?") is a FLAG there by the same test on its note. On nine looks at real maps it passed
 eight; the ninth had the story list open over the map, which counts as a menu. Pick seconds with the plain map.
 
+**When what looks like blood isn't (Dec 24).** The local model took a man's red tattoo sleeve for blood. He lay on the grass, and "a body and
+blood" is never shown. Once you have watched those seconds yourself, say so:
+
+```json
+"approved": [{"file": "marked/....webm", "from_s": "2:46", "to_s": "2:50", "why": "It's his red tattoo, not blood", "blood": true}]
+```
+
+- It lets only "a body and blood" through, as a FLAG with your reason, and only where every look that saw blood lies wholly inside
+  those seconds. A second outside them stops the Short as before, so keep the shots inside.
+- Everything else still stops it there: cutscene, phone, menu and loading labels and answers (they need an entry of their own), a child
+  near harm, blood in the first 7 seconds, posted footage, the bank's never-shown list, swearing.
+- `--check` can't tell you about blood: only a render asks the safety question.
+
 A loading screen, posted footage, the never-shown list and blood are stopped as before.
 
 ## 4. The opening report
@@ -230,6 +243,18 @@ the picture just above them. Not carried yet: the payoff flash of `"open_on": "p
 - A game-audio shot that hides its subtitles is not stopped for a crop that cuts them.
 - It hides the game's words only: what is heard is checked as before (Whisper), and a game-audio shot still says FLAG: LISTEN.
 - The band covers the right edge of the big minimap (it ends at 23.4 % across) only where that is in the picture: a 16:9 card.
+
+**A piece of the game's own screen over the shot (Dec 24).** GTA 6 writes "+ $1,053" at the right edge of its picture, and no 9:16 part of
+the picture holds that and the people in the middle. `"inset"` on a `full` video shot lays that piece of the same frames over it:
+
+```json
+{"beat": "full", "file": "marked/....webm", "at": "2:47.7", "focus": [0.46, 0.55], "tighter": 1.3,
+ "inset": {"box": [1742, 408, 150, 40], "zoom": 4, "at": [510, 560]}}
+```
+
+`box` is x, y, width and height in the footage's own pixels, `zoom` how many times larger it is shown (up to 5), `at` where its middle goes on
+the 1080x1920 screen. It gets a thin white edge. It must stay in the safe area above the captions, and it can't go with a label, marks, an open
+card, a top banner or a subscribe pill, or show the rows of subtitles that the shot hides.
 
 ## 8. The opening: line 1's own shot unless asked (Dec 19)
 
