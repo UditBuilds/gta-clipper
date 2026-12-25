@@ -84,7 +84,7 @@ SUITES = [
     suite("storytest", ".venv-tts", 7, frozen=True),        # /launch's story rules and gate (Dec 1: frozen)
     suite("editortest", ".venv-tts", 83),
     suite("checktest", ".venv-tts", 10),                     # make_short.py --check without a render (Dec 15)
-    suite("seriestest", ".venv-tts", 82),                    # series.json, game-audio shots, map approvals, deep lock-ons (Dec 16 d, 17), one story (Dec 18), the review of PR 69 (Dec 18 b), of PR 71 (Dec 18 c), a tighter shot, the game's words (Dec 22)
+    suite("seriestest", ".venv-tts", 85),                    # series.json, game-audio shots, map approvals, deep lock-ons (Dec 16 d, 17), one story (Dec 18), the review of PR 69 (Dec 18 b), of PR 71 (Dec 18 c), a tighter shot, the game's words (Dec 22)
     suite("previewtest", ".venv-tts", 13),                    # make_short.py --preview, the repeats warning (Dec 22)
     suite("checkpacktest", ".venv-tts", 8),                   # checkpack.py: what a fresh checker of a Short gets (Dec 22)
     suite("stopstest", ".venv-tts", 16),                      # stops.py: blur, black bars, "wasted", a dark start (Dec 22)
@@ -149,6 +149,7 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 8                  # + of Dec 23 b (Gemini's review of PR 88: watchtest)
     MINIMUM[_tier] += 14                 # + of Dec 23 c (watch.py finished: watchtest)
     MINIMUM[_tier] += 7                  # + of Dec 24 (watch.py's one list, and a place for the newest save: watchtest)
+    MINIMUM[_tier] += 3                  # + of Dec 25 ("brighten", a gamma lift on the footage alone: seriestest)
 MINIMUM["quick"] += 1                    # + of Dec 23: watchtest's look at Dec 22's nine real traces (needs C:\AI\gta)
 MINIMUM["quick"] += 1                    # + of Dec 17: seriestest's look at the real music folder needs C:\AI\gta (not on GitHub)
 MINIMUM["quick"] += 2                    # + of Dec 22 b: stopstest's looks at real deaths and at the posted Shorts (need C:\AI\gta)

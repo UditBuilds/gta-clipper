@@ -2226,6 +2226,131 @@ def u3_check_and_render_warn_when_the_picture_cuts_before_3_s_and_never_block():
                                                                              early["last"], render)
 
 
+# --- Dec 25: "brighten", a gamma lift on the footage alone (docs/series.md): the ATM robber stands in the shade of a railway bridge ---
+
+BRIGHT_BEATS = {"full": {"beat": "full", "file": FILE, "at": "2"},
+                "tighter": {"beat": "full", "file": FILE, "at": "3", "tighter": 1.4, "focus": [0.5, 0.4]},
+                "card": {"beat": "card", "file": FILE, "at": "4", "card_aspect": "16:9"},
+                "lockon": {"beat": "lockon", "file": FILE, "at": "5", "box": [500, 200, 200, 150], "label": "HERE"},
+                "compare": {"beat": "compare", "top": {"file": FILE, "at": "6"}, "bottom": {"file": FILE, "at": "20"}},
+                "text card": {"beat": "card", "card": "19 NOV", "bg": FILE},
+                "still": {"beat": "full", "file": "input/still.png"}, "still card": {"beat": "card", "file": "input/still.png"}}
+
+
+def bright_filters(root, tmp, brighten=None):
+    """{beat: the filters render_segment gives ffmpeg} for a script with one shot of every kind, its slots made as render() makes
+    them, and the slots. Nothing is encoded."""
+    path = Path(tmp) / "bright.json"
+    path.write_text(json.dumps({"title": "Bright", "voice": "am_puck", **({"brighten": brighten} if brighten else {}),
+                                "lines": [{"say": "Some words here.", "beats": [b]} for b in BRIGHT_BEATS.values()]}), encoding="utf-8")
+    script = explainer.load_script(path, root)
+    slots = explainer.plan_slots(script["lines"], [i * 1.0 for i in range(len(BRIGHT_BEATS))], 30 * len(BRIGHT_BEATS), False)
+    explainer.assign_motions(slots, "bright")
+    explainer.assign_backgrounds(slots)
+    explainer.plan_videos(slots)
+    seen, real = {}, explainer.ffmpeg
+    for name, slot in zip(BRIGHT_BEATS, slots):
+        slot["grade"] = script["grade"]
+        if script["brighten"]:
+            slot["brighten"] = script["brighten"]
+
+        def spy(args, *a, **k):
+            words = [str(x) for x in args]
+            at = next((words.index(flag) for flag in ("-filter_complex", "-vf") if flag in words), None)
+            if at is not None and words[-1].endswith("segment.mkv"):
+                seen[name] = words[at + 1]
+                return ""
+            return real(args, *a, **k)
+        explainer.ffmpeg = spy
+        try:
+            explainer.render_segment(slot, Path(tmp) / "segment.mkv", ["-c:v", "libx264"])
+        finally:
+            explainer.ffmpeg = real
+    return seen, slots
+
+
+@check
+def a_script_without_brighten_gives_ffmpeg_what_it_did_before():
+    """old scripts render the same: without "brighten" the full-screen, tighter and lock-on filters are word for word those of before
+    Dec 25, and no shot of any kind has the lift in it. With it, each footage shot differs by the lift alone, and still pictures,
+    still cards and text cards over footage don't differ at all"""
+    import steady
+    with tempfile.TemporaryDirectory() as tmp:
+        root = game_world(tmp)
+        explainer.ffmpeg(["-f", "lavfi", "-i", "testsrc2=s=1280x720", "-frames:v", "1", root / "input" / "still.png"])
+        plain, slots = bright_filters(root, tmp)
+        lit, _ = bright_filters(root, tmp, 1.3)
+    lift = f",{steady.lift_filter(1.3)}"
+    tail = f"setsar=1,{explainer.GRADE},{explainer.VIGNETTE},format=yuv420p,tpad=stop=-1:stop_mode=clone"
+    x, y, w, h = explainer.crop_box(slots[1]["visual"])[:4]
+    old = {"full": "fps=30,scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,"
+                   "crop=1080:1920:x='clip(0.5000*iw-540,0,iw-1080)':y='clip(0.5000*ih-960,0,ih-1920)'," + tail,
+           "tighter": f"fps=30,crop={w}:{h}:{x}:{y},scale=1080:1920:flags=lanczos:out_color_matrix=bt709:out_range=tv,{tail}"}
+    footage = ("full", "tighter", "card", "lockon", "compare")
+    return (set(plain) == set(lit) == set(BRIGHT_BEATS) and all(plain[k] == want for k, want in old.items()) and plain["lockon"].endswith(tail)
+            and not any("lutyuv=y='round(" in f for f in plain.values())
+            and all(lift in lit[k] and lit[k].replace(lift, "") == plain[k] for k in footage) and lit["compare"].count(lift) == 2
+            and all(lit[k] == plain[k] for k in BRIGHT_BEATS if k not in footage)), {
+        k: (plain.get(k, "")[-160:], lit.get(k, "")[-220:]) for k in BRIGHT_BEATS if k in ("full", "tighter", "card")}
+
+
+@check
+def brighten_lifts_the_picture_and_leaves_black_white_and_the_card_round_it():
+    """Rendered: a full-screen shot of a black, a dark, a mid and a white bar. With brighten 1.3 black and white stay, dark and mid
+    come up as the gamma says. In a framed card the picture is brighter while the card's edge and the backdrop stay as they were"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, t = game_world(tmp), Path(tmp)
+        bars = root / "input" / "bars.mkv"                       # four flat bars across the 9:16 middle of the picture: Y 16, 50, 110, 235
+        explainer.ffmpeg(["-f", "lavfi", "-i", "color=c=black:s=1280x720:r=30:d=3,format=yuv420p,geq=lum='if(lt(X,540),16,if(lt(X,640),50,"
+                          "if(lt(X,740),110,235)))':cb=128:cr=128,setparams=range=tv", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "4",
+                          "-color_range", "tv", bars])
+        encode, got = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "6"], {}
+        for beat in ("full", "card"):
+            for gamma in (None, 1.3):
+                doc = t / "bars.json"
+                doc.write_text(json.dumps({"title": "Bars", "voice": "am_puck", "lines": [{"say": "Some words here.", "beats": [
+                    {"beat": beat, "file": "input/bars.mkv", "at": "0.5", **({"card_aspect": "16:9"} if beat == "card" else {})}]}]}), encoding="utf-8")
+                slots = explainer.plan_slots(explainer.load_script(doc, root)["lines"], [0.0], 20, False)
+                explainer.assign_motions(slots, "bars")
+                explainer.assign_backgrounds(slots)
+                explainer.plan_videos(slots)
+                if gamma:
+                    slots[0]["brighten"] = gamma
+                out = t / f"{beat}{gamma}.mkv"
+                explainer.render_segment(slots[0], out, encode)
+                raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "0.3", "-i", str(out), "-frames:v", "1", "-vf", "extractplanes=y",
+                                      "-f", "rawvideo", "-"], capture_output=True).stdout
+                got[beat, gamma] = np.frombuffer(raw, np.uint8).reshape(1920, 1080).astype(float)
+                box = slots[0]["visual"].get("frame")
+    level = lambda g, x: float(got["full", g][900:1000, x - 20:x + 20].mean())
+    want = lambda y: 16 + 219 * ((y - 16) / 219) ** (1 / 1.3)
+    was, now = [[level(g, x) for x in (120, 400, 660, 960)] for g in (None, 1.3)]
+    ox, oy, ow, oh = box["outer"]
+    change = np.abs(got["card", 1.3] - got["card", None])
+    inside = float(change[oy + oh // 2 - 40:oy + oh // 2 + 40, ox + ow // 2 - 60:ox + ow // 2 + 60].mean())
+    outside = max(float(change[:oy - 60].mean()), float(change[oy + oh + 60:].mean()), float(change[oy + 2:oy + 5, ox + 80:ox + ow - 80].mean()))
+    return (abs(now[0] - was[0]) <= 1 and abs(now[3] - was[3]) <= 1 and all(abs(now[i] - want(was[i])) <= 2 and now[i] > was[i] + 8 for i in (1, 2))
+            and inside > 8 and outside < 0.6), (was, now, [want(y) for y in was], inside, outside)
+
+
+@check
+def brighten_is_a_number_over_1_and_make_short_hands_it_on():
+    """brighten is over 1 and up to BRIGHTEN_MAX: words, true, 1, 0.8 and 9 stop the script and the message says what it takes. A
+    script that make_short checks keeps it, and one without it has none"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, bad = game_world(tmp), {}
+        lines = [shot(1), shot(3)], [shot(6)], [shot(9)], [shot(13)]
+        for value in ("bright", True, 1, 0.8, 9):
+            try:
+                loaded(game_script(*lines, brighten=value), root)
+                bad[str(value)] = ""
+            except (explainer.ScriptError, make_short.ShortError) as e:
+                bad[str(value)] = str(e)
+        good, none = loaded(game_script(*lines, brighten=1.3), root), loaded(game_script(*lines), root)
+    return (all("brighten" in why and "1.6" in why for why in bad.values()) and good["brighten"] == 1.3 and none["brighten"] is None), (
+        bad, good["brighten"], none["brighten"])
+
+
 def main():
     heavy.main_guard("seriestest.py")     # one heavy job at a time: it makes tiny videos with ffmpeg
     sys.exit(0 if testkit.run(CHECKS) else 1)

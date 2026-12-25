@@ -204,6 +204,9 @@ BG_SMALL = (270, 480)                # blurred at this size, which is cheap, the
 # The colour grade on every picture (the card's, or the full screen): a little more contrast and colour, and a soft
 # vignette over the whole frame. "grade": false turns both off.
 GRADE, VIGNETTE = "eq=contrast=1.09:saturation=1.25", "vignette=angle=0.35"
+# "brighten" (Dec 25, opt-in): a gamma lift (steady.lift_filter: black stays black) on the footage's own picture, for a dark
+# recording: a number over 1, up to BRIGHTEN_MAX. Never on still pictures, text cards, card edges, blurred backdrops, captions or labels.
+BRIGHTEN_MAX = 1.6
 
 # Labels: a pill on the card's top or bottom edge (or near the screen's top or bottom in "full", or on a text card),
 # popping in with an overshoot just after the shot starts. Colour has a meaning.
@@ -308,7 +311,7 @@ SHOT_KEYS = {"file", "card", "at", "focus", "pan", "weight", "layout", "card_asp
 CARD_KEYS = {"card", "weight", "bg", "label"}
 SCRIPT_KEYS = {"title", "voice", "speed", "open_card", "music", "music_volume", "sfx", "lines", "layout",
                "caption_style", "grade", "end_pill", "game_volume", "loop_ending", "top_banner", "game_music",
-               "game_shot_volume"}
+               "game_shot_volume", "brighten"}
 # "tighter" (Dec 22, opt-in): a full-screen video shot framed tighter, its 9:16 part this many times smaller around its focus
 # ([x, y]). With "hide_subtitles" that part must end above SUBTITLE_TOP, the first row the game writes its subtitles in (one or
 # two lines, seen from 0.83 down; a third line would start at 0.79): they are outside the picture, so nothing is blurred.
@@ -1090,6 +1093,11 @@ def load_script(path, root):
     if not isinstance(grade, bool):
         problems.append("grade is true (a little more contrast and colour, and a soft vignette) or false (none)")
         grade = True
+    brighten = script.get("brighten")
+    if brighten is not None and (isinstance(brighten, bool) or not isinstance(brighten, (int, float)) or not 1 < brighten <= BRIGHTEN_MAX):
+        problems.append(f"brighten is how much the footage's dark parts are lifted (a gamma): a number over 1, up to {BRIGHTEN_MAX:g}, "
+                        "such as 1.3; leave it out for none")
+        brighten = None
     loop_ending = script.get("loop_ending", True)
     if not isinstance(loop_ending, bool):
         problems.append("loop_ending is true (the last 1.5 s show the first shot again, so the Short loops) or false "
@@ -1181,7 +1189,7 @@ def load_script(path, root):
             "music_volume": float(music_volume), "sfx": sfx, "lines": parsed, "layout": layout,
             "caption_style": caption_style, "grade": grade, "notes": notes, "end_pill": pill,
             "game_volume": float(game_volume), "loop_ending": loop_ending, "top_banner": top_banner,
-            "game_music": game_music, "game_shot_volume": float(shot_volume)}
+            "game_music": game_music, "game_shot_volume": float(shot_volume), "brighten": brighten}
 
 
 def parse_top_banner(value):
@@ -3611,6 +3619,14 @@ def graded(grade):
     return f",{GRADE},{VIGNETTE}" if grade else ""
 
 
+def brightened(gamma):
+    """The script's "brighten" as the filter that lifts a shot's footage, to come before the grade, or nothing."""
+    if not gamma:
+        return ""
+    import steady                                # here, not at the top: only a script that asks needs it
+    return f",{steady.lift_filter(gamma)}"
+
+
 def image_filter(visual, motion, frames, tail=FINISH):
     """Crop to 9:16 (or the card's shape) around the focus, enlarge, then move a window over it. A reveal pans over the
     whole picture instead. tail ends the chain."""
@@ -3649,21 +3665,21 @@ def reveal_filter(visual, motion, frames, tail=FINISH):
             f"crop={window}:{tall}:x='{x}':y=0,scale={ow}:{oh}:flags=lanczos{blur}{tail}")
 
 
-def video_filter(focus=0.5, focus_y=0.5, grade=False):
+def video_filter(focus=0.5, focus_y=0.5, grade=False, brighten=None):
     """Fill the frame, cropping around the focus. tpad holds the last frame if the file runs out."""
     return (f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos:{COLOUR_OUT},"
             f"crop={W}:{H}:x='clip({focus:.4f}*iw-{W // 2},0,iw-{W})':y='clip({focus_y:.4f}*ih-{H // 2},0,ih-{H})',"
-            f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
+            f"setsar=1{brightened(brighten)}{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
 
 
-def tighter_video_filter(visual, grade=False):
+def tighter_video_filter(visual, grade=False, brighten=None):
     """A video shot with its own "tighter" (Dec 22): video_filter, on the smaller part of the picture crop_box gives."""
     x, y, crop_w, crop_h = crop_box(visual)[:4]
     return (f"fps={FPS},crop={crop_w}:{crop_h}:{x}:{y},scale={W}:{H}:flags=lanczos:{COLOUR_OUT},"
-            f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
+            f"setsar=1{brightened(brighten)}{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
 
 
-def lock_video_filter(visual, motion, grade=False):
+def lock_video_filter(visual, motion, grade=False, brighten=None):
     """A lock-on over a video: the 9:16 part around the region at twice the screen's size, then the lock-on's zoom a
     frame at a time (zoompan makes one frame from each). A deep one (Dec 17) takes its window from the picture laid on its
     own blurred, darkened copy, padded on every side (place_deep_lock)."""
@@ -3683,11 +3699,11 @@ def lock_video_filter(visual, motion, grade=False):
                 f"crop={round(cw)}:{round(ch)}:{round(wx + pad)}:{round(wy + pad)},"
                 f"scale={W * 2}:{H * 2}:flags=bicubic:{COLOUR_OUT},"
                 f"zoompan=z='{zoom}':x='{across}':y='{down}':d=1:s={W}x{H}:fps={FPS},"
-                f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
+                f"setsar=1{brightened(brighten)}{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
     x, y, crop_w, crop_h = crop_box(visual)[:4]
     return (f"fps={FPS},crop={crop_w}:{crop_h}:{x}:{y},scale={W * 2}:{H * 2}:flags=bicubic:{COLOUR_OUT},"
             f"zoompan=z='{zoom}':x='{across}':y='{down}':d=1:s={W}x{H}:fps={FPS},"
-            f"setsar=1{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
+            f"setsar=1{brightened(brighten)}{graded(grade)},format=yuv420p,tpad=stop=-1:stop_mode=clone")
 
 
 def source_args(path):
@@ -3849,7 +3865,7 @@ def framed_graph(slot):
         source = f"{before}{name}fps={FPS},"
         x, y, w, h = crop_box(visual)[:4]
         picture = (f"crop={w}:{h}:{x}:{y},scale={cw}:{ch}:flags=lanczos:{COLOUR_OUT},setsar=1,"
-                   "tpad=stop=-1:stop_mode=clone")
+                   f"tpad=stop=-1:stop_mode=clone{brightened(slot.get('brighten'))}")
     grow = ""
     if slot.get("card_in"):
         s = f"({CARD_IN_FROM}+{1 - CARD_IN_FROM:.2f}*(1-pow(1-min(t/{CARD_IN_S}\\,1)\\,2)))"
@@ -3885,7 +3901,7 @@ def compare_graph(slot):
         else:
             x, y, w, h = crop_box(side)[:4]
             chain = (f"fps={FPS},crop={w}:{h}:{x}:{y},scale={cw}:{ch}:flags=lanczos:{COLOUR_OUT},setsar=1,"
-                     "tpad=stop=-1:stop_mode=clone")
+                     f"tpad=stop=-1:stop_mode=clone{brightened(slot.get('brighten'))}")
         return chain + (f",{GRADE}" if grade else "") + ",format=rgba"
     grow = ""
     if slot.get("card_in"):
@@ -3914,7 +3930,7 @@ def render_segment(slot, out, encode):
     """One visual as its exact number of frames. -an: a source's own audio never comes along. A slot's grade is off
     unless render() turns it on, so the pieces render as they did before PR 17 when called on their own."""
     visual, frames = slot["visual"], slot["frames"]
-    grade = slot.get("grade", False)
+    grade, brighten = slot.get("grade", False), slot.get("brighten")
     still = ["-loop", "1", "-framerate", FPS]
     if visual["kind"] in ("card", "snippet"):
         behind = visual["bg"]
@@ -3948,9 +3964,9 @@ def render_segment(slot, out, encode):
         how = ["-vf", picture]
     else:
         inputs = picture_input(visual, slot, slot["start_s"])
-        picture = (lock_video_filter(visual, slot["motion"], grade) if visual.get("lock")
-                   else tighter_video_filter(visual, grade) if visual.get("tighter")
-                   else video_filter(visual.get("focus", 0.5), visual.get("focus_y", 0.5), grade))
+        picture = (lock_video_filter(visual, slot["motion"], grade, brighten) if visual.get("lock")
+                   else tighter_video_filter(visual, grade, brighten) if visual.get("tighter")
+                   else video_filter(visual.get("focus", 0.5), visual.get("focus_y", 0.5), grade, brighten))
         before, name = source_graph(slot)
         how = ["-filter_complex", f"{before}{name}{picture}"] if before else ["-vf", picture]
     ffmpeg([*inputs, "-an", "-sn", "-dn", *how, "-frames:v", frames, *encode, *COLOUR_TAGS, out])
@@ -4037,6 +4053,8 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
         voice_under = hush_voice(run_dir / "voice.wav", game_shots) if game_shots else None    # Dec 17 (#11)
         for slot in slots:
             slot["grade"] = script["grade"]
+            if script["brighten"]:
+                slot["brighten"] = script["brighten"]
         last_line = sum(s["frames"] for s in slots if s["line"] == len(script["lines"]) - 1 and not s.get("loop_tail"))
         warnings += slot_warnings(slots, script["lines"], last_line)
         warnings += runtime_warnings(voice_s)
@@ -4139,6 +4157,7 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
                             if script["caption_style"] == "v4" else
                             "2-4 words, the one being said turns yellow; tagged words keep their colour (green tags draw cyan)"),
                "look": {"caption_style": script["caption_style"], "grade": script["grade"],
+                        **({"brighten": script["brighten"]} if script["brighten"] else {}),
                         "layout": script["layout"] or "framed for landscape pictures, full for portrait",
                         "captions_hidden_over_cards_s": [[round(a, 3), round(b, 3)] for a, b in hidden]},
                "longest_quiet_s": round(quiet, 2), "words": len(words),
@@ -4234,7 +4253,8 @@ def render(script_path, root, out_root, run_dir=None, amend_log=None):
     framed = sum(1 for v in own if v.get("layout") == "framed")
     cards = sum(1 for v in own if v["kind"] == "card")
     print(f"  Look: {framed} framed, {sum(1 for v in own if v.get('layout') == 'full')} full screen, {cards} text cards; "
-          f"{script['caption_style']} captions; grade {'on' if script['grade'] else 'off'}")
+          f"{script['caption_style']} captions; grade {'on' if script['grade'] else 'off'}"
+          + (f"; footage brightened, gamma {script['brighten']:g}" if script["brighten"] else ""))
     beats = [v["beat"] for v in own if v.get("beat")]
     if beats:
         print("  Beats: " + ", ".join(f"{beats.count(b)} {b}" for b in BEATS if b in beats)

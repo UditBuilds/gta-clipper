@@ -258,6 +258,19 @@ no payoff flash. With the flash: 51.0-59.8 %. On foot or a parked car: 48-61 %.
   (examples/series), the scooter bros and four tests Part 3 (examples), and the payoff-first and payoff-visible samples. The
   showroom asks for the flash (`"open_on": "payoff"`), so its opening is the same as v2.
 
+## 9. A dark recording: `"brighten"` (Dec 25)
+
+```json
+{"title": "...", "brighten": 1.3, "lines": [...]}
+```
+
+A gamma lift on the footage, for a whole script: a number over 1, up to 1.6. Off by default: without it every shot is rendered as before.
+
+- **It lifts** the recording's own picture in every kind of shot (full, tighter, lock-on, banner, framed card, compare). Black and white
+  stay where they are and only what is between comes up (`steady.lift_filter`), so the blacks don't turn grey.
+- **It never touches** captions, labels, still pictures, text cards, a card's edge or a blurred backdrop.
+- `--check`'s light line still measures the recording itself, before the lift. log.json says `"look": {"brighten": 1.3}`.
+
 ## What `--check` reads now
 
 It still starts no video encode, no Ollama, no Whisper and no voice, and takes no lock ([light-check.md](light-check.md)). For a
