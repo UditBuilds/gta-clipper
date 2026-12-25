@@ -1393,6 +1393,17 @@
      "picture": "C:\\AI\\gta\\review\\2026-12-24\\island\\stills\\guns.png",
      "checked_on": "2026-12-25",
      "checked_by": "owner",
-     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 24): four KINDS of guns; more than four hang there. He takes the SMG and the two rifles; the pistols and the sniper are only offered (the sniper still hangs there at 2:50), so never say he took all four. One visit, so never \"always\"."}
+     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 24): four KINDS of guns; more than four hang there. He takes the SMG and the two rifles; the pistols and the sniper are only offered (the sniper still hangs there at 2:50), so never say he took all four. One visit, so never \"always\"."},
+    {"id": "own-atm-robber-said-no",
+     "kind": "own footage",
+     "claim": "The game shows, in _20261120162122: a man in a blue shirt walks up to Jason and asks \"Finally. You know if there's, uh, uh, an ATM around here?\" (6:07-6:13.7). At 6:19.5-6:21.2 he demands Jason's cash, and the screen offers \"GIVE MONEY ($1,479)\" and \"DECLINE\" (from 6:19.8) and \"DEFUSE\". He pulls a gun (6:21-6:22). Jason declines: \"Yeah, no.\" (6:22.5-6:23.6). He asks \"What? You don't got any money? Like, not even quarters?\" (subtitle 6:24.5-6:27.3). Jason tries to defuse it (6:27.2-6:28.7); he says \"Aw, what? But-but, you don't see my gun?\" (subtitle from 6:29.4); Jason declines again: \"If I kicked your ass would that hurry this along?\" (6:30.2-6:31.8). He puts the gun away and says \"'Ey! That is... Yeah. Okay. I mean you got a point... I'm just gonna go.\" (subtitle 6:32.9-6:36.7) but stays. Jason threatens him once more (6:36.8-6:39) and he runs (6:39.1-6:42). No money is paid.",
+     "safe_wording": "a man asks me \"You know if there's an ATM around here?\", then he wants my cash: $1,479, one thousand four hundred seventy-nine dollars. I can pay or say no; he pulls a gun; I say \"Yeah, no.\" He says \"What? You don't got any money?\" and asks for quarters; I try to calm him down; \"If I kicked your ass, would that hurry this along?\"; he says \"'Ey! That is...\", I've got a point, and he's just gonna go; one more threat, and this robber runs; I kept my money",
+     "status": "unverified",
+     "time_sensitive": false,
+     "source": "own footage: C:\\AI\\gta\\input\\Grand Theft Auto VI_20261120162122.webm, 367-402 s",
+     "footage": {"video": "Grand Theft Auto VI_20261120162122", "from_s": 367.0, "to_s": 402.0},
+     "picture": "C:\\AI\\gta\\review\\2026-12-24\\robber\\clip-a.jpg",
+     "checked_on": null,
+     "note": "Unverified until the owner confirms it (`facts.py confirm ID`): own-footage facts are confirmed by the owner, never by Claude. DRAFT (Dec 24): one robber, one try, not \"every robber\". Read from frames once a second or closer and the game's subtitles. Three of his lines are in the subtitles only: speech-to-text and the loudness show no voice for \"not even quarters\", \"you don't see my gun\" and \"I mean you got a point... I'm just gonna go\" (each was cut off), so the Short's voice tells them. He says he goes at 6:33 but runs only after the last threat."}
   ]
 }
