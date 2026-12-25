@@ -42,8 +42,7 @@ how to test, and what not to touch.
    docs/light-check.md). Only facts the owner confirmed may be stated. Seconds of a recording the
    owner watched whose index label "cutscene" or "phone" is wrong go in the script's `"approved"` list, with the owner's
    why (docs/cleanup-2026-12-01.md); never add one without the owner's word. The same goes for `"map": true` on an entry (Dec
-   16): it also lets the game's full-screen map through there, never a menu or a loading screen. `"blood": true` (Dec 24) says that
-   what looks like blood in exactly those seconds isn't: it lifts only "a body and blood", nothing else (docs/series.md, section 3).
+   16): it also lets the game's full-screen map through there, never a menu or a loading screen.
    **Series, game audio, maps (Dec 16, docs/series.md):** `"series": "tests" | "mystery" | "cars" | "npc"` takes series.json's
    settings where the script gives none (the owner tunes that file); `"audio": "game"` with `"seconds"` on a shot plays the game's
    own sound with the voice silent; `--check` then prints every setting's origin and what the first 1.5 s show (`--opening` for any

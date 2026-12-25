@@ -1073,14 +1073,6 @@ APPROVED_MAP = ("in these seconds only, the index's \"cutscene\" and \"phone\" l
                 "question's note call it a map; menus, loading screens, the safety question's other answers, the footage "
                 "locks, the never-shown rules and the blood and swearing checks still run")
 
-# "blood": true on an approval (Dec 24, the owner: a man's red tattoo sleeve was taken for blood, and with him lying on the grass that
-# made "a body and blood", which no approval could lift). It says one thing only: what looks like blood in these seconds isn't. Only that
-# pair is let through by it, and only where every look that saw blood lies wholly inside the seconds. It gives none of the other approvals.
-APPROVED_BLOOD = ("in these seconds only, what the safety question calls blood is not blood, so \"a body and blood\" is let through there (as "
-                  "a flag) where every look that saw it lies wholly inside them; everything else still stops the Short: the cutscene, phone, "
-                  "menu and loading labels and answers, a child near harm, blood in the first 7 s, the footage locks, the bank's never-shown "
-                  "list and swearing")
-
 
 def reads_as_map(text):
     """Whether the model's words for some seconds say they show the game's map, and no menu."""
@@ -1094,18 +1086,17 @@ def clock(seconds):
 
 def approval_line(x):
     return (f"{x['file']} {clock(x['from_s'])}-{clock(x['to_s'])} ({x['from_s']:g}-{x['to_s']:g} s"
-            + (", a map" if x.get("map") else "") + (", not blood" if x.get("blood") else "") + f"): {x['why']}")
+            + (", a map" if x.get("map") else "") + f"): {x['why']}")
 
 
 def approval_means(x):
     """What an approval lets through, in words."""
-    return APPROVED_BLOOD if x.get("blood") else APPROVED_MAP if x.get("map") else APPROVED_ONLY
+    return APPROVED_MAP if x.get("map") else APPROVED_ONLY
 
 
 def approvals_of(script, root=None):
     """(approvals, problems) of the script's "approved" list. Each approval is {"file", "from_s", "to_s", "why"}, with
-    "map": true when its seconds show the game's map (Dec 16) or "blood": true when what looks like blood in them isn't (Dec 24), and
-    nothing else (never a bare true): a footage file the script shows, its seconds (148 or "2:28"), from_s before to_s,
+    "map": true when its seconds show the game's map (Dec 16), and nothing else (never a bare true): a footage file the script shows, its seconds (148 or "2:28"), from_s before to_s,
     and why in words. Returned as {file, from_s, to_s (floats), why, path (footage_path, for matching)}. A problem stops
     the Short before anything renders."""
     raw = script.get("approved")
@@ -1121,11 +1112,7 @@ def approvals_of(script, root=None):
         if isinstance(a, dict) and "map" in a and a["map"] is not True:
             problems.append(f"{where}: map is true (these seconds show the game's full-screen map) or left out")
             continue
-        if isinstance(a, dict) and "blood" in a and (a["blood"] is not True or "map" in a):
-            problems.append(f"{where}: blood is true (what looks like blood in these seconds isn't) or left out, and never with map: "
-                            "give each an entry of its own in approved")
-            continue
-        if not isinstance(a, dict) or set(a) - {"map", "blood"} != set(APPROVED_KEYS):
+        if not isinstance(a, dict) or set(a) - {"map"} != set(APPROVED_KEYS):
             problems.append(f"{where} must be {how}, and nothing else: {json.dumps(a, ensure_ascii=False)[:160]}")
             continue
         file, why = a["file"], a["why"]
@@ -1147,7 +1134,7 @@ def approvals_of(script, root=None):
             problems += [f"{where}: {b}" for b in bad]
             continue
         out.append({"file": file, "from_s": float(lo), "to_s": float(hi), "why": why.strip(),
-                    "path": footage_path(file, root), **{k: True for k in ("map", "blood") if k in a}})
+                    "path": footage_path(file, root), **({"map": True} if "map" in a else {})})
     return out, problems
 
 
@@ -1317,8 +1304,7 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
     taken = ([tuple(s) for e in used["shorts"] if footage_short.locked(e) and e.get("name") != name
               for s in e.get("spans", [])] + footage_short.rejected_spans(used))
     safety_what = {"phone_screen": "phone on screen", "cutscene": "cutscene"}   # safety.WHAT's, for the never-shown list
-    # Dec 24: an approval of what looks like blood is that alone; it is none of the label approvals below
-    not_blood, approved = [x for x in approved if x.get("blood")], [x for x in approved if not x.get("blood")]
+    approved = list(approved)
 
     def pretend(s, room, reason, as_map=False):
         """Approve one shot's seconds, with `room` more on each side, for this preview only, and write down that it is needed."""
@@ -1460,13 +1446,7 @@ def gameplay_checks(run_log, files, short, root=GTA_ROOT, shorts_dir=SHORTS_DIR,
                           + "; ".join(approval_line(y) for y in by) + ". Look at it"
                           for x, by in ok for _, _, what in safety.found([x], (*APPROVED_SAFETY, *(
                               [MAP_ANSWER] if any(x is y for y in shows_map) else [])))]
-                watched = [x for x in not_blood if x["path"] == footage_path(f, root) and x["from_s"] < b and a < x["to_s"]]
-                never_ok = safety.never_shown(rec, sheets, a, b)
-                stops = safety.never_shown(rec, sheets, a, b, [(x["from_s"], x["to_s"]) for x in watched]) if watched else never_ok
-                not_ready += [f"{where}: never shown: {w}" for w in stops]
-                if len(stops) < len(never_ok):            # only the pair "a body and blood", the last one, can go
-                    flags.append(f"APPROVED: {where}: never shown but for your word: {never_ok[-1]}; you say it isn't blood, so a flag, "
-                                 "not a block: " + "; ".join(approval_line(x) for x in watched) + ". Look at it")
+                not_ready += [f"{where}: never shown: {w}" for w in safety.never_shown(rec, sheets, a, b)]
                 flags += [f"BLOOD at {path.name} {library.hms(x)}-{library.hms(y)}: look at it"
                           for x, y, _ in safety.found(sheets, ("blood_or_gore",))]
                 subs = without([(max(a, x), min(b, y)) for x, y, _ in safety.found(sheets, ("subtitles",))], hidden.get(f, []))
@@ -1595,7 +1575,6 @@ def planned_log(resolved, root, rate):
                          **shown_crop(s["visual"]),
                          **({"hide_subtitles": True} if s["visual"].get("hide_subtitles") else {}),
                          **({"tighter": s["visual"]["tighter"]} if s["visual"].get("tighter") else {}),          # Dec 22: as a finished log says it
-                         **explainer.inset_key(s["visual"]),                                        # Dec 24
                          **({"min_seconds": True} if s["visual"].get("min_seconds") else {}),       # Dec 18 (#5)
                          **explainer.game_shot_keys(s)} for s in slots],
             "faults": faults, "locks": [r for line in script["lines"] for v in line["visuals"] for r in [explainer.lock_report(v)] if r]}
@@ -2330,8 +2309,8 @@ def make_short(script_path, check_only=False, allow_weak=False, shorts_dir=SHORT
             run_log["payoff_first"]["closing"] = {**payoff["closing"], "shown_from_s": (own[-1] if own else {}).get(
                 "source_start_s"), "shown_s": (own[-1] if own else {}).get("seconds")}
         if result["approved"]:                # the owner's approved seconds (Dec 1), in the one log.json
-            run_log["approved"] = [{**{k: x[k] for k in APPROVED_KEYS}, "labels": ["blood"] if x.get("blood") else
-                                    [*APPROVED_LABELS, *([MAP_LABEL] if x.get("map") else [])]}
+            run_log["approved"] = [{**{k: x[k] for k in APPROVED_KEYS}, "labels": [*APPROVED_LABELS, *([MAP_LABEL] if x.get("map")
+                                                                                                     else [])]}
                                    for x in result["approved"]]
         if repeated:
             run_log["repeats"] = repeated

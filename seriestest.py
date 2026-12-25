@@ -85,15 +85,6 @@ def recording():
     return path
 
 
-@functools.cache
-def moving_piece():
-    """recording() with a square that gets brighter inside PIECE's box, so a piece that stands still would show."""
-    path = Path(_WORLDS.name) / "moving.mkv"
-    explainer.ffmpeg(["-i", recording(), "-an", "-vf", "geq=lum='if(between(X,100,219)*between(Y,500,539),min(235,16+(T-8)*110),lum(X,Y))':"
-                      "cb='cb(X,Y)':cr='cr(X,Y)'", "-t", "12", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-g", "30", path])
-    return path
-
-
 def game_world(tmp, segments=(("on_foot", 0.0, 30.0),), **index_fields):
     """A made-up C:\\AI\\gta with recording() as the owner's recording, and its index."""
     root = Path(tmp) / "gta"
@@ -1899,79 +1890,6 @@ def a_tighter_that_cannot_work_stops_the_script_and_other_shots_stay_as_they_wer
             and explainer.crop_box(plain)[:4] == (182, 0, 405, 720) and "gblur" in explainer.source_graph({"visual": hidden})[0]), (
         good, bad, explainer.crop_box(plain))
 
-
-
-# --- Dec 24: "inset" (docs/series.md): GTA 6 writes "+ $1,053" at the right edge of its picture, and no 9:16 part of it holds that and
-# the people in the middle. An inset lays that piece of the same frames over the shot, larger ---
-
-PIECE = {"box": [100, 500, 120, 40], "zoom": 3, "at": [510, 600]}      # of the made-up recording, 1280x720
-
-
-@check
-def an_inset_lays_a_piece_of_the_same_frames_over_the_shot():
-    """"inset" on a full shot: the box of the footage (its own pixels), "zoom" times larger with a white edge, its middle "at" that
-    spot of the screen, moving as the footage does. Everything round it is the shot as it is without one, tighter or not"""
-    def frame(path, at):
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(at), "-i", str(path), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt",
-                              "gray", "-"], capture_output=True).stdout
-        return np.frombuffer(raw, np.uint8).astype(int).reshape(1920, 1080)
-    encode, out = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "10"], []
-    with tempfile.TemporaryDirectory() as tmp:
-        for n, more in enumerate(({}, {"tighter": 1.4, "focus": [0.5, 0.4]})):
-            files = {}
-            for name, extra in (("with", {"inset": PIECE}), ("without", {})):
-                files[name] = Path(tmp) / f"{name}{n}.mkv"
-                visual = {**tighter_visual(**more, **extra), "path": moving_piece()}
-                explainer.render_segment({"visual": visual, "frames": 45, "start_s": 8.5, "fill": "play"}, files[name], encode)
-            piece = Path(tmp) / "piece.mkv"
-            explainer.ffmpeg(["-ss", "8.5", "-i", moving_piece(), "-an", "-vf", "fps=30,crop=120:40:100:500,scale=360:120:flags=lanczos",
-                              "-frames:v", "45", *encode, piece])
-            for at in (0.2, 1.2):
-                got, plain = frame(files["with"], at), frame(files["without"], at)
-                raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(at), "-i", str(piece), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt",
-                                      "gray", "-"], capture_output=True).stdout
-                want = np.frombuffer(raw, np.uint8).astype(int).reshape(120, 360)
-                edge = explainer.INSET_BORDER
-                x, y = 510 - 180, 600 - 60
-                rest = np.ones(got.shape, bool)
-                rest[y - edge - 4:y + 120 + edge + 4, x - edge - 4:x + 360 + edge + 4] = False
-                out.append((float(np.abs(got[y + 4:y + 116, x + 4:x + 356] - want[4:116, 4:356]).mean()),
-                            float(got[y - edge + 2:y - 2, x:x + 360].mean()), float(np.abs(got - plain)[rest].mean()), float(want.mean())))
-    moved = abs(out[0][3] - out[1][3]) > 20                    # the piece changes over the shot, so a still would be found out
-    return moved and all(a < 4 and white > 230 and rest < 1.0 for a, white, rest, _ in out), out
-
-
-@check
-def an_inset_that_cannot_work_stops_the_script_and_other_shots_stay_as_they_were():
-    """a box inside the footage's picture, a zoom of 1 to INSET_ZOOM_MAX, and room for it in the safe area above the captions; only on a
-    full-screen video, and not together with a label or marks. With "hide_subtitles" the box may not reach the rows of the game's subtitles
-    (they would be shown large). A Short with a top banner takes none. log.json says what was laid over"""
-    bad = {}
-    for name, more in {"not a dict": {"inset": "money"}, "a key too many": {"inset": {**PIECE, "why": "x"}}, "no box": {"inset": {"zoom": 3, "at": [510, 600]}},
-                       "outside": {"inset": {**PIECE, "box": [1200, 500, 120, 40]}}, "zoom": {"inset": {**PIECE, "zoom": 9}},
-                       "off the side": {"inset": {**PIECE, "at": [100, 600]}}, "over the captions": {"inset": {**PIECE, "at": [510, 1180]}},
-                       "under the buttons": {"inset": {**PIECE, "at": [510, 380]}}, "a label": {"inset": PIECE, "label": {"text": "+ $1"}},
-                       "marks": {"inset": PIECE, "marks": [{"icon": "x", "x": 0.4, "y": 0.3}]},
-                       "subtitles": {"inset": {**PIECE, "box": [500, 560, 120, 40]}, "hide_subtitles": True, "tighter": 1.4, "focus": [0.5, 0.4]},
-                       "a card": {"inset": PIECE, "beat": "card", "card_aspect": "16:9"}}.items():
-        try:
-            tighter_visual(**more)
-            bad[name] = None
-        except explainer.ScriptError as e:
-            bad[name] = str(e)
-    with tempfile.TemporaryDirectory() as tmp:
-        root = game_world(tmp)
-        s = game_script([shot(1, inset=PIECE)], [shot(6)], [shot(9)], [shot(11)], [shot(13)])
-        fine = loaded(s, root)["lines"][0]["visuals"][0].get("inset")
-        try:
-            loaded({**s, "top_banner": {"text": "THREE TESTS"}}, root)
-            banner = None
-        except explainer.ScriptError as e:
-            banner = str(e)
-    plain = tighter_visual(tighter=1.4, focus=[0.5, 0.4])
-    return (all(bad.values()) and all("inset" in w for w in bad.values()) and "subtitle" in bad["subtitles"] and fine and banner and "inset" in banner
-            and "inset" not in plain and explainer.shot_filter(plain, False) == explainer.tighter_video_filter(plain, False)
-            and explainer.inset_key(plain) == {} and explainer.inset_key({"inset": fine}) == {"inset": PIECE}), (bad, banner, fine)
 
 
 @check

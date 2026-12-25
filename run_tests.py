@@ -69,7 +69,7 @@ SUITES = [
     suite("banktest", ".venv", 106),
     suite("memetest", ".venv", 101),
     suite("indextest", ".venv", 64),
-    suite("shorttest", ".venv", 103),
+    suite("shorttest", ".venv", 101),
     suite("calibtest", ".venv", 40),
     suite("hooktest", ".venv", 3),
     suite("importtest", ".venv", 13),
@@ -84,7 +84,7 @@ SUITES = [
     suite("storytest", ".venv-tts", 7, frozen=True),        # /launch's story rules and gate (Dec 1: frozen)
     suite("editortest", ".venv-tts", 83),
     suite("checktest", ".venv-tts", 10),                     # make_short.py --check without a render (Dec 15)
-    suite("seriestest", ".venv-tts", 84),                    # series.json, game-audio shots, map approvals, deep lock-ons (Dec 16 d, 17), one story (Dec 18), the review of PR 69 (Dec 18 b), of PR 71 (Dec 18 c), a tighter shot, the game's words (Dec 22)
+    suite("seriestest", ".venv-tts", 82),                    # series.json, game-audio shots, map approvals, deep lock-ons (Dec 16 d, 17), one story (Dec 18), the review of PR 69 (Dec 18 b), of PR 71 (Dec 18 c), a tighter shot, the game's words (Dec 22)
     suite("previewtest", ".venv-tts", 13),                    # make_short.py --preview, the repeats warning (Dec 22)
     suite("checkpacktest", ".venv-tts", 8),                   # checkpack.py: what a fresh checker of a Short gets (Dec 22)
     suite("stopstest", ".venv-tts", 16),                      # stops.py: blur, black bars, "wasted", a dark start (Dec 22)
@@ -138,7 +138,6 @@ for _tier in MINIMUM:
     MINIMUM[_tier] += 6                  # + of Dec 18 c (Gemini's review of PR 71, findings a-f: seriestest)
     MINIMUM[_tier] += 2                  # + of Dec 19 (a line's "pronounce": explainertest)
     MINIMUM[_tier] += 5                  # + of Dec 19 (the payoff flash on request, the 3 s opening warning: shorttest 2, seriestest 3)
-    MINIMUM[_tier] += 4                  # + of Dec 24 (the owner says what looks like blood isn't: shorttest 2; "inset": seriestest 2)
     MINIMUM[_tier] += 1                  # + of Dec 21 (the channel renamed to @ProofinVice, the old handle refused: explainertest)
     MINIMUM[_tier] += 2                  # + of Dec 22 (a tighter full-screen shot, "tighter": seriestest)
     MINIMUM[_tier] += 1                  # + of Dec 22 (the game's captioned words count towards 55-200: seriestest)
