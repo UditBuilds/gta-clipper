@@ -227,7 +227,7 @@ Records are written whole or not at all. If one is damaged, every program that n
 
 ```mermaid
 flowchart TB
-    lap["<b>My laptop</b><br/>the suites I touched, then --quick,<br/>then --full once at the end"] --> ci["<b>GitHub, on the pull request</b><br/>1,034 checks on Windows"]
+    lap["<b>My laptop</b><br/>the suites I touched, then the<br/>quick tier, then the full tier once"] --> ci["<b>GitHub, on the pull request</b><br/>1,034 checks on Windows"]
     ci --> rev["<b>Gemini</b><br/>read-only review of bigger changes"]
     rev --> merge(["I merge"])
 ```
