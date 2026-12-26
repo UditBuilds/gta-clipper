@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 514" width="960" height="514" role="img" aria-labelledby="t d">
+<title id="t">How gta-clipper works</title><desc id="d">Three rows. Find: PS5 recordings are read by HUD pixel rules and a local vision model into a content bank. Make: an agent suggests ideas, Claude drafts a script, the owner confirms facts, a local voice reads it, ffmpeg renders it. Check: code gates, a safety model and Whisper can stop it, the owner watches and posts, and the footage is locked.</desc>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7d8590"/></marker></defs>
+<g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<text x="1" y="17" font-size="15" font-weight="700" fill="#f0f6fc" xml:space="preserve">1  FIND</text><text x="138" y="17" font-size="14" fill="#9198a1">turn hours of raw footage into labelled moments</text>
+<rect x="1" y="34" width="174" height="92" rx="8" fill="#33260d" stroke="#dba642" stroke-width="1.5"/>
+<text x="13" y="63" font-size="16" font-weight="600" fill="#f0f6fc">I play and record</text>
+<text x="13" y="85" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">import_ps5.py</text>
+<text x="13" y="108" font-size="13.5" fill="#f0f6fc">PS5 files, sorted</text>
+<path d="M176 80.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="197" y="34" width="174" height="92" rx="8" fill="#161b22" stroke="#6e7681" stroke-width="1.5"/>
+<text x="209" y="63" font-size="16" font-weight="600" fill="#f0f6fc">Read the HUD</text>
+<text x="209" y="85" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">clip.py</text>
+<text x="209" y="108" font-size="13.5" fill="#f0f6fc">stars, minimap: pixels</text>
+<path d="M372 80.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="393" y="34" width="174" height="92" rx="8" fill="#0f2e2a" stroke="#3fb8a0" stroke-width="1.5"/>
+<text x="405" y="63" font-size="16" font-weight="600" fill="#f0f6fc">Look every 6 s</text>
+<text x="405" y="85" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">index.py</text>
+<text x="405" y="108" font-size="13.5" fill="#f0f6fc">Qwen3-VL logs it</text>
+<path d="M568 80.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="589" y="34" width="174" height="92" rx="8" fill="#0f2e2a" stroke="#3fb8a0" stroke-width="1.5"/>
+<text x="601" y="63" font-size="16" font-weight="600" fill="#f0f6fc">Safety look</text>
+<text x="601" y="85" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">safety.py</text>
+<text x="601" y="108" font-size="13.5" fill="#f0f6fc">blood, menus, phone</text>
+<path d="M764 80.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="785" y="34" width="174" height="92" rx="8" fill="#161b22" stroke="#6e7681" stroke-width="1.5"/>
+<text x="797" y="63" font-size="16" font-weight="600" fill="#f0f6fc">Content bank</text>
+<text x="797" y="85" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">bank.py</text>
+<text x="797" y="108" font-size="13.5" fill="#f0f6fc">1,700 labelled moments</text>
+<path d="M872.0 127V136Q872.0 144 864.0 144H128Q120 144 120 152V202" fill="none" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="1" y="187" font-size="15" font-weight="700" fill="#f0f6fc" xml:space="preserve">2  MAKE</text><text x="138" y="187" font-size="14" fill="#9198a1">turn one moment into a script, then a video</text>
+<rect x="1" y="204" width="174" height="92" rx="8" fill="#231c3d" stroke="#a48cf2" stroke-width="1.5"/>
+<text x="13" y="233" font-size="16" font-weight="600" fill="#f0f6fc">An agent watches</text>
+<text x="13" y="255" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">watch.py</text>
+<text x="13" y="278" font-size="13.5" fill="#f0f6fc">Gemini ranks ideas</text>
+<path d="M176 250.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="197" y="204" width="174" height="92" rx="8" fill="#231c3d" stroke="#a48cf2" stroke-width="1.5"/>
+<text x="209" y="233" font-size="16" font-weight="600" fill="#f0f6fc">Script</text>
+<text x="209" y="255" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">script.json</text>
+<text x="209" y="278" font-size="13.5" fill="#f0f6fc">Claude drafts, I edit</text>
+<path d="M372 250.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="393" y="204" width="174" height="92" rx="8" fill="#33260d" stroke="#dba642" stroke-width="1.5"/>
+<text x="405" y="233" font-size="16" font-weight="600" fill="#f0f6fc">I confirm the facts</text>
+<text x="405" y="255" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">facts.py</text>
+<text x="405" y="278" font-size="13.5" fill="#f0f6fc">no fact, no line</text>
+<path d="M568 250.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="589" y="204" width="174" height="92" rx="8" fill="#0f2e2a" stroke="#3fb8a0" stroke-width="1.5"/>
+<text x="601" y="233" font-size="16" font-weight="600" fill="#f0f6fc">Voice</text>
+<text x="601" y="255" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">explainer.py</text>
+<text x="601" y="278" font-size="13.5" fill="#f0f6fc">Kokoro, word timing</text>
+<path d="M764 250.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="785" y="204" width="174" height="92" rx="8" fill="#161b22" stroke="#6e7681" stroke-width="1.5"/>
+<text x="797" y="233" font-size="16" font-weight="600" fill="#f0f6fc">Cut and render</text>
+<text x="797" y="255" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">make_short.py</text>
+<text x="797" y="278" font-size="13.5" fill="#f0f6fc">ffmpeg, captions, music</text>
+<path d="M872.0 297V306Q872.0 314 864.0 314H128Q120 314 120 322V372" fill="none" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="1" y="357" font-size="15" font-weight="700" fill="#f0f6fc" xml:space="preserve">3  CHECK</text><text x="138" y="357" font-size="14" fill="#9198a1">any gate can stop it, and nothing uploads itself</text>
+<rect x="1" y="374" width="174" height="92" rx="8" fill="#161b22" stroke="#6e7681" stroke-width="1.5"/>
+<text x="13" y="403" font-size="16" font-weight="600" fill="#f0f6fc">Code gates</text>
+<text x="13" y="425" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">facts.py, stops.py</text>
+<text x="13" y="448" font-size="13.5" fill="#f0f6fc">facts, locks, pacing</text>
+<path d="M176 420.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="197" y="374" width="174" height="92" rx="8" fill="#0f2e2a" stroke="#3fb8a0" stroke-width="1.5"/>
+<text x="209" y="403" font-size="16" font-weight="600" fill="#f0f6fc">Safety again</text>
+<text x="209" y="425" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">safety.py</text>
+<text x="209" y="448" font-size="13.5" fill="#f0f6fc">on the seconds used</text>
+<path d="M372 420.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="393" y="374" width="174" height="92" rx="8" fill="#0f2e2a" stroke="#3fb8a0" stroke-width="1.5"/>
+<text x="405" y="403" font-size="16" font-weight="600" fill="#f0f6fc">Listen</text>
+<text x="405" y="425" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">speech.py</text>
+<text x="405" y="448" font-size="13.5" fill="#f0f6fc">Whisper: swearing</text>
+<path d="M568 420.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="589" y="374" width="174" height="92" rx="8" fill="#33260d" stroke="#dba642" stroke-width="1.5"/>
+<text x="601" y="403" font-size="16" font-weight="600" fill="#f0f6fc">I watch and post</text>
+<text x="601" y="425" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">review page</text>
+<text x="601" y="448" font-size="13.5" fill="#f0f6fc">post, fix or skip</text>
+<path d="M764 420.0h18" stroke="#7d8590" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="785" y="374" width="174" height="92" rx="8" fill="#161b22" stroke="#6e7681" stroke-width="1.5"/>
+<text x="797" y="403" font-size="16" font-weight="600" fill="#f0f6fc">Lock the footage</text>
+<text x="797" y="425" font-size="13" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" fill="#9198a1">bank.py posted</text>
+<text x="797" y="448" font-size="13.5" fill="#f0f6fc">never used twice</text>
+<rect x="1" y="491" width="14" height="14" rx="3" fill="#161b22" stroke="#6e7681" stroke-width="1.5"/><text x="23" y="503" font-size="13.5" fill="#9198a1">plain code</text>
+<rect x="123.0" y="491" width="14" height="14" rx="3" fill="#0f2e2a" stroke="#3fb8a0" stroke-width="1.5"/><text x="145.0" y="503" font-size="13.5" fill="#9198a1">local model</text>
+<rect x="252.4" y="491" width="14" height="14" rx="3" fill="#231c3d" stroke="#a48cf2" stroke-width="1.5"/><text x="274.4" y="503" font-size="13.5" fill="#9198a1">cloud model</text>
+<rect x="381.8" y="491" width="14" height="14" rx="3" fill="#33260d" stroke="#dba642" stroke-width="1.5"/><text x="403.8" y="503" font-size="13.5" fill="#9198a1">me</text>
+</g></svg>
