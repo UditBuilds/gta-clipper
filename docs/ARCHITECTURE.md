@@ -34,13 +34,13 @@ cuts around it and keeps the game's own sound. Then it meets most of the same ga
 This is the path of an info Short through `make_short.py`. The Short is marked NOT READY as soon as the render starts, and only a full pass removes the mark.
 
 ```mermaid
-flowchart LR
-    s["script.json"] --> before["<b>Before the render</b><br/>facts and numbers<br/>title and length"]
+flowchart TB
+    s["script.json"] --> before["<b>Before the render</b><br/>facts, numbers, title, length"]
     before -- problem --> halt["Stops here<br/>nothing is rendered"]
     before -- ok --> r["Render<br/>marked NOT READY"]
-    r --> after["<b>After the render</b><br/>pacing and sound<br/>footage rules<br/>safety model<br/>Whisper<br/>picture checks"]
-    after -- all pass --> ok["READY<br/>I watch it"]
+    r --> after["<b>After the render</b><br/>pacing, sound, footage rules<br/>safety model, Whisper, picture"]
     after -- any problem --> no["NOT READY<br/>with the reasons"]
+    after -- all pass --> ok["READY<br/>I watch it"]
 ```
 
 | Gate | What it stops | Who checks |
@@ -196,7 +196,7 @@ Some of their functions are still shared with the live programs.
 
 ```mermaid
 stateDiagram-v2
-    direction LR
+    direction TB
     [*] --> new: indexed
     new --> rendered: a Short is made
     rendered --> posted: I uploaded it
@@ -226,10 +226,9 @@ Records are written whole or not at all. If one is damaged, every program that n
 ## 7. How do the tests run?
 
 ```mermaid
-flowchart LR
-    lap["<b>On my laptop</b><br/>the suites I touched<br/>then --quick<br/>then --full, once"] --> pr["Pull request"]
-    pr --> ci["<b>GitHub</b><br/>1,034 checks<br/>on Windows"]
-    ci --> rev["<b>Gemini</b><br/>read-only review<br/>of bigger changes"]
+flowchart TB
+    lap["<b>My laptop</b><br/>the suites I touched, then --quick,<br/>then --full once at the end"] --> ci["<b>GitHub, on the pull request</b><br/>1,034 checks on Windows"]
+    ci --> rev["<b>Gemini</b><br/>read-only review of bigger changes"]
     rev --> merge(["I merge"])
 ```
 
